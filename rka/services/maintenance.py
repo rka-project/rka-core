@@ -275,13 +275,19 @@ class MaintenanceService(BaseService):
             hint = (
                 "The last backfill for this generation failed and is not retried "
                 "automatically. Records without a vector stay keyword-searchable. "
-                "Run `rka backfill-embeddings --project <id>` after fixing the cause, "
-                "or see docs/embedding-inspection.md."
+                "After fixing the cause, start an explicit backfill from Settings > "
+                "Embeddings (POST /api/config/embedding/backfill); see "
+                "docs/embedding_backends.md."
             )
         elif state.status == "reindexing":
             hint = "A backfill is in progress; the count falls as it runs."
         elif total:
-            hint = "The worker queues a missing-only backfill on its next coverage check."
+            hint = (
+                "A running worker with embeddings enabled queues a missing-only "
+                "backfill on its periodic coverage check. Records with no "
+                "embeddable text (for example a figure without a caption) are "
+                "counted here and never receive a vector."
+            )
         else:
             hint = None
         return {

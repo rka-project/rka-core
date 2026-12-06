@@ -77,14 +77,79 @@ async def test_idle_worker_queues_the_existing_backfill_and_closes_the_gap(db):
 
 
 @pytest.mark.asyncio
-async def test_run_forever_checks_coverage_only_when_idle_and_due(db):
+async def test_unembeddable_record_does_not_requeue_a_backfill_forever(db):
+    """A blank record never gets a vector; the check must not chase it."""
+    service, calls = await setup_index(db, count=2)
+    await db.execute(
+        "INSERT INTO journal (id, project_id, content, type, source) "
+        "VALUES ('jrn_blank', 'proj_default', '   ', 'note', 'executor')"
+    )
+    await db.commit()
+    worker = worker_for(db, service, coverage_check_interval=0.0)
+
+    for _ in range(5):
+        await worker.reconcile_vector_coverage()
+        await drain(worker)
+
+    jobs = await db.fetchall("SELECT status FROM jobs WHERE job_type LIKE 'embedding_backfill%'")
+    assert [row["status"] for row in jobs] == ["completed"], "exactly one backfill, not one per check"
+    assert len(calls) == 2
+    assert (await get_embedding_index_state(db)).status == "ready"
+    report = await coverage(db)
+    assert report["missing_total"] == 1
+    assert "no embeddable text" in report["hint"]
+
+    # A genuinely new record above that residual is still picked up.
+    await db.execute(
+        "INSERT INTO journal (id, project_id, content, type, source) "
+        "VALUES ('jrn_new', 'proj_default', 'A new synthetic note', 'note', 'executor')"
+    )
+    await db.commit()
+    assert await worker.reconcile_vector_coverage() is not None
+    await drain(worker)
+    assert len(calls) == 3
+    assert await worker.reconcile_vector_coverage() is None
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize("status", ["failed", "partial"])
+async def test_check_never_touches_a_generation_that_is_not_ready(db, status):
+    """The guard reads the index status, not the history of job rows."""
+    service, calls = await setup_index(db, count=2)
+    await db.execute(
+        "UPDATE embedding_index_state SET status = ?, last_error = 'synthetic failure'", [status]
+    )
+    await db.commit()
+    before = dict(await db.fetchone("SELECT * FROM embedding_index_state"))
+    worker = worker_for(db, service, coverage_check_interval=0.0)
+
+    assert await worker.reconcile_vector_coverage() is None
+    assert await db.fetchone("SELECT id FROM jobs") is None
+    assert dict(await db.fetchone("SELECT * FROM embedding_index_state")) == before
+    assert calls == []
+
+
+@pytest.mark.asyncio
+async def test_first_check_is_deferred_by_the_interval(db):
+    service, calls = await setup_index(db, count=1)
+    worker = worker_for(db, service, coverage_check_interval=3600.0)
+    await worker._maybe_reconcile_vector_coverage()
+    assert await db.fetchone("SELECT id FROM jobs") is None
+    worker._next_coverage_check = 0.0
+    await worker._maybe_reconcile_vector_coverage()
+    assert await db.fetchone("SELECT id FROM jobs") is not None
+    assert calls == []
+
+
+@pytest.mark.asyncio
+async def test_run_forever_reconciles_when_idle(db):
     import asyncio
 
     service, calls = await setup_index(db, count=2)
     worker = worker_for(db, service, coverage_check_interval=0.0)
     stop = asyncio.Event()
     task = asyncio.create_task(worker.run_forever(stop))
-    for _ in range(200):
+    for _ in range(1500):
         await asyncio.sleep(0.02)
         if (await coverage(db))["missing_total"] == 0:
             break

@@ -63,6 +63,10 @@ class EnrichmentWorker:
         # so a long-lived deployment never noticed records left without one.
         self._coverage_check_interval = coverage_check_interval
         self._next_coverage_check = time.monotonic() + (coverage_check_interval or 0.0)
+        # (generation, job id) this worker queued, and (generation, count) a
+        # completed backfill left behind. See reconcile_vector_coverage.
+        self._coverage_job: tuple[int, str] | None = None
+        self._coverage_residual: tuple[int, int] | None = None
         self.queue = JobQueue(db, lease_seconds=lease_seconds, default_max_attempts=max_attempts)
         self.worker_id = worker_id or f"{socket.gethostname()}:{os.getpid()}"
         self._embedding_data_dir = Path(data_dir) if data_dir is not None else None
@@ -245,22 +249,78 @@ class EnrichmentWorker:
     async def reconcile_vector_coverage(self) -> dict[str, Any] | None:
         """Queue the existing missing-only backfill intent when records lack a vector.
 
-        This is the same request the API makes at startup. It adds no second
-        mechanism and keeps that path's rules: an active backfill is left
-        alone, and a failed backfill is NOT retried here. A failed generation
-        stays failed or partial until an operator acts, because repeating a
-        failing inference pass unattended is not a repair.
+        This queues the same durable intent the API requests at startup; it
+        adds no second mechanism. Two rules keep a periodic check from doing
+        harm that a once-per-start request could not:
+
+        * A ``failed`` or ``partial`` generation is never touched. It stays as
+          it is until an operator acts, because repeating a failing inference
+          pass unattended is not a repair. The guard reads the index status,
+          not job history.
+        * Records with no embeddable text (a figure with no caption, a blank
+          note) never receive a vector, so the raw missing count never reaches
+          zero. Once a backfill this worker queued has completed, what it left
+          behind is remembered and is not queued again; only a count above
+          that residual is new work.
         """
         if not self._embeddings_enabled:
             return None
-        from rka.services.embedding_index import EmbeddingGenerationMismatch
-        from rka.services.embedding_jobs import BackfillScopeBusy, EmbeddingJobs
+        from rka.services.embedding_backfill import _ENTITY_BACKFILL_CONFIGS
+        from rka.services.embedding_index import (
+            EmbeddingGenerationMismatch,
+            get_embedding_index_state,
+        )
+        from rka.services.embedding_jobs import (
+            BACKFILL_JOB_TYPES,
+            BackfillScopeBusy,
+            EmbeddingJobs,
+        )
 
         try:
+            state = await get_embedding_index_state(self.db)
+            if state is None or state.status in {"failed", "partial"}:
+                # No generation, or a failed/partial one: not for this check
+                # to change. `reindexing` is allowed through, because a new
+                # generation with no queued job needs exactly this request.
+                return None
             await self._refresh_embeddings_before_job()
             if self.embeddings is None:
                 return None
-            return await EmbeddingJobs(self.db).request(self.embeddings, automatic=True)
+
+            missing = 0
+            for cfg in _ENTITY_BACKFILL_CONFIGS.values():
+                row = await self.db.fetchone(
+                    cfg.pending_count_sql, [state.model_name, state.dimensions]
+                )
+                missing += row["n"]
+            if missing == 0:
+                self._coverage_residual = None
+                return None
+
+            if self._coverage_job is not None and self._coverage_job[0] == state.generation:
+                latest = await self.db.fetchone(
+                    f"""SELECT id, status FROM jobs
+                        WHERE job_type IN ({",".join("?" * len(BACKFILL_JOB_TYPES))})
+                          AND dedupe_key = ? ORDER BY rowid DESC LIMIT 1""",
+                    [*BACKFILL_JOB_TYPES, f"embedding_backfill:{state.generation}"],
+                )
+                if latest and latest["id"] == self._coverage_job[1] and latest["status"] == "completed":
+                    # Our backfill ran to completion and these are still
+                    # missing: they are not embeddable. Do not ask again.
+                    self._coverage_residual = (state.generation, missing)
+                    self._coverage_job = None
+            if (
+                self._coverage_residual is not None
+                and self._coverage_residual[0] == state.generation
+                and missing <= self._coverage_residual[1]
+            ):
+                self._coverage_residual = (state.generation, missing)
+                return None
+
+            job = await EmbeddingJobs(self.db).request(self.embeddings, automatic=True)
+            if job is not None:
+                self._coverage_job = (state.generation, job["id"])
+            return job
         except BackfillScopeBusy:
             return None
         except (EmbeddingGenerationMismatch, ValueError) as exc:

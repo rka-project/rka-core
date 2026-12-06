@@ -7205,7 +7205,7 @@ async def rka_get_pending_maintenance(*, project_id: str, limit: int = 50, offse
         )
     index = data.get("embedding_index") or {}
     index_lines: list[str] = []
-    if index.get("missing_total") or index.get("status") in {"failed", "partial"}:
+    if index.get("missing_total"):
         missing = {
             kind: count
             for kind, count in (index.get("records_without_current_vector") or {}).items()

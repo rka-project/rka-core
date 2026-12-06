@@ -339,8 +339,14 @@ The idle worker repeats the startup missing-only reconciliation every 15
 minutes. It queues the same durable backfill intent, reuses an active one, and
 does nothing when coverage is complete, so a long-running deployment picks up
 records left without a vector without a restart. The rule above is unchanged:
-a `failed` or `partial` generation is **not** retried by this check. The report
-says so and names the explicit retry.
+a `failed` or `partial` generation is **not** touched by this check, whatever
+the job history says. The report says so and names the explicit retry.
+
+Records with no embeddable text, such as a figure without a caption or a blank
+note, never receive a vector and stay in the count. The check does not chase
+them: once a backfill it queued has completed, what remains is treated as not
+embeddable and is not queued again. Only a count above that remainder is new
+work.
 Backend unavailability still degrades queries to lexical retrieval even when
 the stored index is partial. Reducing batch size alone cannot admit a
 single row larger than the input ceiling. Automatic chunking and truncation are
