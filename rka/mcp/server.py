@@ -6602,14 +6602,16 @@ async def rka_resolve_contradiction(
             )
             for cid, action in actions if action == "reject"
         ])
-        transport_failed = any(item["outcome"] != "applied" and item["status_code"] is None
-                               for item in outcomes)
+        # Closing a review item cannot be undone. Do it only when every
+        # requested claim action was acknowledged; otherwise leave the flag
+        # pending so the contradiction is still visible for the retry.
+        claim_actions_failed = any(item["outcome"] != "applied" for item in outcomes)
 
         # Find every pending contradiction flag on this cluster. The list is
         # paginated, so one default page is not evidence that none exists.
         matching: list[str] = []
         offset = 0
-        while not transport_failed:
+        while not claim_actions_failed:
             try:
                 page = await c.get("/api/review-queue", params={
                     "status": "pending", "flag": "potential_contradiction",
@@ -9707,8 +9709,8 @@ async def rka_execute(
     """[BRAIN/EXECUTOR/PI] WRITE / lifecycle operations on RKA. ALL writes flow through this verb.
 
     v2.7.0 NO-COMPROMISE typed-arg surface. The ``args`` parameter is a
-    Pydantic discriminated union (keyed by ``operation``) covering all
-    83 write/lifecycle operations. FastMCP renders the union as JSON
+    Pydantic discriminated union (keyed by ``operation``) covering the
+    Core write/lifecycle operations. FastMCP renders the union as JSON
     Schema ``oneOf`` with per-branch ``required`` arrays + per-branch
     ``enum`` constraints on every Literal-typed field. The LLM CANNOT
     emit ``confidence='confirmed'``, ``decided_by='SUPERVISOR'``,
@@ -9731,7 +9733,7 @@ async def rka_execute(
     "extract claims", "create cluster", "merge clusters",
     "resolve contradiction", "flag stale", "evict knowledge",
     "scan workspace", "bootstrap workspace", "create project",
-    "reset session", "update mission status",
+    "update mission status",
     "submit report", "advance RQ", "record PI selection",
     "record outcome", "present decision", "add hook", "enable hook",
     "clear notifications".
@@ -9869,8 +9871,8 @@ Always begin a session by loading context:
    tools — `rka_query` (reads), `rka_execute` (writes/lifecycle), and
    `rka_describe` (schema lookup) — plus 2 escape hatches (`rka_load_tools`
    for legacy compat and `rka_help` as a deprecated alias of `rka_describe`).
-   No activation step is required: every operation is reachable from
-   `rka_query` / `rka_execute` on the first call. To browse the live operation
+   No activation step is required: every supported Core operation is reachable
+   from `rka_query` / `rka_execute` on the first call. To browse the live operation
    index and counts, call `rka_describe("")`; for one operation's full schema call
    `rka_describe("record_decision")`. Per-branch enum + required-field
    enforcement at the FastMCP schema layer guarantees values like
@@ -9906,7 +9908,7 @@ fields and enums are enforced at the inputSchema layer.
 - `rka_execute(args={"operation": "record_note", "project_id": "prj_...", "content": "...", "type": "note", "source": "brain"})` — observations, analyses, insights
 - `rka_execute(args={"operation": "record_note", "project_id": "prj_...", "content": "...", "type": "directive"})` — instructions to the Executor
 - `rka_execute(args={"operation": "record_decision", "project_id": "prj_...", "question": "...", "phase": "...", "decided_by": "brain", "options": [...], "chosen": "...", "rationale": "...", "related_journal": ["jrn_..."]})` — record all non-trivial choices
-- `rka_execute(args={"operation": "add_literature", ...})` or `rka_execute(args={"operation": "enrich_doi", "doi": "..."})` — add papers; use `rka_query(args={"operation": "search_semantic_scholar" | "search_arxiv", ...})` to find related work
+- `rka_execute(args={"operation": "record_literature", "project_id": "prj_...", "title": "...", "doi": "..."})` — add a paper; `rka_execute(args={"operation": "enrich_doi", "project_id": "prj_...", "lit_id": "lit_..."})` fills in its metadata. External search is a deferred tool: `rka_load_tools(["rka_search_semantic_scholar", "rka_search_arxiv"])`
 
 ### PI Input Attribution (Critical)
 When recording PI input, ALWAYS set `source="pi"` and `verbatim_input` to the PI's exact words.
@@ -9921,11 +9923,6 @@ Example: `rka_execute(args={"operation": "record_note", "project_id": "prj_...",
 
 ### Updating Status
 - `rka_execute(args={"operation": "update_status", "project_id": "prj_...", "phase": "...", "current_focus": "...", "next_steps": [...], "blockers": [...]})` — keep the dashboard current
-- `rka_query(args={"operation": "summarize", "project_id": "prj_...", "scope": "project"})` — generate a full project summary
-
-### Session Management
-- `rka_query(args={"operation": "session_digest"})` — compressed summary of the session so far
-- `rka_execute(args={"operation": "reset_session"})` — clear the session tracker
 
 ---
 
@@ -10018,8 +10015,8 @@ Skill is authoritative.
    tools — `rka_query` (reads), `rka_execute` (writes/lifecycle), and
    `rka_describe` (schema lookup) — plus 2 escape hatches (`rka_load_tools`
    for legacy compat and `rka_help` as a deprecated alias of `rka_describe`).
-   No activation step is required: every operation is reachable from
-   `rka_query` / `rka_execute` on the first call. Call `rka_describe("")` for
+   No activation step is required: every supported Core operation is reachable
+   from `rka_query` / `rka_execute` on the first call. Call `rka_describe("")` for
    the operations index; `rka_describe("<op_name>")` for full per-operation
    schema. Per-branch enum + required-field enforcement at the FastMCP schema
    layer rejects illegal values before the call is sent. If you're running
@@ -10036,10 +10033,6 @@ Skill is authoritative.
 If no mission exists, ask the Brain or PI for direction before starting.
 
 **Mission status lifecycle**: `pending` (Brain created, not started) → `active` (you are working on it) → `complete` (done via `rka_execute(args={"operation": "submit_report", ...})`). Always activate a pending mission before starting work.
-
-### Session Management
-- `rka_query(args={"operation": "session_digest"})` — compressed summary of the session so far
-- `rka_execute(args={"operation": "reset_session"})` — clear the session tracker
 
 ---
 
@@ -10065,7 +10058,7 @@ inputSchema layer.
 
 ### Literature (when relevant)
 - `rka_execute(args={"operation": "record_literature", "project_id": "prj_...", "title": "..."})` or `rka_execute(args={"operation": "enrich_doi", "project_id": "prj_...", "doi": "..."})` — if you encounter a paper worth tracking
-- `rka_query(args={"operation": "search_semantic_scholar", "project_id": "prj_...", "query": "..."})` — background literature search
+- `rka_load_tools(["rka_search_semantic_scholar"])`, then `rka_search_semantic_scholar(query="...", project_id="prj_...")` — background literature search
 
 ---
 

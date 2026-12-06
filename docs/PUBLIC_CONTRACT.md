@@ -32,7 +32,10 @@ The default stdio profile advertises only Core-owned operations in the
 operations. Frozen Writer, shelved Agentic and Core-legacy operations stay in
 the inventory but are not exposed unless the MCP server is started with
 `RKA_COMPAT_OPERATIONS=1`, which restores the full unions. Calling one in the
-default profile returns a tool error naming that switch. This does not change
+default profile returns a tool error naming that switch. The profile governs
+what the two dispatch tools advertise and accept, not access as such: the
+deferred legacy per-operation tools remain loadable with `rka_load_tools`, and
+REST is unchanged. This does not change
 any stable Core operation. Generated JSON Schema `title` annotations are
 omitted from tool input schemas; they carried no constraint. The compact
 `tools/list` payload for the startup tools is held under a byte budget by
@@ -192,8 +195,12 @@ MCP `review_cluster`, `review_claims` and `resolve_contradiction` follow the
 cluster rule above. They are multi-request and not atomic. Any request that is
 not acknowledged returns a tool error (`isError=true`) with JSON diagnostics:
 per-request outcomes, the IDs already written, and retry guidance. A transport
-failure stops later writes and labels them `not_attempted`. Invalid input is
-rejected before the first write. Successful text responses are unchanged.
+failure stops later writes and labels them `not_attempted`. `review_claims`
+and `resolve_contradiction` reject invalid input before the first write.
+`resolve_contradiction` closes review items only after every requested claim
+action was acknowledged, because a closed item cannot be reopened; on a failed
+claim action the contradiction flag stays pending. Successful text responses
+are unchanged.
 
 `resolve_contradiction.claim_actions` is a list of `{id, action}` with `action`
 in `reject` / `keep` / `reframe`. Only `reject` writes; it marks the claim

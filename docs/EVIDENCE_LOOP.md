@@ -1,7 +1,8 @@
 # Evidence loop: from an experiment to a bounded claim
 
 This is the path the preview evidence operations are built for. It is exercised
-end to end, on the operations' own published examples, by
+end to end, on the operations' own published examples (see
+`rka_describe("<operation>")`), by
 `tests/test_mcp/test_evidence_loop_e2e.py`.
 
 These operations are **preview**: they are callable and tested, but they do not
@@ -29,16 +30,21 @@ Reads: `experiments`, `experiment_runs`, `experiment_observations`,
 ## Three things that are easy to get wrong
 
 **An observation does not become a claim.** Only a candidate whose source is a
-journal entry can be promoted (`action="promote"`, `grounding_verified=true`).
-A candidate whose source is an `experiment_observation` is attached to an
-existing claim instead:
+journal entry can be promoted (`action="promote"`, `grounding_verified=true`,
+and the candidate must carry a `proposed_claim_type`). A candidate whose source
+is an `experiment_observation` is staged with `locator_kind="record"` and
+`locator_value="full_record"`, and is attached to an existing claim instead:
 
 ```json
-{"operation": "triage_interpretation_candidate", "id": "icd_...",
- "action": "classify_evidence", "target_entity_id": "clm_...",
- "evidence_role": "qualifier", "expected_revision": 3,
- "actor": "brain", "reason": "Inconclusive run qualifies the reported value."}
+{"operation": "triage_interpretation_candidate", "project_id": "prj_...",
+ "id": "icd_...", "action": "classify_evidence",
+ "target_entity_id": "clm_...", "evidence_role": "qualifier",
+ "expected_revision": 2, "actor": "brain",
+ "reason": "Inconclusive run qualifies the reported value."}
 ```
+
+`expected_revision` is the candidate's current revision: 2 after create and
+`start_review`, one more for each hint added in between.
 
 `evidence_role` is `support`, `qualifier`, `counterevidence` or `context`. So a
 typical sequence is: write the finding as a note, stage and promote a candidate
@@ -49,6 +55,10 @@ role it actually plays.
 `expected_revision`. It is `0` only for a claim that has no scope at all. A
 claim promoted from a candidate already has revision `1`, an incomplete draft.
 Read `current_revision` from `claim_scope` and pass that.
+
+**A run must be started before it can hold a result.** Recording an
+observation on a run that is still `queued` is a `409`. Do step 5 (`start`)
+first.
 
 **Every guarded write returns the next revision.** Experiments, runs and
 candidates are revision-guarded. Use the `revision` from the previous response;

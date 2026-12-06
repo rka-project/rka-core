@@ -92,7 +92,9 @@ Dependabot uses the `uv` ecosystem for `uv.lock`, not `pip`; see the
 The configuration also covers npm, GitHub Actions and Docker digests.
 Minor and patch updates are grouped into one pull request per ecosystem for
 uv, npm and Actions. Major updates and Docker base-image tags stay individual,
-because a new Python or Node runtime line needs its own review.
+because a new Python or Node runtime line needs its own review. FastAPI,
+Starlette, Pydantic and MCP are excluded from the Python group: they shape the
+contract snapshots, so each gets its own pull request.
 Publishing the configuration is required before GitHub can actually open PRs;
 a local YAML file is not evidence that Dependabot is active.
 
