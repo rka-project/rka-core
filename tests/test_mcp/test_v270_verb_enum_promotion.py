@@ -94,13 +94,22 @@ _REQUIRED_QUERY_SCOPES = (
     "status", "context", "search", "entity", "journal", "literature",
     "mission", "report", "checkpoints", "decision_tree",
     "calibration_metrics", "hooks", "hook_executions",
-    "brain_notifications", "research_map", "review_queue",
-    "clusters", "claims", "manuscript", "graph", "ego_graph",
+    "research_map", "review_queue",
+    "clusters", "claims", "graph", "ego_graph",
     "graph_stats", "graph_mermaid", "provenance", "multi_hop",
-    "summarize", "generate_summary", "evidence", "freshness",
+    "evidence", "freshness",
     "contradictions", "integrity", "pending_maintenance",
     "changelog", "bootstrap_review", "workspace_tree", "workspace_scan",
 )
+
+
+# Issue #178 — frozen Writer and shelved Agentic reads are not advertised by
+# the default profile; RKA_COMPAT_OPERATIONS=1 restores them.
+@pytest.mark.parametrize(
+    "scope", ("brain_notifications", "manuscript", "summarize", "generate_summary")
+)
+def test_rka_query_default_profile_omits_non_core_scopes(scope: str) -> None:
+    assert scope not in _enum_for("rka_query", "operation")
 
 
 def test_rka_query_scope_promoted_to_enum() -> None:

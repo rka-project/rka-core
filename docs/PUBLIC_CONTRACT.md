@@ -27,6 +27,17 @@ not receive the v1 stability promise. Frozen Writer operations, shelved
 Agentic operations, and Core-legacy summary/session operations are likewise
 inventoried but excluded from the stable Core contract.
 
+The default stdio profile advertises only Core-owned operations in the
+`rka_query` / `rka_execute` input schemas: the stable and preview Core
+operations. Frozen Writer, shelved Agentic and Core-legacy operations stay in
+the inventory but are not exposed unless the MCP server is started with
+`RKA_COMPAT_OPERATIONS=1`, which restores the full unions. Calling one in the
+default profile returns a tool error naming that switch. This does not change
+any stable Core operation. Generated JSON Schema `title` annotations are
+omitted from tool input schemas; they carried no constraint. The compact
+`tools/list` payload for the startup tools is held under a byte budget by
+test.
+
 An intentional additive change, such as a new optional response field or a
 new operation, may update a v1 snapshot after review. Removing or renaming an
 operation or field, adding a required input, narrowing an enum/type, changing

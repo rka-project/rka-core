@@ -6092,6 +6092,10 @@ async def dispatch_describe(
     }
     if disposition != CORE:
         payload["contract_disposition"] = disposition
+        payload["default_profile"] = (
+            "Not exposed by the default MCP profile. Start the MCP server "
+            "with RKA_COMPAT_OPERATIONS=1 to call this operation."
+        )
     if deprecation is not None:
         payload["deprecation"] = deprecation
     return json.dumps(payload, indent=2)

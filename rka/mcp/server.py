@@ -662,12 +662,38 @@ def tool(
             else:
                 registered = mcp.tool(annotations=annotations)(wrapper)
             _TOOL_REGISTRY[name]["registered"] = True
+            _compact_registered_schema(name)
             return registered
         # Deferred — return the wrapped fn so module-level references still
         # work (tests sometimes import the decorated callable directly).
         return wrapper
 
     return decorator
+
+
+def _strip_schema_titles(node: Any) -> Any:
+    """Drop generated JSON Schema ``title`` annotations, keeping properties.
+
+    Pydantic emits a title for every model and field ("Cluster Id" for
+    ``cluster_id``). They restate the key, carry no constraint, and were about
+    an eighth of the advertised schema. A property that is itself named
+    ``title`` maps to a schema object, not a string, and is kept.
+    """
+    if isinstance(node, dict):
+        return {
+            key: _strip_schema_titles(value)
+            for key, value in node.items()
+            if not (key == "title" and isinstance(value, str))
+        }
+    if isinstance(node, list):
+        return [_strip_schema_titles(item) for item in node]
+    return node
+
+
+def _compact_registered_schema(name: str) -> None:
+    registered = mcp._tool_manager.get_tool(name)
+    if registered is not None:
+        registered.parameters = _strip_schema_titles(registered.parameters)
 
 
 def _client(project_id: str | None = None) -> httpx.AsyncClient:
@@ -7785,6 +7811,7 @@ async def rka_load_tools(names: list[str], ctx: _MCPContext) -> str:
         # the resulting inputSchema matches what an always-on tool of
         # the same shape would have rendered.
         mcp._tool_manager.add_tool(rec["fn"], name=name, annotations=rec["annotations"])
+        _compact_registered_schema(name)
         rec["registered"] = True
         loaded.append(name)
     # Fire the MCP-protocol-level notification iff anything actually
@@ -8062,9 +8089,15 @@ async def _query_post(project_id: str | None, path: str, body: dict | None = Non
 # bind to the typed wrappers.
 from rka.mcp.operation_args import (  # noqa: E402  (post-helper-import)
     BulkUpdateItem as _BulkUpdateItem,
-    ExecuteArgsUnion as _ExecuteArgsUnion,
-    QueryArgsUnion as _QueryArgsUnion,
+    ExecuteArgsUnion as _FullExecuteArgsUnion,
+    QueryArgsUnion as _FullQueryArgsUnion,
 )
+from rka.mcp.dispatch_profile import active_union as _active_union  # noqa: E402
+
+# Default profile: Core-owned operations only. RKA_COMPAT_OPERATIONS=1 restores
+# the frozen Writer, shelved Agentic and Core-legacy branches (read at import).
+_QueryArgsUnion = _active_union(_FullQueryArgsUnion)
+_ExecuteArgsUnion = _active_union(_FullExecuteArgsUnion)
 from rka.mcp.verb_dispatch import (  # noqa: E402, F811
     dispatch_execute_typed as _dispatch_execute_typed,
     dispatch_query_typed as _dispatch_query_typed,
