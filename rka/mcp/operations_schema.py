@@ -299,6 +299,7 @@ _ENUMS = {
     "ingest_source": ["brain", "executor", "pi", "import", "web_ui"],
     "resolved_by": ["pi", "brain", "executor"],
     "review_action": ["approve", "reject", "adjust"],
+    "claim_action": ["reject", "keep", "reframe"],
     "manuscript_phase": [
         "planning",
         "drafting",
@@ -4663,23 +4664,27 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
         ),
         "required_fields": ["project_id", "cluster_id", "resolution"],
         "optional_fields": ["claim_actions"],
-        "enums": {},
+        "enums": _e("claim_action"),
         "examples": [
             {
-                "description": "Resolve a contradiction by retiring a claim.",
+                "description": "Resolve a contradiction by marking the older claim stale.",
                 "call": {
                     "operation": "resolve_contradiction",
                     "project_id": "prj_01ABC...",
                     "cluster_id": "ecl_01XYZ...",
                     "resolution": "Newer benchmark supersedes the older.",
                     "claim_actions": [
-                        {"id": "clm_01OLD...", "action": "retire"},
+                        {"id": "clm_01OLD...", "action": "reject"},
                     ],
                 },
             },
         ],
         "related_operations": ["review_cluster", "contradictions"],
-        "notes": None,
+        "notes": (
+            "claim_actions[].action: reject marks the claim stale; keep and "
+            "reframe write nothing. Not atomic: a failed request returns a "
+            "tool error listing the writes already acknowledged."
+        ),
     },
     # --- hooks ----------------------------------------------------------
     "hook_add": {

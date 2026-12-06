@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from functools import wraps
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 from rka.mcp.local_transport import LocalOnlyFastMCP
 from rka.mcp.embedding_status import embedding_summary, embedding_warning
@@ -5515,6 +5515,57 @@ async def rka_extract_claims(
     return "\n".join(lines)
 
 
+async def _attempt_writes(steps: list[tuple[dict, Any]]) -> list[dict]:
+    """Run write requests in order and keep one outcome per request.
+
+    ``steps`` pairs an identifying dict with a zero-argument coroutine factory.
+    A transport failure is ``unknown`` (the write may have committed) and stops
+    the remaining requests, which are reported as ``not_attempted``.
+    """
+    outcomes: list[dict] = []
+    for index, (ident, send) in enumerate(steps):
+        try:
+            response = await send()
+        except httpx.RequestError as exc:
+            outcomes.append({
+                **ident, "outcome": "unknown", "status_code": None,
+                "error": type(exc).__name__,
+            })
+            outcomes.extend(
+                {**later, "outcome": "not_attempted", "status_code": None}
+                for later, _ in steps[index + 1:]
+            )
+            break
+        outcomes.append({
+            **ident,
+            "outcome": "applied" if response.is_success else (
+                "unknown" if response.is_server_error else "rejected"
+            ),
+            "status_code": response.status_code,
+        })
+    return outcomes
+
+
+def _raise_incomplete_write(error: str, outcomes: list[dict], **context: Any) -> None:
+    """Turn any non-applied outcome into an MCP tool error (isError=true).
+
+    The payload keeps what was acknowledged, so a caller reconciles instead of
+    blindly repeating a multi-request workflow that is not atomic.
+    """
+    errors = [item for item in outcomes if item["outcome"] != "applied"]
+    if errors:
+        raise ToolError(json.dumps({
+            "error": error,
+            **context,
+            "outcomes": outcomes,
+            "errors": errors,
+            "retry_guidance": (
+                "Earlier acknowledged writes were not undone. Reconcile each "
+                "outcome before retrying; an unknown outcome may have committed."
+            ),
+        }))
+
+
 async def _assign_cluster_claims(client, cluster_id: str, claim_ids: list[str]) -> list[dict]:
     """Retain per-request outcomes; a lost response is not proof of no write."""
     outcomes = []
@@ -6377,14 +6428,25 @@ async def rka_review_cluster(
         r = await c.put(f"/api/clusters/{cluster_id}", json=body)
         _raise_with_detail(r)
 
-        # Resolve review queue items
-        if resolve_queue_items:
-            for item_id in resolve_queue_items:
-                await c.put(f"/api/review-queue/{item_id}", json={
+        # Resolve review queue items. The cluster update above is already
+        # committed, so a failure here is reported, not hidden.
+        outcomes = await _attempt_writes([
+            (
+                {"stage": "review_item_resolution", "review_item_id": item_id},
+                lambda item_id=item_id: c.put(f"/api/review-queue/{item_id}", json={
                     "status": "resolved",
                     "resolved_by": "brain",
                     "resolution": f"Cluster {cluster_id} reviewed: {confidence}",
-                })
+                }),
+            )
+            for item_id in (resolve_queue_items or [])
+        ])
+    _raise_incomplete_write(
+        "cluster_review_incomplete", outcomes, cluster_id=cluster_id, cluster_updated=True,
+        resolved_review_item_ids=[
+            item["review_item_id"] for item in outcomes if item["outcome"] == "applied"
+        ],
+    )
 
     parts = [f"Cluster {cluster_id} updated: confidence={confidence}, synthesized_by=brain"]
     if research_question_id:
@@ -6411,37 +6473,85 @@ async def rka_review_claims(
         evidence_status: Explicit scientific evidence assessment. This is never
             inferred from approve/reject and is independent from verified.
     """
-    results = []
+    # Reject an unusable request before the first write, not per claim.
+    if action == "approve":
+        payload: dict = {"verified": True}
+    elif action == "reject":
+        payload = {"stale": True, "verified": False}
+    elif action == "adjust":
+        if confidence_override is None and evidence_status is None:
+            raise ValueError(
+                "rka_review_claims: action='adjust' requires confidence_override "
+                "and/or evidence_status"
+            )
+        payload = {}
+        if confidence_override is not None:
+            payload["confidence"] = confidence_override
+    else:
+        raise ValueError(
+            f"rka_review_claims: unknown action {action!r}; use approve, reject or adjust"
+        )
+    if evidence_status is not None:
+        payload["evidence_status"] = evidence_status
+
     async with _client(project_id) as c:
-        for cid in claim_ids:
-            if action == "approve":
-                payload = {"verified": True}
-            elif action == "reject":
-                payload = {"stale": True, "verified": False}
-            elif action == "adjust" and (
-                confidence_override is not None or evidence_status is not None
-            ):
-                payload = {}
-            else:
-                results.append(f"{cid}: invalid action")
-                continue
-            if action == "adjust" and confidence_override is not None:
-                payload["confidence"] = confidence_override
-            if evidence_status is not None:
-                payload["evidence_status"] = evidence_status
-            r = await c.put(f"/api/claims/{cid}", json=payload)
-            if r.is_success:
-                results.append(f"{cid}: {action}d")
-            else:
-                results.append(f"{cid}: failed ({r.status_code})")
-    return "\n".join(results)
+        outcomes = await _attempt_writes([
+            (
+                {"stage": "claim_review", "claim_id": cid},
+                lambda cid=cid: c.put(f"/api/claims/{cid}", json=payload),
+            )
+            for cid in claim_ids
+        ])
+    _raise_incomplete_write(
+        "claim_review_incomplete", outcomes, action=action,
+        reviewed_claim_ids=[
+            item["claim_id"] for item in outcomes if item["outcome"] == "applied"
+        ],
+    )
+    return "\n".join(f"{cid}: {action}d" for cid in claim_ids)
+
+
+_REVIEW_QUEUE_PAGE = 100
+_CLAIM_ACTION_RESULT = {
+    "reject": "marked stale",
+    "keep": "kept",
+    "reframe": "flagged for re-extraction",
+}
+
+
+def _normalize_claim_actions(
+    claim_actions: list[dict[str, str]] | dict[str, str] | None,
+) -> list[tuple[str, str]]:
+    """Validate every action before the first write; never skip one silently."""
+    if not claim_actions:
+        return []
+    if isinstance(claim_actions, dict):
+        pairs = list(claim_actions.items())
+    else:
+        pairs = []
+        for entry in claim_actions:
+            if not isinstance(entry, dict) or set(entry) != {"id", "action"}:
+                raise ValueError(
+                    "rka_resolve_contradiction: each claim_actions entry must be "
+                    '{"id": "clm_...", "action": "reject" | "keep" | "reframe"}'
+                )
+            pairs.append((entry["id"], entry["action"]))
+    for claim_id, action in pairs:
+        if not isinstance(claim_id, str) or not claim_id.strip():
+            raise ValueError("rka_resolve_contradiction: claim_actions id must be a claim ID")
+        if action not in _CLAIM_ACTION_RESULT:
+            raise ValueError(
+                f"rka_resolve_contradiction: unknown action {action!r} for {claim_id}; "
+                "use reject, keep or reframe"
+            )
+    return pairs
 
 
 @tool(category="claims")
 async def rka_resolve_contradiction(
     cluster_id: str,
     resolution: str,
-    claim_actions: dict[str, str] | None = None,
+    claim_actions: list[dict[str, str]] | dict[str, str] | None = None,
     *,
     project_id: str,
 ) -> str:
@@ -6450,32 +6560,79 @@ async def rka_resolve_contradiction(
     Args:
         cluster_id: The cluster containing the contradiction
         resolution: Brain's explanation of how the contradiction is resolved
-        claim_actions: Dict of claim_id → action (keep, reject, reframe). Optional.
+        claim_actions: Optional list of ``{"id": claim_id, "action": ...}``.
+            ``reject`` marks the claim stale; ``keep`` and ``reframe`` are
+            recorded in the result and write nothing. The pre-typed mapping
+            ``{claim_id: action}`` is still accepted from legacy callers.
     """
+    actions = _normalize_claim_actions(claim_actions)
     lines = [f"Resolving contradiction in cluster {cluster_id}"]
+    outcomes: list[dict] = []
     async with _client(project_id) as c:
-        if claim_actions:
-            for cid, action in claim_actions.items():
-                if action == "reject":
-                    await c.put(f"/api/claims/{cid}", json={"stale": True})
-                    lines.append(f"  {cid}: marked stale")
-                elif action == "keep":
-                    lines.append(f"  {cid}: kept")
-                elif action == "reframe":
-                    lines.append(f"  {cid}: flagged for re-extraction")
+        outcomes += await _attempt_writes([
+            (
+                {"stage": "claim_action", "claim_id": cid, "action": action},
+                lambda cid=cid: c.put(f"/api/claims/{cid}", json={"stale": True}),
+            )
+            for cid, action in actions if action == "reject"
+        ])
+        transport_failed = any(item["outcome"] != "applied" and item["status_code"] is None
+                               for item in outcomes)
 
-        # Resolve matching review queue items
-        r = await c.get("/api/review-queue", params={"status": "pending"})
-        if r.is_success:
-            for item in r.json():
-                if item.get("item_id") == cluster_id and item.get("flag") == "potential_contradiction":
-                    await c.put(f"/api/review-queue/{item['id']}", json={
-                        "status": "resolved",
-                        "resolved_by": "brain",
-                        "resolution": resolution,
-                    })
-                    lines.append(f"  Resolved review item {item['id']}")
+        # Find every pending contradiction flag on this cluster. The list is
+        # paginated, so one default page is not evidence that none exists.
+        matching: list[str] = []
+        offset = 0
+        while not transport_failed:
+            try:
+                page = await c.get("/api/review-queue", params={
+                    "status": "pending", "flag": "potential_contradiction",
+                    "limit": _REVIEW_QUEUE_PAGE, "offset": offset,
+                })
+            except httpx.RequestError as exc:
+                outcomes.append({
+                    "stage": "review_queue_lookup", "outcome": "unknown",
+                    "status_code": None, "error": type(exc).__name__,
+                })
+                break
+            if not page.is_success:
+                outcomes.append({
+                    "stage": "review_queue_lookup", "status_code": page.status_code,
+                    "outcome": "unknown" if page.is_server_error else "rejected",
+                })
+                break
+            items = page.json()
+            matching += [item["id"] for item in items if item.get("item_id") == cluster_id]
+            if len(items) < _REVIEW_QUEUE_PAGE:
+                break
+            offset += _REVIEW_QUEUE_PAGE
 
+        outcomes += await _attempt_writes([
+            (
+                {"stage": "review_item_resolution", "review_item_id": item_id},
+                lambda item_id=item_id: c.put(f"/api/review-queue/{item_id}", json={
+                    "status": "resolved",
+                    "resolved_by": "brain",
+                    "resolution": resolution,
+                }),
+            )
+            for item_id in matching
+        ])
+
+    _raise_incomplete_write(
+        "contradiction_resolution_incomplete", outcomes, cluster_id=cluster_id,
+        stale_claim_ids=[
+            item["claim_id"] for item in outcomes
+            if item["stage"] == "claim_action" and item["outcome"] == "applied"
+        ],
+        resolved_review_item_ids=[
+            item["review_item_id"] for item in outcomes
+            if item["stage"] == "review_item_resolution" and item["outcome"] == "applied"
+        ],
+    )
+    for cid, action in actions:
+        lines.append(f"  {cid}: {_CLAIM_ACTION_RESULT[action]}")
+    lines += [f"  Resolved review item {item_id}" for item_id in matching]
     lines.append(f"  Resolution: {resolution}")
     return "\n".join(lines)
 

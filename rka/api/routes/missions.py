@@ -5,7 +5,7 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from rka.models.mission import Mission, MissionCreate, MissionUpdate, MissionReport, MissionReportCreate
-from rka.services.missions import MissionService
+from rka.services.missions import MissionReportUnreadableError, MissionService
 from rka.api.deps import get_scoped_mission_service
 
 router = APIRouter()
@@ -82,4 +82,9 @@ async def get_report(
     mis_id: str,
     svc: MissionService = Depends(get_scoped_mission_service),
 ):
-    return await svc.get_report(mis_id)
+    try:
+        return await svc.get_report(mis_id)
+    except MissionReportUnreadableError as exc:
+        # Present but unreadable: a conflict with the stored state, not a
+        # missing report (200 null) and not a server fault.
+        raise HTTPException(409, str(exc)) from exc

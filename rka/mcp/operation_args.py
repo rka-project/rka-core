@@ -80,6 +80,7 @@ from rka.models.literature import LiteratureUpdate
 
 # Batch D imports — claim/cluster review + maintenance enums.
 from rka.mcp._enums import (  # noqa: E402  (intentional post-docstring batch import)
+    ClaimActionLit,
     ClusterConfLit,
     ConfidenceLit,
     EvidenceStatusLit,
@@ -3564,13 +3565,33 @@ class ReviewClusterArgs(ProjectScopedArgs):
     ] = None
 
 
+class ClaimActionItem(BaseModel):
+    """One per-claim action inside ``resolve_contradiction``."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    id: Annotated[str, Field(min_length=1, description="Claim ID (``clm_...``).")]
+    action: Annotated[
+        ClaimActionLit,
+        Field(
+            description=(
+                "``reject`` marks the claim stale. ``keep`` and ``reframe`` are "
+                "recorded in the result and write nothing."
+            ),
+        ),
+    ]
+
+
 class ResolveContradictionArgs(ProjectScopedArgs):
     """[BRAIN] Resolve a contradiction inside an evidence cluster.
 
-    ``claim_actions`` is an optional list of ``{id, action}`` dicts
-    where ``action`` is one of ``retire`` / ``demote`` / ``keep`` — the
-    service layer validates the enum (not pinned at the Pydantic layer
-    because v2.7.0a3 OPERATIONS_SCHEMA doesn't enumerate it).
+    ``claim_actions`` is an optional list of ``{id, action}`` items where
+    ``action`` is ``reject`` / ``keep`` / ``reframe``. An unknown action is
+    rejected before any write. Pending ``potential_contradiction`` review
+    items for the cluster are resolved with ``resolution``.
+
+    The workflow is several requests and is not atomic: a failed request
+    returns a tool error that lists what was already written.
 
     Related: ``review_cluster``, ``contradictions``.
     """
@@ -3592,12 +3613,12 @@ class ResolveContradictionArgs(ProjectScopedArgs):
     ]
 
     claim_actions: Annotated[
-        Optional[list[dict[str, Any]]],
+        Optional[list[ClaimActionItem]],
         Field(
             default=None,
             description=(
-                "Optional list of ``{id, action}`` dicts where action is "
-                "one of ``retire`` / ``demote`` / ``keep``."
+                "Optional list of ``{id, action}`` items where action is "
+                "one of ``reject`` / ``keep`` / ``reframe``."
             ),
         ),
     ] = None

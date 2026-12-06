@@ -44,6 +44,15 @@ All notable changes to RKA are documented here. Format loosely follows
 - Supported Core runtime dependencies receive targeted security updates and
   fail-closed Python/frontend audit gates. Dependabot covers uv, npm, Actions
   and Docker. Lockfile validation is source evidence, not a production rollout.
+- MCP `resolve_contradiction` accepts `claim_actions` as documented. The typed
+  schema, its example and the handler disagreed on shape and vocabulary, so any
+  value failed; the action is now the enum `reject` / `keep` / `reframe`, and
+  the never-implemented `retire` / `demote` are removed from the description.
+  `review_cluster`, `review_claims` and `resolve_contradiction` report every
+  unacknowledged write as a tool error with per-request outcomes instead of a
+  success message, validate input before the first write, and resolve matching
+  review items beyond the first page. `GET /api/missions/{id}/report` returns
+  409 with a diagnostic for an unreadable stored report instead of 500.
 - Claim-edge scope errors now return explicit validation failures. MCP cluster
   workflows report partial writes as tool errors with acknowledged IDs and
   per-request outcomes; corrupt mission reports remain readable with a visible

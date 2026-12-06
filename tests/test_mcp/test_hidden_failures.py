@@ -278,3 +278,39 @@ async def test_missing_or_valid_report_has_no_parse_warning(db, caplog):
     assert read.report.summary == "valid synthetic report"
     assert not read.consistency_warnings
     assert not caplog.records
+
+
+@pytest.mark.parametrize("stored", ["{not valid json", "[]", "null", ""])
+async def test_unreadable_report_is_a_conflict_on_the_report_route(test_app, rest, caplog, stored):
+    """Issue #211: the dedicated report read must not answer 500 or 'absent'."""
+    mission = await rest.post("/api/missions", json={"phase": "test", "objective": "synthetic"})
+    mission_id = mission.json()["id"]
+    assert (await rest.get(f"/api/missions/{mission_id}/report")).json() is None
+    await test_app.state.db.execute(
+        "UPDATE missions SET report = ? WHERE id = ?", [stored, mission_id]
+    )
+    await test_app.state.db.commit()
+    with caplog.at_level(logging.WARNING, logger="rka.services.missions"):
+        response = await rest.get(f"/api/missions/{mission_id}/report")
+    assert response.status_code == 409, response.text
+    assert "report_parse_error" in response.json()["detail"]
+    assert any(mission_id in record.message for record in caplog.records)
+    if stored:
+        assert stored not in response.text
+        assert all(stored not in record.message for record in caplog.records)
+    # Both read paths classify the same stored value the same way.
+    read = (await rest.get(f"/api/missions/{mission_id}")).json()
+    assert read["report"] is None
+    assert any("report_parse_error" in warning for warning in read["consistency_warnings"])
+
+
+async def test_valid_report_is_still_served_by_the_report_route(rest):
+    mission = await rest.post("/api/missions", json={"phase": "test", "objective": "synthetic"})
+    mission_id = mission.json()["id"]
+    submitted = await rest.post(
+        f"/api/missions/{mission_id}/report", json={"summary": "valid synthetic report"}
+    )
+    assert submitted.status_code == 200, submitted.text
+    response = await rest.get(f"/api/missions/{mission_id}/report")
+    assert response.status_code == 200
+    assert response.json()["summary"] == "valid synthetic report"

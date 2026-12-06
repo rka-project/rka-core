@@ -172,6 +172,24 @@ with a `report_parse_error` entry in `consistency_warnings`, and log the affecte
 mission/project IDs without the private report body. An absent report remains
 distinct from an unreadable stored report. These diagnostics do not authorize
 data repair or imply that a complete mission's report was successfully read.
+`GET /api/missions/{id}/report` follows the same classification: an absent
+report is `200 null`, an unreadable stored report is `409` with the
+`report_parse_error` text, never `500`. An empty stored string is unreadable on
+both paths.
+
+MCP `review_cluster`, `review_claims` and `resolve_contradiction` follow the
+cluster rule above. They are multi-request and not atomic. Any request that is
+not acknowledged returns a tool error (`isError=true`) with JSON diagnostics:
+per-request outcomes, the IDs already written, and retry guidance. A transport
+failure stops later writes and labels them `not_attempted`. Invalid input is
+rejected before the first write. Successful text responses are unchanged.
+
+`resolve_contradiction.claim_actions` is a list of `{id, action}` with `action`
+in `reject` / `keep` / `reframe`. Only `reject` writes; it marks the claim
+stale. The earlier documentation named `retire` / `demote`, which no
+implementation ever accepted, and any `claim_actions` value failed; the schema
+now states the behaviour that exists. All pending `potential_contradiction`
+review items for the cluster are resolved, across pages.
 
 `GET /api/maintenance` and `pending_maintenance` accept `limit` (1–200,
 default 50) and `offset` (non-negative, default 0). Pagination applies
