@@ -10,6 +10,10 @@ updates:
     groups:
       python-minor-patch:
         patterns: ["*"]
+        # These shape the public REST/MCP contract snapshots, and a 0.x
+        # "minor" can be breaking. They get their own pull request so one
+        # snapshot drift does not hold back every routine update.
+        exclude-patterns: ["fastapi", "starlette", "pydantic*", "mcp"]
         update-types: ["minor", "patch"]
   - package-ecosystem: "npm"
     directory: "/web"
