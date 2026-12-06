@@ -4122,7 +4122,11 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
         "related_operations": ["interpretation_candidates", "claims"],
         "notes": (
             "Promotion sets grounding fidelity but leaves scientific evidence "
-            "status unassessed. Revoke preserves the claim and marks it stale."
+            "status unassessed. Revoke preserves the claim and marks it stale. "
+            "Only a journal-backed candidate can be promoted. A candidate whose "
+            "source is an experiment_observation is resolved with "
+            "action='classify_evidence', target_entity_id=<claim id> and "
+            "evidence_role, which attaches it to an existing claim."
         ),
     },
     "create_experiment": {
@@ -4445,7 +4449,9 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
         "notes": (
             "Reviewed contracts require typed conditions, resolved uncertainty, "
             "an extension policy, prohibited extensions, and resolved falsifier "
-            "applicability. expected_revision prevents stale writes."
+            "applicability. expected_revision prevents stale writes: read "
+            "current_revision from claim_scope first. It is 0 only for a claim "
+            "with no scope yet; a claim promoted from a candidate starts at 1."
         ),
     },
     "review_claims": {

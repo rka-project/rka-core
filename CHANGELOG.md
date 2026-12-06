@@ -7,6 +7,14 @@ All notable changes to RKA are documented here. Format loosely follows
 
 ### Added
 
+- End-to-end coverage for the preview evidence families (experiments, evidence
+  locators, interpretation candidates, claim scope): the full loop runs on the
+  operations' own published examples through the typed MCP tools into a real
+  REST application, with negative paths. `docs/EVIDENCE_LOOP.md` walks through
+  the loop. The operation notes now state that an observation-backed candidate
+  is attached with `classify_evidence` rather than promoted, and that
+  `set_claim_scope` needs the current scope revision. The operations stay
+  preview; maturity and the stable contract are unchanged.
 - RWF v0 evidence-led research workflow templates in the packaged role
   skills: Gap Note, Hypothesis & Test, and Stop / Pivot Note under
   `rka/skills/brain/templates/` (mirrored to the Claude Code plugin), with a
