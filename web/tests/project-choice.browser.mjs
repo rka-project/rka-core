@@ -172,6 +172,36 @@ try {
   passed.push("project-list failure is recoverable and never triggers an automatic fallback")
   await unavailable.context.close()
 
+  // Issue #212: a backend outage after selection must not unmount the pages.
+  const outage = await fixture({ "rka.projectSelection.v1": JSON.stringify({ version: 1, projectId: "prj_alpha" }) })
+  await outage.page.goto(url + "/journal")
+  await outage.page.getByRole("heading", { name: "Research Journal", exact: true }).waitFor()
+  await outage.page.getByRole("button", { name: "New Entry" }).click()
+  const draft = outage.page.getByPlaceholder("Write your research note...")
+  await draft.fill("unsaved synthetic draft")
+  // Take over the clock only now, so the dialog's own timers ran normally.
+  await outage.page.clock.install()
+  outage.state.failList = true
+  outage.calls.length = 0
+  await outage.page.clock.fastForward(31_000)          // past the 30 s staleTime
+  await outage.page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")))
+  await outage.page.waitForFunction(() => true)
+  await outage.page.clock.runFor(5_000)                 // one retry, then the error settles
+  await outage.page.getByText("Could not refresh the project list").waitFor({ timeout: 10000 })
+  assert.ok(outage.calls.some((call) => call.path === "/api/projects"), "the refresh must have been attempted")
+  assert.equal(await outage.page.getByLabel("Existing project").count(), 0, "the selector must not replace the app")
+  assert.equal(await draft.inputValue(), "unsaved synthetic draft")
+  assert.ok(scoped(outage.calls).every((call) => call.scope === "prj_alpha"))
+  outage.state.failList = false
+  await outage.page.clock.fastForward(31_000)
+  await outage.page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")))
+  await outage.page.clock.runFor(2_000)
+  await outage.page.getByText("Could not refresh the project list").waitFor({ state: "detached", timeout: 10000 })
+  assert.equal(await draft.inputValue(), "unsaved synthetic draft")
+  assert.deepEqual(outage.pageErrors, [])
+  passed.push("a failed project-list refresh keeps the pages, scope and unsaved input")
+  await outage.context.close()
+
   console.log(JSON.stringify({ passed: passed.length, checks: passed, backend: "synthetic-only", previewPort: address.port }, null, 2))
   if (evidence) await writeFile(evidence + "/browser-results.json", JSON.stringify({ passed, backend: "synthetic-only" }, null, 2))
 } finally {

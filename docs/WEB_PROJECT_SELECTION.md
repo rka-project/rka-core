@@ -20,6 +20,12 @@ silently select the first remaining project. Deleting the current project
 likewise returns to explicit selection. Browser storage failure permits a
 current-tab choice but requires confirmation again after reload.
 
+A failed background refresh of the project list is not evidence about the
+selected project. While an earlier list is still held, the pages stay mounted
+on the confirmed project, unsaved input is kept, and a non-blocking notice
+reports the failed refresh. The selector blocks only when no list is available
+at all, and only a successful list can establish that a project is gone.
+
 The HTTP scope is revoked before a switch and published before pages/query
 keys for the next project mount. Project IDs are retained in query keys.
 No historical migration (including 004) is modified, and existing
