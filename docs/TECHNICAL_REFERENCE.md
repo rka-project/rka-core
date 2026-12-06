@@ -93,8 +93,11 @@ readiness, the E5 slimming milestone, and a future explicitly approved breaking
 release. No removal version or date is currently scheduled.
 
 Project-scoped operations require an explicit `project_id`. `list_projects`,
-`capabilities`, `health`, `create_project`, and `reset_session` are intentionally
-unscoped.
+`capabilities`, `health` and `create_project` are intentionally unscoped. So is
+the Core-legacy `reset_session`, which, like the frozen Writer and shelved
+Agentic operations, is not exposed by the default MCP profile; start the MCP
+server with `RKA_COMPAT_OPERATIONS=1` to call those (see
+[`PUBLIC_CONTRACT.md`](PUBLIC_CONTRACT.md)).
 
 ### Transport modes
 

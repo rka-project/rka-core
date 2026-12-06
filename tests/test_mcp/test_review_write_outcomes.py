@@ -135,6 +135,27 @@ async def test_failed_stale_write_is_not_reported_as_marked(monkeypatch, status)
     assert "marked stale" not in text_of(result)
 
 
+@pytest.mark.parametrize("status", [404, 500])
+async def test_failed_claim_action_leaves_the_contradiction_flag_pending(monkeypatch, status):
+    """Closing a review item is irreversible; never do it after a failed action."""
+    server, requests = backend(
+        monkeypatch,
+        queue=[{"id": "rvq_1", "item_id": "ecl_x"}],
+        fail={"/api/claims/clm_typo": status},
+    )
+    result = await rpc(
+        server,
+        "resolve_contradiction",
+        cluster_id="ecl_x",
+        resolution="synthetic",
+        claim_actions=[{"id": "clm_typo", "action": "reject"}],
+    )
+    payload = error_payload(result)
+    assert payload["resolved_review_item_ids"] == []
+    assert writes(requests) == [("PUT", "/api/claims/clm_typo")]
+    assert not any(path == "/api/review-queue" for _, path, _ in requests)
+
+
 async def test_review_queue_lookup_failure_is_an_error(monkeypatch):
     server, _ = backend(monkeypatch, queue_status=500)
     result = await rpc(server, "resolve_contradiction", cluster_id="ecl_x", resolution="synthetic")

@@ -68,7 +68,8 @@ jobs:
       # Install the reviewed lock, not a fresh resolution: an unpinned install
       # picks up new FastAPI/Pydantic releases and drifts the contract snapshots.
       # The environment goes on PATH rather than through `uv run`, which would
-      # set VIRTUAL_ENV for the tests that check uv's own environment selection.
+      # set VIRTUAL_ENV and break plugin/tests/test_bridge_resolution.py, which
+      # checks which environment uv itself selects.
       - name: Install locked Core with runtime + dev extras
         run: |
           python -m pip install "uv==0.9.17"
