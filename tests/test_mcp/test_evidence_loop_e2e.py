@@ -10,7 +10,6 @@ services shows up here.
 from __future__ import annotations
 
 import json
-import re
 from pathlib import Path
 
 import httpx
@@ -50,9 +49,11 @@ async def backend(tmp_path: Path, monkeypatch):
         yield {"project_id": project.json()["id"], "client": client}
 
 
-# The example locates characters 40-78 of the source; put its statement there.
-NOTE = "Latency notes from the frozen workload. " + "The run measured 42 ms.".ljust(38) + " End."
+# The journal example locates characters 40-78. The service checks only that
+# the span is inside the source, so the note just has to be long enough.
+NOTE = "Latency notes from the frozen workload. The run measured 42 ms on the reference host."
 OMIT = object()  # drop a field that the published example carries
+EXECUTED: set[str] = set()  # operations that returned successfully, recorded at run time
 
 
 async def call(tool: str, **args):
@@ -64,31 +65,41 @@ async def call(tool: str, **args):
     return result.isError, text
 
 
-def example(operation: str, project_id: str, **overrides) -> dict:
-    """The published example for ``operation`` with real values substituted."""
-    call_args = dict(OPERATIONS_SCHEMA[operation]["examples"][0]["call"])
+def example(operation: str, project_id: str, which: int = 0, **overrides) -> dict:
+    """Published example number ``which`` for ``operation``, real values substituted."""
+    call_args = dict(OPERATIONS_SCHEMA[operation]["examples"][which]["call"])
     assert call_args.pop("operation") == operation
     call_args["project_id"] = project_id
     call_args.update(overrides)
     return {key: value for key, value in call_args.items() if value is not OMIT}
 
 
-async def execute(operation: str, project_id: str, **overrides) -> dict:
+async def execute(operation: str, project_id: str, which: int = 0, **overrides) -> dict:
     is_error, text = await call(
-        "rka_execute", operation=operation, **example(operation, project_id, **overrides)
+        "rka_execute", operation=operation, **example(operation, project_id, which, **overrides)
     )
     assert not is_error, f"{operation}: {text}"
+    EXECUTED.add(operation)
     return json.loads(text)
 
 
 async def query(operation: str, project_id: str, **args):
     is_error, text = await call("rka_query", operation=operation, project_id=project_id, **args)
     assert not is_error, f"{operation}: {text}"
+    EXECUTED.add(operation)
     return json.loads(text)
+
+
+PREVIEW_CORE_EXAMPLES = sorted(
+    name for name, entry in OPERATIONS_SCHEMA.items()
+    if operation_maturity(name) == "preview"
+    and entry["category"] in {"experiments", "claims"}
+)
 
 
 async def test_experiment_to_claim_scope_loop_runs_on_the_published_examples(backend):
     pid = backend["project_id"]
+    EXECUTED.clear()
 
     # Plan: an experiment, then a second immutable plan version.
     experiment = await execute("create_experiment", pid)
@@ -139,12 +150,7 @@ async def test_experiment_to_claim_scope_loop_runs_on_the_published_examples(bac
     # Interpret the observation: it cannot become a claim by itself. It is
     # attached to the reviewed claim with an explicit, non-supporting role.
     from_observation = await execute(
-        "create_interpretation_candidate", pid,
-        source_type="experiment_observation", source_id=obs_id,
-        locator_kind="record", locator_value="full_record",
-        locator_start=OMIT, locator_end=OMIT,
-        statement="The latency difference is not distinguishable from zero.",
-        epistemic_kind="inference", proposed_claim_type=OMIT,
+        "create_interpretation_candidate", pid, which=1, source_id=obs_id
     )
     hinted = await execute(
         "add_interpretation_hint", pid, id=from_observation["id"],
@@ -159,22 +165,19 @@ async def test_experiment_to_claim_scope_loop_runs_on_the_published_examples(bac
         action="start_review", expected_revision=current["revision"], grounding_verified=OMIT,
     )
     attached = await execute(
-        "triage_interpretation_candidate", pid, id=from_observation["id"],
-        action="classify_evidence", expected_revision=under_review["revision"],
-        target_entity_id=claim_id, evidence_role="qualifier",
-        reason="Inconclusive run qualifies the reported value.", grounding_verified=OMIT,
+        "triage_interpretation_candidate", pid, which=1, id=from_observation["id"],
+        expected_revision=under_review["revision"], target_entity_id=claim_id,
     )
     assert attached["disposition"] == "classified_evidence"
     assert attached["disposition_target_id"] == claim_id
 
     # Bound: the claim gets a reviewed scope contract.
     before = await query("claim_scope", pid, id=claim_id)
-    # Promotion already wrote revision 1, an incomplete draft. The published
-    # example uses expected_revision=0, which is right only for a legacy claim.
-    assert before["scope_readiness"] == "incomplete"
-    scope = await execute(
-        "set_claim_scope", pid, claim_id=claim_id, expected_revision=before["current_revision"]
-    )
+    # Promotion already wrote revision 1, an incomplete draft, which is what
+    # the second published example is for. The first one (revision 0) is for a
+    # claim that has no scope at all.
+    assert before["scope_readiness"] == "incomplete" and before["current_revision"] == 1
+    scope = await execute("set_claim_scope", pid, which=1, claim_id=claim_id)
     assert scope["scope_readiness"] == "ready"
     assert scope["current"]["review_status"] == "reviewed"
     # Readiness of the scope never asserts scientific support.
@@ -193,18 +196,10 @@ async def test_experiment_to_claim_scope_loop_runs_on_the_published_examples(bac
     linked = await query("experiment_observations", pid, filters={"claim_id": claim_id})
     assert [item["id"] for item in linked] == [obs_id]
 
-
-PREVIEW_CORE_EXAMPLES = sorted(
-    name for name, entry in OPERATIONS_SCHEMA.items()
-    if operation_maturity(name) == "preview"
-    and entry["category"] in {"experiments", "claims"}
-)
+    # Every preview evidence operation actually ran, and succeeded, in this loop.
+    assert set(PREVIEW_CORE_EXAMPLES) - EXECUTED == set()
 
 
-def test_the_loop_covers_every_preview_evidence_operation():
-    source = Path(__file__).read_text(encoding="utf-8")
-    used = set(re.findall(r'(?:execute|query)\(\s*"([a-z_]+)"', source))
-    assert set(PREVIEW_CORE_EXAMPLES) - used == set()
 
 
 async def failing(operation: str, project_id: str, **overrides) -> str:
@@ -215,20 +210,31 @@ async def failing(operation: str, project_id: str, **overrides) -> str:
     return text
 
 
-async def started_run(pid: str) -> tuple[str, dict]:
+async def queued_run(pid: str) -> tuple[str, dict]:
     experiment = await execute("create_experiment", pid)
     run = await execute("create_experiment_run", pid, experiment_id=experiment["id"])
     return experiment["id"], run
 
 
+async def running_run(pid: str) -> dict:
+    _, run = await queued_run(pid)
+    return await execute(
+        "transition_experiment_run", pid, id=run["id"], expected_revision=run["revision"]
+    )
+
+
 async def test_invalid_enum_is_rejected_before_the_backend(backend):
     pid = backend["project_id"]
-    _, run = await started_run(pid)
+    run = await running_run(pid)
     text = await failing(
         "record_experiment_observation", pid, run_id=run["id"], direction="confirmed"
     )
+    # Rejected by the typed MCP schema, not by a backend round trip.
+    assert "rka_executeArguments" in text and "API error" not in text
     assert "direction" in text and "inconclusive" in text
     assert await query("experiment_observations", pid, filters={"run_id": run["id"]}) == []
+    # The same run does accept a valid observation, so the empty list above is meaningful.
+    await execute("record_experiment_observation", pid, run_id=run["id"])
 
 
 async def test_stale_revision_is_a_conflict_not_a_silent_overwrite(backend):
@@ -247,37 +253,38 @@ async def test_stale_revision_is_a_conflict_not_a_silent_overwrite(backend):
 
 async def test_run_cannot_skip_its_lifecycle(backend):
     pid = backend["project_id"]
-    _, run = await started_run(pid)
+    _, run = await queued_run(pid)
     text = await failing(
         "transition_experiment_run", pid, id=run["id"],
         expected_revision=run["revision"], action="succeed",
     )
-    assert "409" in text or "422" in text
+    assert "API error 409" in text and "queued" in text
+    # Nor can a result be recorded on a run that was never started.
+    assert "API error 409" in await failing("record_experiment_observation", pid, run_id=run["id"])
     assert (await query("experiment_runs", pid, id=run["id"]))["status"] == "queued"
 
 
 async def test_records_from_another_project_are_not_reachable(backend):
     pid = backend["project_id"]
-    _, run = await started_run(pid)
+    run = await running_run(pid)
     async with backend["client"]() as unscoped:
         other = (await unscoped.post("/api/projects", json={"name": "Other"})).json()["id"]
-    text = await failing("record_experiment_observation", other, run_id=run["id"])
-    assert "404" in text or "422" in text
-    is_error, _ = await call("rka_query", operation="experiment_runs", project_id=other, id=run["id"])
-    assert is_error
+    # In its own project this write succeeds; from another one the run does not exist.
+    assert "API error 404" in await failing("record_experiment_observation", other, run_id=run["id"])
+    is_error, text = await call(
+        "rka_query", operation="experiment_runs", project_id=other, id=run["id"]
+    )
+    assert is_error and "API error 404" in text
+    await execute("record_experiment_observation", pid, run_id=run["id"])
 
 
 async def test_observation_candidate_cannot_be_promoted_to_a_claim(backend):
     """An observation is evidence for a claim, never a claim by itself."""
     pid = backend["project_id"]
-    _, run = await started_run(pid)
-    await execute("transition_experiment_run", pid, id=run["id"], expected_revision=run["revision"])
+    run = await running_run(pid)
     observation = await execute("record_experiment_observation", pid, run_id=run["id"])
     candidate = await execute(
-        "create_interpretation_candidate", pid,
-        source_type="experiment_observation", source_id=observation["id"],
-        locator_kind="record", locator_value="full_record",
-        locator_start=OMIT, locator_end=OMIT, proposed_claim_type=OMIT,
+        "create_interpretation_candidate", pid, which=1, source_id=observation["id"]
     )
     reviewing = await execute(
         "triage_interpretation_candidate", pid, id=candidate["id"], action="start_review",
@@ -294,8 +301,8 @@ async def test_observation_candidate_cannot_be_promoted_to_a_claim(backend):
 
 async def test_observation_without_a_value_is_rejected_for_a_metric(backend):
     pid = backend["project_id"]
-    _, run = await started_run(pid)
+    run = await running_run(pid)
     text = await failing(
         "record_experiment_observation", pid, run_id=run["id"], kind="metric", value_text=OMIT
     )
-    assert "value" in text
+    assert "metric requires value_real or value_text" in text
