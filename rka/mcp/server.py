@@ -6602,14 +6602,16 @@ async def rka_resolve_contradiction(
             )
             for cid, action in actions if action == "reject"
         ])
-        transport_failed = any(item["outcome"] != "applied" and item["status_code"] is None
-                               for item in outcomes)
+        # Closing a review item cannot be undone. Do it only when every
+        # requested claim action was acknowledged; otherwise leave the flag
+        # pending so the contradiction is still visible for the retry.
+        claim_actions_failed = any(item["outcome"] != "applied" for item in outcomes)
 
         # Find every pending contradiction flag on this cluster. The list is
         # paginated, so one default page is not evidence that none exists.
         matching: list[str] = []
         offset = 0
-        while not transport_failed:
+        while not claim_actions_failed:
             try:
                 page = await c.get("/api/review-queue", params={
                     "status": "pending", "flag": "potential_contradiction",
