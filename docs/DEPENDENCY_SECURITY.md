@@ -28,6 +28,13 @@ fail the job; an unavailable audit is not a clean audit. GitHub Actions audits
 the supported Python profile on Linux, Windows and macOS, on both Python
 versions, so platform markers are evaluated on their actual targets.
 
+The same workflow also runs daily against `main`. Advisory databases change
+without a commit, so a push-time result is evidence for that day's data only.
+A newly published advisory turns the scheduled run on `main` red instead of
+first failing an unrelated pull request. GitHub pauses scheduled workflows in a
+public repository after 60 days without activity; `workflow_dispatch` remains
+available for an on-demand run.
+
 Every reported runtime advisory fails the gate, whether the dependency is
 direct or transitive. There is currently no allowlist. If an exception becomes
 necessary, require a separately reviewed advisory ID/aliases, affected
@@ -35,9 +42,11 @@ version/profile, concrete reachability rationale, owner and expiration date;
 do not add blanket exceptions for transitive packages or hide tool failures.
 
 `npm audit --omit=dev` covers production frontend dependencies. It does not
-prove the build toolchain is free of vulnerabilities. Dependabot also tracks
-development dependencies and pinned Actions/Docker updates; those proposals
-still require normal review and CI. No auto-merge is enabled.
+prove the build toolchain is free of vulnerabilities. The `shadcn` CLI is a
+development dependency: the dashboard imports only its stylesheet at build
+time, and the CLI's own dependency tree is never bundled or served. Dependabot
+also tracks development dependencies and pinned Actions/Docker updates; those
+proposals still require normal review and CI. No auto-merge is enabled.
 
 ## Upgrade scope and compatibility
 
@@ -53,6 +62,14 @@ the known repair baselines. Updating Pillow also requires a compatible
 FastEmbed update, so native embedding process/resource-boundary and retrieval
 tests remain mandatory. No embedding model or stored vector generation is
 changed by editing a dependency lock.
+
+The 2026-12-06 re-audit of that lock reported 30 advisories against
+`filelock` 4.2.4, a transitive dependency that Core does not import, and nine
+vulnerable frontend packages, of which only `react-router` and
+`react-router-dom` are bundled into the dashboard. The refresh raises the
+`filelock` floor to 4.3.0 and changes no other Python package. `npm audit fix`
+updates `react-router` and the affected build tooling within the declared
+version ranges.
 
 Core owns explicit security floors for MCP, Starlette, multipart parsing and
 settings. `tool.uv.constraint-dependencies` supplies floors for dependencies
@@ -73,6 +90,9 @@ API, packaging or native-library compatibility checks.
 Dependabot uses the `uv` ecosystem for `uv.lock`, not `pip`; see the
 [official uv integration guide](https://docs.astral.sh/uv/guides/integration/dependabot/).
 The configuration also covers npm, GitHub Actions and Docker digests.
+Minor and patch updates are grouped into one pull request per ecosystem for
+uv, npm and Actions. Major updates and Docker base-image tags stay individual,
+because a new Python or Node runtime line needs its own review.
 Publishing the configuration is required before GitHub can actually open PRs;
 a local YAML file is not evidence that Dependabot is active.
 

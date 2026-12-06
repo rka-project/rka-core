@@ -44,6 +44,14 @@ All notable changes to RKA are documented here. Format loosely follows
 - Supported Core runtime dependencies receive targeted security updates and
   fail-closed Python/frontend audit gates. Dependabot covers uv, npm, Actions
   and Docker. Lockfile validation is source evidence, not a production rollout.
+- The dependency audit now also runs daily against `main`, so a newly published
+  advisory is seen there instead of first failing an unrelated pull request.
+  The locks are refreshed for the advisories published since the last audit
+  (`filelock` floor 4.3.0; `react-router` 7.18.7 and the frontend build
+  toolchain). The `shadcn` CLI is declared as the build-time dependency it is,
+  which removes its tool tree from the production frontend audit; the built
+  stylesheet is unchanged. Dependabot groups minor and patch updates per
+  ecosystem.
 - Claim-edge scope errors now return explicit validation failures. MCP cluster
   workflows report partial writes as tool errors with acknowledged IDs and
   per-request outcomes; corrupt mission reports remain readable with a visible
