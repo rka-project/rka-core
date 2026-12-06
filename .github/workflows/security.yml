@@ -5,6 +5,11 @@ on:
     branches: [main]
   push:
     branches: [main]
+  schedule:
+    # Advisory databases change without a commit. Re-audit the locked profiles
+    # on main daily so a new advisory is first seen here, not as a failure on an
+    # unrelated pull request.
+    - cron: "23 5 * * *"
   workflow_dispatch:
 
 permissions:

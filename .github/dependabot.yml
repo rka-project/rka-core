@@ -1,20 +1,40 @@
 version: 2
 updates:
+  # Minor and patch updates arrive as one pull request per ecosystem. Major
+  # updates stay individual so each breaking change is reviewed on its own.
   - package-ecosystem: "uv"
     directory: "/"
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 5
+    groups:
+      python-minor-patch:
+        patterns: ["*"]
+        # These shape the public REST/MCP contract snapshots, and a 0.x
+        # "minor" can be breaking. They get their own pull request so one
+        # snapshot drift does not hold back every routine update.
+        exclude-patterns: ["fastapi", "starlette", "pydantic*", "mcp"]
+        update-types: ["minor", "patch"]
   - package-ecosystem: "npm"
     directory: "/web"
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 5
+    groups:
+      web-minor-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 5
+    groups:
+      actions-minor-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+  # Not grouped: a "minor" tag change of a base image is a new Python or Node
+  # runtime line and must not ride along with an unrelated tool bump.
   - package-ecosystem: "docker"
     directory: "/"
     schedule:

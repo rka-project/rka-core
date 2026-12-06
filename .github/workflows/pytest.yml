@@ -65,10 +65,16 @@ jobs:
           python-version: "3.13"
           cache: pip
 
-      - name: Install Core with runtime + dev extras
+      # Install the reviewed lock, not a fresh resolution: an unpinned install
+      # picks up new FastAPI/Pydantic releases and drifts the contract snapshots.
+      # The environment goes on PATH rather than through `uv run`, which would
+      # set VIRTUAL_ENV and break plugin/tests/test_bridge_resolution.py, which
+      # checks which environment uv itself selects.
+      - name: Install locked Core with runtime + dev extras
         run: |
-          python -m pip install --upgrade pip
-          pip install -e ".[embeddings,academic,workspace,dev]"
+          python -m pip install "uv==0.9.17"
+          uv sync --locked --extra embeddings --extra academic --extra workspace --extra dev
+          echo "$GITHUB_WORKSPACE/.venv/bin" >> "$GITHUB_PATH"
 
       - name: Restore the dashboard bundle
         uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
