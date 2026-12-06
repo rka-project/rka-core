@@ -3905,14 +3905,37 @@
     "resolve_contradiction": {
       "category": "claims",
       "input_schema": {
+        "$defs": {
+          "ClaimActionItem": {
+            "additionalProperties": false,
+            "properties": {
+              "action": {
+                "enum": [
+                  "reject",
+                  "keep",
+                  "reframe"
+                ],
+                "type": "string"
+              },
+              "id": {
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "action"
+            ],
+            "type": "object"
+          }
+        },
         "additionalProperties": false,
         "properties": {
           "claim_actions": {
             "anyOf": [
               {
                 "items": {
-                  "additionalProperties": true,
-                  "type": "object"
+                  "$ref": "#/$defs/ClaimActionItem"
                 },
                 "type": "array"
               },
@@ -6174,6 +6197,28 @@
             ],
             "type": "object"
           },
+          "ClaimActionItem": {
+            "additionalProperties": false,
+            "properties": {
+              "action": {
+                "enum": [
+                  "reject",
+                  "keep",
+                  "reframe"
+                ],
+                "type": "string"
+              },
+              "id": {
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "action"
+            ],
+            "type": "object"
+          },
           "CorrectNoteAttributionArgs": {
             "additionalProperties": false,
             "properties": {
@@ -7876,8 +7921,7 @@
                 "anyOf": [
                   {
                     "items": {
-                      "additionalProperties": true,
-                      "type": "object"
+                      "$ref": "#/$defs/ClaimActionItem"
                     },
                     "type": "array"
                   },

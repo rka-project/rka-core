@@ -52,6 +52,17 @@ All notable changes to RKA are documented here. Format loosely follows
   which removes its tool tree from the production frontend audit; the built
   stylesheet is unchanged. Dependabot groups minor and patch updates per
   ecosystem.
+- MCP `resolve_contradiction` accepts `claim_actions` as documented. The typed
+  schema, its example and the handler disagreed on shape and vocabulary, so any
+  value failed; the action is now the enum `reject` / `keep` / `reframe`, and
+  the never-implemented `retire` / `demote` are removed from the description.
+  `review_cluster`, `review_claims` and `resolve_contradiction` report every
+  unacknowledged write as a tool error with per-request outcomes instead of a
+  success message. `review_claims` and `resolve_contradiction` validate input
+  before the first write; `resolve_contradiction` leaves the contradiction flag
+  pending when a claim action fails and resolves matching review items beyond
+  the first page. `GET /api/missions/{id}/report` returns
+  409 with a diagnostic for an unreadable stored report instead of 500.
 - Claim-edge scope errors now return explicit validation failures. MCP cluster
   workflows report partial writes as tool errors with acknowledged IDs and
   per-request outcomes; corrupt mission reports remain readable with a visible

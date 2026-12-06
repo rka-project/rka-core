@@ -482,6 +482,8 @@ IngestSourceLit = Literal["brain", "executor", "pi", "import", "web_ui"]
 # in v2.7.0 so the typed-args module + orchestrator-side mirror have a
 # single source of truth.
 ReviewActionLit = Literal["approve", "reject", "adjust"]
+# resolve_contradiction: only ``reject`` writes (marks the claim stale).
+ClaimActionLit = Literal["reject", "keep", "reframe"]
 
 
 # ---------------------------------------------------------------------------

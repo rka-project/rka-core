@@ -19,6 +19,16 @@ from rka.services.jobs import JobQueue
 logger = logging.getLogger(__name__)
 
 
+class MissionReportUnreadableError(ValueError):
+    """Raised when a stored mission report exists but cannot be parsed."""
+
+
+_REPORT_PARSE_WARNING = (
+    "report_parse_error: Stored mission report could not be parsed; "
+    "report is unavailable. Original stored data was not changed."
+)
+
+
 class MissionNotFoundError(ValueError):
     """Raised when a mission is absent from the active project scope."""
 
@@ -467,17 +477,26 @@ class MissionService(BaseService):
         """Get report for a mission. Defaults to latest complete mission."""
         if mis_id:
             row = await self.db.fetchone(
-                "SELECT report FROM missions WHERE id = ? AND project_id = ?",
+                "SELECT id, report FROM missions WHERE id = ? AND project_id = ?",
                 [mis_id, self.project_id],
             )
         else:
             row = await self.db.fetchone(
-                "SELECT report FROM missions WHERE project_id = ? AND status = 'complete' ORDER BY completed_at DESC LIMIT 1",
+                "SELECT id, report FROM missions WHERE project_id = ? AND status = 'complete' ORDER BY completed_at DESC LIMIT 1",
                 [self.project_id],
             )
-        if not row or not row.get("report"):
+        if not row or row.get("report") is None:
             return None
-        return MissionReport.model_validate_json(row["report"])
+        try:
+            return MissionReport.model_validate_json(row["report"])
+        except ValidationError:
+            # Same classification as the mission read: present but unreadable
+            # is not the same as absent. Never log or rewrite the stored body.
+            logger.warning(
+                "Stored report failed validation for mission %s (project %s)",
+                row["id"], self.project_id,
+            )
+            raise MissionReportUnreadableError(_REPORT_PARSE_WARNING) from None
 
     async def _row_to_model(self, row: dict) -> Mission:
         tags = await self._get_tags("mission", row["id"])
@@ -500,10 +519,7 @@ class MissionService(BaseService):
                     "Stored report failed validation for mission %s (project %s)",
                     row["id"], self.project_id,
                 )
-                consistency_warnings.append(
-                    "report_parse_error: Stored mission report could not be parsed; "
-                    "report is unavailable. Original stored data was not changed."
-                )
+                consistency_warnings.append(_REPORT_PARSE_WARNING)
 
         if row["status"] == "complete" and tasks:
             open_statuses = {"pending", "in_progress", "blocked"}
