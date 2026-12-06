@@ -21,6 +21,7 @@ import hashlib
 import logging
 import os
 import socket
+import time
 from pathlib import Path
 from typing import Any
 
@@ -53,10 +54,15 @@ class EnrichmentWorker:
         data_dir: Path | str | None = None,
         embeddings_enabled: bool = True,
         env_fallback_model: str = "nomic-ai/nomic-embed-text-v1.5",
+        coverage_check_interval: float | None = 900.0,
     ):
         self.db = db
         self.embeddings = embeddings
         self.poll_interval = poll_interval
+        # Missing-vector reconciliation used to run only when the API started,
+        # so a long-lived deployment never noticed records left without one.
+        self._coverage_check_interval = coverage_check_interval
+        self._next_coverage_check = time.monotonic() + (coverage_check_interval or 0.0)
         self.queue = JobQueue(db, lease_seconds=lease_seconds, default_max_attempts=max_attempts)
         self.worker_id = worker_id or f"{socket.gethostname()}:{os.getpid()}"
         self._embedding_data_dir = Path(data_dir) if data_dir is not None else None
@@ -236,6 +242,43 @@ class EnrichmentWorker:
             generation if generation is not None else "legacy",
         )
 
+    async def reconcile_vector_coverage(self) -> dict[str, Any] | None:
+        """Queue the existing missing-only backfill intent when records lack a vector.
+
+        This is the same request the API makes at startup. It adds no second
+        mechanism and keeps that path's rules: an active backfill is left
+        alone, and a failed backfill is NOT retried here. A failed generation
+        stays failed or partial until an operator acts, because repeating a
+        failing inference pass unattended is not a repair.
+        """
+        if not self._embeddings_enabled:
+            return None
+        from rka.services.embedding_index import EmbeddingGenerationMismatch
+        from rka.services.embedding_jobs import BackfillScopeBusy, EmbeddingJobs
+
+        try:
+            await self._refresh_embeddings_before_job()
+            if self.embeddings is None:
+                return None
+            return await EmbeddingJobs(self.db).request(self.embeddings, automatic=True)
+        except BackfillScopeBusy:
+            return None
+        except (EmbeddingGenerationMismatch, ValueError) as exc:
+            logger.warning("vector coverage check skipped: %s", exc)
+            return None
+        except Exception:  # noqa: BLE001 - a periodic check must not stop the worker
+            logger.exception("vector coverage check failed")
+            return None
+
+    async def _maybe_reconcile_vector_coverage(self) -> None:
+        if self._coverage_check_interval is None:
+            return
+        now = time.monotonic()
+        if now < self._next_coverage_check:
+            return
+        self._next_coverage_check = now + self._coverage_check_interval
+        await self.reconcile_vector_coverage()
+
     async def run_once(self) -> bool:
         """Process one job if available."""
         from rka.services.embedding_jobs import BACKFILL_JOB_TYPES
@@ -357,6 +400,8 @@ class EnrichmentWorker:
             handled = await self.run_once()
             if handled:
                 continue
+            # Only when idle: never compete with queued work for the model.
+            await self._maybe_reconcile_vector_coverage()
             if stop_event is None:
                 await asyncio.sleep(self.poll_interval)
             else:

@@ -7,6 +7,12 @@ All notable changes to RKA are documented here. Format loosely follows
 
 ### Added
 
+- `pending_maintenance` reports vector coverage for the project: records
+  without a vector for the active embedding generation, per entity type, the
+  index status and a repair hint. The idle worker now repeats the startup
+  missing-only reconciliation every 15 minutes, so records left without a
+  vector are picked up without a restart. A failed backfill is still not
+  retried unattended; it is reported instead.
 - End-to-end coverage for the preview evidence families (experiments, evidence
   locators, interpretation candidates, claim scope): the full loop runs on the
   operations' own published examples through the typed MCP tools into a real

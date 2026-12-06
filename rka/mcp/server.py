@@ -7203,10 +7203,29 @@ async def rka_get_pending_maintenance(*, project_id: str, limit: int = 50, offse
             "was not confirmed. Upgrade the backend, or retry with limit=50, offset=0 "
             "for its legacy bounded manifest."
         )
+    index = data.get("embedding_index") or {}
+    index_lines: list[str] = []
+    if index.get("missing_total") or index.get("status") in {"failed", "partial"}:
+        missing = {
+            kind: count
+            for kind, count in (index.get("records_without_current_vector") or {}).items()
+            if count
+        }
+        index_lines.append(
+            f"### Embedding index: {index.get('status')}; "
+            f"{index.get('missing_total', 0)} records in this project have no current vector"
+            + (f" ({', '.join(f'{k}={v}' for k, v in sorted(missing.items()))})" if missing else "")
+        )
+        if index.get("hint"):
+            index_lines.append(index["hint"])
+        index_lines.append("")
+
     if total == 0:
-        return "Knowledge base is clean — no pending maintenance items."
+        clean = "Knowledge base is clean — no pending maintenance items."
+        return "\n".join([clean, "", *index_lines]).rstrip() if index_lines else clean
 
     lines = [f"## Pending Maintenance: {total} items (~{est} tool calls to fix)\n"]
+    lines.extend(index_lines)
     lines.append(f"Scope: project {project_id}; counts are issue occurrences, not unique entities.")
     if "returned_count" in data:
         lines.append(f"Returned: {data['returned_count']} issues; per-category limit={limit}, offset={offset}.")

@@ -326,6 +326,21 @@ The exhausted/cancelled job and its error remain visible; repeated API restarts
 do not reset its attempts. An old matching failed generation is verified during
 normal startup, without retrying inference. An explicit retry returns the index
 to `reindexing`; only a complete, consistent backfill can return it to `ready`.
+
+### Seeing and closing coverage gaps
+
+`pending_maintenance` (MCP) and `GET /api/maintenance` carry an
+`embedding_index` block for the project: the index status, whether a backfill
+error is recorded, and `records_without_current_vector` per entity type for the
+active generation. It sits outside the curation categories and `total_items`,
+because a missing vector is repaired by a backfill, not record by record.
+
+The idle worker repeats the startup missing-only reconciliation every 15
+minutes. It queues the same durable backfill intent, reuses an active one, and
+does nothing when coverage is complete, so a long-running deployment picks up
+records left without a vector without a restart. The rule above is unchanged:
+a `failed` or `partial` generation is **not** retried by this check. The report
+says so and names the explicit retry.
 Backend unavailability still degrades queries to lexical retrieval even when
 the stored index is partial. Reducing batch size alone cannot admit a
 single row larger than the input ceiling. Automatic chunking and truncation are
