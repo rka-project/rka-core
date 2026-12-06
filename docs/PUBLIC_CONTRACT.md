@@ -32,7 +32,10 @@ The default stdio profile advertises only Core-owned operations in the
 operations. Frozen Writer, shelved Agentic and Core-legacy operations stay in
 the inventory but are not exposed unless the MCP server is started with
 `RKA_COMPAT_OPERATIONS=1`, which restores the full unions. Calling one in the
-default profile returns a tool error naming that switch. This does not change
+default profile returns a tool error naming that switch. The profile governs
+what the two dispatch tools advertise and accept, not access as such: the
+deferred legacy per-operation tools remain loadable with `rka_load_tools`, and
+REST is unchanged. This does not change
 any stable Core operation. Generated JSON Schema `title` annotations are
 omitted from tool input schemas; they carried no constraint. The compact
 `tools/list` payload for the startup tools is held under a byte budget by

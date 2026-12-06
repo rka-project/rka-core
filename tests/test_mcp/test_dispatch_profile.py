@@ -11,7 +11,7 @@ from pydantic import TypeAdapter, ValidationError
 
 import rka.mcp.server as server
 from rka.contracts import CORE
-from rka.mcp.dispatch_profile import active_union, hidden_operations
+from rka.mcp.dispatch_profile import active_union, compat_operations_enabled, hidden_operations
 from rka.mcp.operation_args import ExecuteArgsUnion, QueryArgsUnion
 from rka.mcp.operations_schema import OPERATIONS_SCHEMA, operation_contract_disposition
 
@@ -19,6 +19,13 @@ from rka.mcp.operations_schema import OPERATIONS_SCHEMA, operation_contract_disp
 # 239 KB before this change and 145 KB after it. Raise the ceiling only with a
 # measured reason; every byte here is paid at the start of every session.
 STARTUP_SCHEMA_BUDGET_BYTES = 150_000
+
+# These tests describe the default profile. The flag is read when the server
+# module is imported, so a shell that exports it cannot be corrected here.
+pytestmark = pytest.mark.skipif(
+    compat_operations_enabled(),
+    reason="RKA_COMPAT_OPERATIONS=1 is set; the default dispatch profile is not active",
+)
 
 NON_CORE = sorted(
     op for op in OPERATIONS_SCHEMA if operation_contract_disposition(op) != CORE
@@ -146,3 +153,42 @@ def test_describe_tells_a_caller_why_an_operation_is_not_callable():
     payload = json.loads(asyncio.run(dispatch_describe("create_manuscript")))
     assert "RKA_COMPAT_OPERATIONS=1" in payload["default_profile"]
     assert "default_profile" not in json.loads(asyncio.run(dispatch_describe("record_note")))
+
+
+async def test_tools_loaded_on_demand_are_compacted_too():
+    name = "rka_get_status"
+    was_registered = server._TOOL_REGISTRY[name]["registered"]
+    await server.rka_load_tools(names=[name], ctx=server.mcp.get_context())
+    try:
+        schema = server.mcp._tool_manager.get_tool(name).parameters
+        assert "title" not in json.dumps(schema) or all(
+            not isinstance(value, str) for value in _title_values(schema)
+        )
+    finally:
+        if not was_registered:
+            server.mcp._tool_manager.remove_tool(name)
+            server._TOOL_REGISTRY[name]["registered"] = False
+
+
+def _title_values(node):
+    if isinstance(node, dict):
+        for key, value in node.items():
+            if key == "title":
+                yield value
+            yield from _title_values(value)
+    elif isinstance(node, list):
+        for item in node:
+            yield from _title_values(item)
+
+
+@pytest.mark.parametrize("prompt", ["brain_orientation", "executor_orientation"])
+async def test_orientation_prompts_only_name_callable_operations(prompt):
+    """Shipped guidance must not send an agent to an operation the profile hides."""
+    import re
+
+    rendered = await server.mcp.get_prompt(prompt, {})
+    text = "\n".join(message.content.text for message in rendered.messages)
+    named = set(re.findall(r'"operation":\s*"([a-z_]+)"', text))
+    assert named, "the prompt is expected to show example calls"
+    assert named & set(NON_CORE) == set()
+    assert named <= set(OPERATIONS_SCHEMA)

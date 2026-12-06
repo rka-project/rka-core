@@ -4726,7 +4726,14 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
             "hook_disable",
             "hook_delete",
         ],
-        "notes": "Only brain_notify is supported. SQL and scheduled-only MCP handlers are rejected; legacy rows remain readable and can be disabled.",
+        "notes": (
+            "Only brain_notify is supported. SQL and scheduled-only MCP handlers "
+            "are rejected; legacy rows remain readable and can be disabled. The "
+            "notifications a hook writes are not readable through the default "
+            "typed surface: load rka_get_brain_notifications with rka_load_tools, "
+            "or start the server with RKA_COMPAT_OPERATIONS=1. Issue #221 moves "
+            "hook events into changes_since."
+        ),
     },
     "hook_enable": {
         "operation": "hook_enable",
