@@ -3244,6 +3244,12 @@ async def dispatch_query_typed(args: "BaseModel") -> str:  # type: ignore[name-d
     # Unscoped reads — list_projects + capabilities + health.
     if op == "list_projects":
         return _coerce_result_to_str(await dispatch_session("list_projects"))
+    if op == "portfolio_overview":
+        return _coerce_result_to_str(
+            await _legacy("rka_portfolio_overview")(
+                active_only=args.active_only, active_days=args.active_days
+            )
+        )
     if op == "capabilities":
         return await _dispatch_capabilities_typed(args)
     if op == "health":

@@ -27,7 +27,13 @@ from rka.api.deps import (
     require_project,
 )
 from rka.models.capabilities import CapabilityNegotiationError, CoreCapabilities
-from rka.models.project import ProjectCreate, ProjectInfo, ProjectState, ProjectStateUpdate
+from rka.models.project import (
+    ProjectCreate,
+    ProjectInfo,
+    ProjectOverview,
+    ProjectState,
+    ProjectStateUpdate,
+)
 from rka.services.embedding_jobs import BackfillScopeBusy
 from rka.services.embedding_index import EmbeddingGenerationMismatch
 from rka.services.capabilities import (
@@ -45,6 +51,16 @@ router = APIRouter()
 @router.get("/projects", response_model=list[ProjectInfo])
 async def list_projects(svc: ProjectService = Depends(get_project_service)):
     return await svc.list_projects()
+
+
+@router.get("/projects/overview", response_model=list[ProjectOverview])
+async def portfolio_overview(
+    active_only: bool = False,
+    active_days: int = Query(30, ge=1, le=3650),
+    svc: ProjectService = Depends(get_project_service),
+):
+    """Open work per project, across all projects. Counts only; unscoped."""
+    return await svc.portfolio_overview(active_only=active_only, active_days=active_days)
 
 
 @router.post("/projects", response_model=ProjectInfo)

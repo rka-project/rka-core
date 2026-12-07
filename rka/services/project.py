@@ -11,7 +11,13 @@ from pathlib import Path, PurePosixPath
 
 from rka.constants import DEFAULT_PROJECT_ID, SENTINEL_PROJECT_ID
 from rka.infra.ids import generate_id
-from rka.models.project import ProjectCreate, ProjectInfo, ProjectState, ProjectStateUpdate
+from rka.models.project import (
+    ProjectCreate,
+    ProjectInfo,
+    ProjectOverview,
+    ProjectState,
+    ProjectStateUpdate,
+)
 from rka.services.base import BaseService, _now
 
 
@@ -27,6 +33,87 @@ class ProjectService(BaseService):
             "FROM projects ORDER BY created_at"
         )
         return [ProjectInfo(**dict(row)) for row in rows]
+
+    async def portfolio_overview(
+        self, *, active_only: bool = False, active_days: int = 30
+    ) -> list[ProjectOverview]:
+        """Open work per project, across all projects, in one read.
+
+        Read-only and unscoped by design: it reports counts, never record
+        contents. One grouped query per count, so cost grows with the number of
+        count types, not with the number of projects.
+
+        ``active_only`` keeps a project that has any open item, or any recorded
+        activity in the last ``active_days`` days.
+        """
+        if not 1 <= active_days <= 3650:
+            raise ValueError("active_days must be between 1 and 3650")
+        from rka.services.currentness import pending_review_sql
+
+        async with self.db.transaction(write=False):
+            projects = await self.db.fetchall(
+                """SELECT p.id, p.name, s.current_phase
+                   FROM projects p LEFT JOIN project_states s ON s.project_id = p.id
+                   ORDER BY p.created_at, p.id"""
+            )
+            counts: dict[str, dict[str, int]] = {}
+            for field, sql in (
+                ("open_checkpoints_count",
+                 "SELECT project_id, COUNT(*) AS n FROM checkpoints WHERE status = 'open' GROUP BY project_id"),
+                ("pending_missions_count",
+                 "SELECT project_id, COUNT(*) AS n FROM missions WHERE status = 'pending' GROUP BY project_id"),
+                ("active_missions_count",
+                 "SELECT project_id, COUNT(*) AS n FROM missions WHERE status = 'active' GROUP BY project_id"),
+                ("blocked_missions_count",
+                 "SELECT project_id, COUNT(*) AS n FROM missions WHERE status = 'blocked' GROUP BY project_id"),
+                ("pending_review_count",
+                 "SELECT project_id, COUNT(*) AS n FROM review_queue WHERE status = 'pending' GROUP BY project_id"),
+                ("pending_interpretations_count",
+                 "SELECT project_id, COUNT(*) AS n FROM interpretation_candidates "
+                 "WHERE review_status IN ('pending', 'in_review') GROUP BY project_id"),
+                ("stale_claims_count",
+                 f"SELECT project_id, COUNT(*) AS n FROM claims WHERE {pending_review_sql('claim')} "
+                 "GROUP BY project_id"),
+                ("unverified_reports_count",
+                 """SELECT m.project_id, COUNT(*) AS n FROM missions m
+                    WHERE m.report IS NOT NULL AND COALESCE((
+                        SELECT a.verdict FROM execution_audits a
+                        WHERE a.project_id = m.project_id AND a.target_type = 'mission'
+                          AND a.target_id = m.id
+                        ORDER BY a.created_at DESC, a.id DESC LIMIT 1
+                    ), 'unverified') NOT IN ('verified', 'verified_with_caveats')
+                    GROUP BY m.project_id"""),
+            ):
+                for row in await self.db.fetchall(sql):
+                    counts.setdefault(row["project_id"], {})[field] = row["n"]
+            activity = {
+                row["project_id"]: row["last_activity_at"]
+                for row in await self.db.fetchall(
+                    "SELECT project_id, MAX(timestamp) AS last_activity_at FROM events GROUP BY project_id"
+                )
+            }
+            cutoff = (await self.db.fetchone(
+                "SELECT strftime('%Y-%m-%dT%H:%M:%SZ', 'now', ?) AS cutoff", [f"-{active_days} days"]
+            ))["cutoff"]
+
+        overview = []
+        for project in projects:
+            item = ProjectOverview(
+                project_id=project["id"],
+                name=project["name"],
+                phase=project["current_phase"],
+                last_activity_at=activity.get(project["id"]),
+                **counts.get(project["id"], {}),
+            )
+            if active_only:
+                has_open_work = any(
+                    value for name, value in item.model_dump().items() if name.endswith("_count")
+                )
+                recent = bool(item.last_activity_at and item.last_activity_at >= cutoff)
+                if not (has_open_work or recent):
+                    continue
+            overview.append(item)
+        return overview
 
     async def create_project(self, data: ProjectCreate, actor: str = "system") -> ProjectInfo:
         """Create project metadata, state, and audit record atomically."""

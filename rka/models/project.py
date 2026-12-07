@@ -64,6 +64,24 @@ class ProjectStateUpdate(BaseModel):
         return v
 
 
+class ProjectOverview(BaseModel):
+    """One project's open work, for a cross-project glance."""
+
+    project_id: str
+    name: str
+    phase: str | None = None
+    last_activity_at: str | None = None
+    open_checkpoints_count: int = 0
+    pending_missions_count: int = 0
+    active_missions_count: int = 0
+    blocked_missions_count: int = 0
+    pending_review_count: int = 0
+    pending_interpretations_count: int = 0
+    stale_claims_count: int = 0
+    # Reported missions whose latest execution audit is missing or negative.
+    unverified_reports_count: int = 0
+
+
 class ProjectInfo(BaseModel):
     """Project metadata."""
 

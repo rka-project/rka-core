@@ -2094,6 +2094,29 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
         "related_operations": ["status", "create_project"],
         "notes": "UNSCOPED — does not require project_id.",
     },
+    "portfolio_overview": {
+        "operation": "portfolio_overview",
+        "tool": "rka_query",
+        "category": "session",
+        "role_tag": "ANY",
+        "summary": "Open work per project, across all projects (UNSCOPED).",
+        "signature": "rka_query(operation='portfolio_overview', active_only=False, active_days=30)",
+        "required_fields": [],
+        "optional_fields": ["active_only", "active_days"],
+        "enums": {},
+        "examples": [
+            {
+                "description": "See which projects need attention.",
+                "call": {"operation": "portfolio_overview", "active_only": True},
+            },
+        ],
+        "related_operations": ["list_projects", "status", "pending_maintenance"],
+        "notes": (
+            "UNSCOPED — does not require project_id. Counts only, never record "
+            "contents. active_only keeps a project with any open item or any "
+            "activity in the last active_days days."
+        ),
+    },
     "capabilities": {
         "operation": "capabilities",
         "tool": "rka_query",
@@ -4927,11 +4950,11 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
         ],
         "notes": (
             "Only brain_notify is supported. SQL and scheduled-only MCP handlers "
-            "are rejected; legacy rows remain readable and can be disabled. The "
-            "notifications a hook writes are not readable through the default "
-            "typed surface: load rka_get_brain_notifications with rka_load_tools, "
-            "or start the server with RKA_COMPAT_OPERATIONS=1. Issue #221 moves "
-            "hook events into changes_since."
+            "are rejected; legacy rows remain readable and can be disabled. A "
+            "fired hook appends a hook_triggered event to the project's change "
+            "ledger: read it with changes_since (entity_type='hook_trigger'; "
+            "details carries hook_id, hook_name, event, severity and content). "
+            "Nothing is dispatched; the consumer pulls."
         ),
     },
     "hook_enable": {
@@ -6065,6 +6088,8 @@ PREVIEW_OPERATIONS: frozenset[str] = frozenset({
     # claim-scope contracts: 0 scope versions in production
     "claim_scope",
     "set_claim_scope",
+    # new in this release; usage-readiness applies until it has been used
+    "portfolio_overview",
     # v2.4.0 removed the LLM path; this is a stub until it is re-wired
     "generate_summary",
 })

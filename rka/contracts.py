@@ -113,6 +113,7 @@ PREVIEW_REST_OPERATIONS: frozenset[tuple[str, str]] = frozenset(
     {
         ("GET", "/api/claims/{claim_id}/scope"),
         ("POST", "/api/claims/{claim_id}/scope"),
+        ("GET", "/api/projects/overview"),
     }
 )
 

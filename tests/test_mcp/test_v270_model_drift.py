@@ -235,6 +235,8 @@ def test_each_literal_field_uses_enums_alias(model: type[BaseModel]) -> None:
 
 _UNSCOPED_OPS = {
     "list_projects",
+    # Cross-project by purpose: counts of open work per project, no contents.
+    "portfolio_overview",
     "capabilities",
     "health",
     "create_project",

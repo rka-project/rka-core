@@ -128,6 +128,11 @@
         "tool": "rka_query"
       },
       {
+        "category": "session",
+        "operation": "portfolio_overview",
+        "tool": "rka_query"
+      },
+      {
         "category": "experiments",
         "operation": "record_execution_audit",
         "tool": "rka_execute"
@@ -378,12 +383,12 @@
   },
   "operation_counts": {
     "core_maturity": {
-      "preview": 24,
+      "preview": 25,
       "stable": 89
     },
     "ownership": {
       "agentic-unsupported": 5,
-      "core": 113,
+      "core": 114,
       "core-legacy": 1,
       "writer-compatibility": 43
     }

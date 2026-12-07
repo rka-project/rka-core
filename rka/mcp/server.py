@@ -2755,6 +2755,18 @@ async def rka_get_journal(
 # ============================================================
 
 @tool(category="core")
+async def rka_portfolio_overview(active_only: bool = False, active_days: int = 30) -> str:
+    """Open work per project, across all projects. Unscoped; counts only."""
+    async with _client() as c:
+        r = await c.get(
+            "/api/projects/overview",
+            params={"active_only": str(active_only).lower(), "active_days": active_days},
+        )
+        _raise_with_detail(r)
+    return json.dumps(r.json(), indent=2)
+
+
+@tool(category="core")
 async def rka_list_projects() -> str:
     """List all available projects.
 
@@ -8119,6 +8131,7 @@ QueryScopeLit = _Literal[
     "workspace_tree", "workspace_scan",
     # v2.7.0a3 additions
     "list_projects", "health",
+    "portfolio_overview",
 ]
 
 # rka_session action set — unscoped/meta operations.

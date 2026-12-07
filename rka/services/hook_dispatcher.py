@@ -39,6 +39,10 @@ from rka.services.hook_policy import (
 MAX_DEPTH = 3
 
 
+# Value of ``details.event_type`` on the ledger rows hooks append.
+HOOK_TRIGGERED_EVENT = "hook_triggered"
+
+
 class HookDispatcher:
     """Fire lifecycle events into registered hooks with depth-capped, isolated
     execution.
@@ -89,6 +93,8 @@ class HookDispatcher:
                 handler_config=config,
                 payload=payload,
                 depth=depth,
+                event=event,
+                hook_name=row["name"],
             )
             execution_ids.append(exec_id)
         return execution_ids
@@ -104,6 +110,8 @@ class HookDispatcher:
         handler_config: dict[str, Any],
         payload: dict[str, Any],
         depth: int,
+        event: str | None = None,
+        hook_name: str | None = None,
     ) -> str:
         """Route to the correct handler; log result to hook_executions.
 
@@ -123,6 +131,7 @@ class HookDispatcher:
             )
         return await self._execute_brain_notify(
             hook_id, project_id, handler_config, payload, depth,
+            event=event, hook_name=hook_name,
         )
 
     async def _execute_brain_notify(
@@ -132,8 +141,17 @@ class HookDispatcher:
         config: dict[str, Any],
         payload: dict[str, Any],
         depth: int,
+        *,
+        event: str | None = None,
+        hook_name: str | None = None,
     ) -> str:
-        """Insert a brain_notifications row. Always synchronous.
+        """Append a ``hook_triggered`` event to the project's change ledger.
+
+        The event is read with ``changes_since``, on the same cursor as every
+        other change. This is passive and pull-based: nothing is dispatched or
+        scheduled. It replaces the ``brain_notifications`` queue, whose read
+        and clear operations are shelved; existing rows in that table are left
+        as they are.
 
         Config shape: ``{"severity": "info|warning|critical", "content_template": {...}}``.
         The content_template can include payload interpolation via ``{key}`` string refs.
@@ -144,20 +162,28 @@ class HookDispatcher:
         template = config.get("content_template") or {}
         content = self._interpolate_content(template, payload)
 
-        bnt_id = generate_id("brain_notification")
+        details = {
+            "event_type": HOOK_TRIGGERED_EVENT,
+            "hook_id": hook_id,
+            "hook_name": hook_name,
+            "event": event,
+            "severity": severity,
+            "content": content,
+        }
         try:
-            await self.db.execute(
-                """INSERT INTO brain_notifications
-                   (id, project_id, hook_id, content, severity)
-                   VALUES (?, ?, ?, ?, ?)""",
-                [bnt_id, project_id, hook_id, json.dumps(content), severity],
+            cursor = await self.db.execute(
+                """INSERT INTO change_events
+                   (project_id, source_table, operation, entity_type, entity_id, details)
+                   VALUES (?, 'hooks', 'insert', 'hook_trigger', ?, ?)""",
+                [project_id, hook_id, json.dumps(details)],
             )
+            change_cursor = cursor.lastrowid
             await self.db.commit()
             return await self._log_execution(
                 hook_id=hook_id,
                 project_id=project_id,
                 payload=payload,
-                handler_result={"notification_id": bnt_id},
+                handler_result={"change_cursor": change_cursor},
                 status="success",
                 error_message=None,
                 depth=depth,

@@ -1325,6 +1325,24 @@ class QueryListProjectsArgs(UnscopedArgs):
     operation: Literal["list_projects"] = "list_projects"
 
 
+class QueryPortfolioOverviewArgs(UnscopedArgs):
+    """[ANY] Open work per project, across all projects (UNSCOPED).
+
+    Counts only: open checkpoints, pending / active / blocked missions,
+    pending review items and interpretation candidates, stale claims, and
+    reported missions without a passing execution audit.
+    """
+
+    operation: Literal["portfolio_overview"] = "portfolio_overview"
+    active_only: Annotated[
+        bool,
+        Field(default=False, description="Keep only projects with open work or recent activity."),
+    ] = False
+    active_days: Annotated[
+        int, Field(default=30, ge=1, le=3650, description="Window for 'recent activity'."),
+    ] = 30
+
+
 class QueryCapabilitiesArgs(UnscopedArgs):
     """[ANY] Discover Core and interface contracts (UNSCOPED)."""
 
@@ -1440,6 +1458,7 @@ QueryArgsUnion = Annotated[
         QueryWorkspaceScanArgs,
         # Unscoped session
         QueryListProjectsArgs,
+        QueryPortfolioOverviewArgs,
         QueryCapabilitiesArgs,
         QueryHealthArgs,
     ],
@@ -5535,6 +5554,7 @@ __all__ = [
     "QueryWorkspaceTreeArgs",
     "QueryWorkspaceScanArgs",
     "QueryListProjectsArgs",
+    "QueryPortfolioOverviewArgs",
     "QueryCapabilitiesArgs",
     "QueryHealthArgs",
     # Union

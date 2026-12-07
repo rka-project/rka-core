@@ -84,7 +84,11 @@ async def test_supported_typed_hook_persists_and_fires(boundary_client):
         "/api/hooks/fire", json={"event": "periodic", "payload": {}}
     )
     assert response.status_code == 200
-    assert (await boundary_client.get("/api/notifications")).json()[0]["content"] == {"test": "ok"}
+    changes = (await boundary_client.get("/api/changes", params={"cursor": 0})).json()["changes"]
+    triggered = [c["details"] for c in changes if c["entity_type"] == "hook_trigger"]
+    assert [event["content"] for event in triggered] == [{"test": "ok"}]
+    assert triggered[0]["event_type"] == "hook_triggered" and triggered[0]["event"] == "periodic"
+    assert (await boundary_client.get("/api/notifications")).json() == []
 
 
 @pytest.mark.asyncio

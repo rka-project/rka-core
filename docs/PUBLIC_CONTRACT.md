@@ -21,7 +21,7 @@ outside `rka-mcp/v1`. The two compatibility transport entrypoints
 not additional typed research operations.
 
 Product ownership and usage readiness are different dimensions. The current
-runtime also exposes 31 REST and 24 MCP Core-owned preview operations. They are
+runtime also exposes 32 REST and 25 MCP Core-owned preview operations. They are
 listed in each snapshot so their boundary cannot drift silently, but they do
 not receive the v1 stability promise. Frozen Writer operations, shelved
 Agentic operations, and Core-legacy summary/session operations are likewise
@@ -52,6 +52,15 @@ submission) and leaves the mission unchanged. `executor_target` is free text.
 Execution audits are preview. They are append-only: the database rejects an
 update or a delete outside project deletion. Mission, run and observation reads
 gain an `audit` object whose `status` is `unverified` when no audit exists.
+
+`portfolio_overview` (`GET /api/projects/overview`) is unscoped and preview. It
+returns counts of open work per project and never record contents.
+
+A fired hook appends a `hook_triggered` event to the project's change ledger
+and is read with `changes_since` (`entity_type` `hook_trigger`). Delivery is
+pull-based on the caller's cursor; nothing is dispatched. The shelved
+`brain_notifications` queue is no longer written, and its existing rows and
+its unsupported read and clear operations are left as they were.
 
 An intentional additive change, such as a new optional response field or a
 new operation, may update a v1 snapshot after review. Removing or renaming an
