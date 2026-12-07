@@ -50,6 +50,7 @@ from rka.api.routes import (
     hooks as hooks_routes,
     interpretations as interpretations_routes,
     experiments as experiments_routes,
+    execution_audits as execution_audits_routes,
     planning as planning_routes,
     semantic_patches as semantic_patch_routes,
     sources as source_routes,
@@ -435,6 +436,11 @@ def create_app(config: RKAConfig | None = None) -> FastAPI:
         experiments_routes.router,
         prefix="/api",
         tags=["experiments"],
+    )
+    app.include_router(
+        execution_audits_routes.router,
+        prefix="/api",
+        tags=["execution-audits"],
     )
     app.include_router(
         planning_routes.router,

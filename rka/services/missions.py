@@ -540,6 +540,11 @@ class MissionService(BaseService):
             if data.recommended_next:
                 await _create("note", data.recommended_next, confidence="hypothesis")
 
+    def _audits(self):
+        from rka.services.execution_audits import ExecutionAuditService
+
+        return ExecutionAuditService(self.db, project_id=self.project_id)
+
     async def _require_in_project(
         self, table: str, ids: list[str | None] | None, field: str
     ) -> None:
@@ -663,6 +668,7 @@ class MissionService(BaseService):
             base_commit_sha=row.get("base_commit_sha"),
             session_ref=self._json_loads(row.get("session_ref"), None),
             linked_experiment_id=row.get("linked_experiment_id"),
+            audit=(await self._audits().summaries("mission", [row["id"]]))[row["id"]],
             tags=tags,
             consistency_warnings=consistency_warnings,
             enrichment_status=enrichment_status,

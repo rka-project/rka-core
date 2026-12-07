@@ -71,6 +71,12 @@ from rka.models.journal import JournalAttributionCorrection, JournalEntryCreate,
 from rka.mcp._enums import JournalCaptureModeLit
 from rka.models.literature import LiteratureUpdate
 from rka.models.mission import ArtifactRef, CommitSha, ExecutorMeta, SessionRef
+from rka.models.execution_audit import (
+    AuditActor,
+    AuditCheck,
+    AuditTargetType,
+    AuditVerdict,
+)
 
 # NOTE: enum aliases from ``rka.mcp._enums`` are imported on a per-batch
 # basis. Batch A (query ops) doesn't directly type any enum field — query
@@ -586,6 +592,18 @@ class QueryExperimentObservationsArgs(ProjectScopedArgs, PaginatedFiltersMixin):
 
     operation: Literal["experiment_observations"] = "experiment_observations"
     id: Annotated[Optional[str], Field(default=None, description="Optional obs_ id.")] = None
+
+
+class QueryExecutionAuditsArgs(ProjectScopedArgs, PaginatedFiltersMixin):
+    """[ANY] List independent audits of executed work, newest first.
+
+    ``id`` selects one audit. Filter keys: ``target_type``, ``target_id`` and
+    ``verdict``. Mission, run and observation reads already carry the latest
+    audit state in ``audit``; use this for the full history.
+    """
+
+    operation: Literal["execution_audits"] = "execution_audits"
+    id: Annotated[Optional[str], Field(default=None, description="Optional eau_ id.")] = None
 
 
 class QueryPlanningBranchesArgs(ProjectScopedArgs):
@@ -1377,6 +1395,7 @@ QueryArgsUnion = Annotated[
         QueryExperimentsArgs,
         QueryExperimentRunsArgs,
         QueryExperimentObservationsArgs,
+        QueryExecutionAuditsArgs,
         QueryPlanningBranchesArgs,
         QueryPlanningResumeArgs,
         QueryPlanningCompareArgs,
@@ -2895,6 +2914,33 @@ class RecordExperimentObservationArgs(ProjectScopedArgs):
     recorded_by: Annotated[ExperimentActorLit, Field(description="Observation recorder.")]
 
 
+class RecordExecutionAuditArgs(ProjectScopedArgs):
+    """[BRAIN/EXECUTOR/PI] Record an independent check of executed work.
+
+    Append-only: it never changes the mission, run or observation it refers
+    to. ``independent`` in the result says whether ``auditor_tool`` differs
+    from the recorded executor; it is null when either is not recorded.
+    """
+
+    operation: Literal["record_execution_audit"] = "record_execution_audit"
+    target_type: Annotated[AuditTargetType, Field(description="What was audited.")]
+    target_id: Annotated[str, Field(min_length=1, description="mis_ / run_ / obs_ id.")]
+    auditor_actor: Annotated[AuditActor, Field(description="Role of the auditor.")]
+    auditor_tool: Annotated[
+        Optional[str],
+        Field(default=None, min_length=1, max_length=512,
+              description="Free text; e.g. claude_code, codex, human."),
+    ] = None
+    verdict: Annotated[AuditVerdict, Field(description="Overall conclusion.")]
+    checks: Annotated[
+        Optional[list[AuditCheck]], Field(default=None, max_length=50, description="Per-dimension results."),
+    ] = None
+    evidence_locators: Annotated[
+        Optional[list[str]], Field(default=None, max_length=200, description="Cited elc_ ids."),
+    ] = None
+    summary: Annotated[str, Field(min_length=1, max_length=20_000, description="What was checked and found.")]
+
+
 class AddEvidenceLocatorArgs(ProjectScopedArgs):
     """[EXECUTOR/BRAIN/PI] Bind an observation to exact immutable evidence bytes."""
 
@@ -3308,6 +3354,7 @@ BatchBExecuteUnion = Annotated[
         TransitionExperimentRunArgs,
         RecordExperimentObservationArgs,
         AddEvidenceLocatorArgs,
+        RecordExecutionAuditArgs,
         CreatePlanningBranchArgs,
         TransitionPlanningBranchArgs,
         AppendPlanningArtifactVersionArgs,
@@ -5355,6 +5402,7 @@ ExecuteArgsUnion = Annotated[
         TransitionExperimentRunArgs,
         RecordExperimentObservationArgs,
         AddEvidenceLocatorArgs,
+        RecordExecutionAuditArgs,
         CreatePlanningBranchArgs,
         TransitionPlanningBranchArgs,
         AppendPlanningArtifactVersionArgs,
@@ -5447,6 +5495,7 @@ __all__ = [
     "QueryExperimentsArgs",
     "QueryExperimentRunsArgs",
     "QueryExperimentObservationsArgs",
+    "QueryExecutionAuditsArgs",
     "QueryPlanningBranchesArgs",
     "QueryPlanningResumeArgs",
     "QueryPlanningCompareArgs",
@@ -5530,6 +5579,7 @@ __all__ = [
     "TransitionExperimentRunArgs",
     "RecordExperimentObservationArgs",
     "AddEvidenceLocatorArgs",
+    "RecordExecutionAuditArgs",
     "CreatePlanningBranchArgs",
     "TransitionPlanningBranchArgs",
     "AppendPlanningArtifactVersionArgs",

@@ -40,6 +40,7 @@ _PREFIXES = {
     "experiment_observation": "obs",
     "evidence_locator": "elc",
     "claim_evidence_relation": "evr",
+    "execution_audit": "eau",
     "decision_option": "dop",
     "calibration_outcome": "cao",
     "hook": "hk",

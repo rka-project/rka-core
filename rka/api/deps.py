@@ -38,6 +38,7 @@ from rka.services.calibration import CalibrationService
 from rka.services.hooks_service import HooksService
 from rka.services.interpretation import InterpretationService
 from rka.services.experiments import ExperimentService
+from rka.services.execution_audits import ExecutionAuditService
 from rka.services.planning import ManuscriptPlanningService
 from rka.services.semantic_patch import SemanticPatchService
 from rka.services.manuscript_source import ManuscriptSourceService
@@ -494,6 +495,13 @@ def get_scoped_experiment_service(
     embeddings: EmbeddingService | None = Depends(get_embeddings),
 ) -> ExperimentService:
     return ExperimentService(db, embeddings=embeddings, project_id=project_id)
+
+
+def get_scoped_execution_audit_service(
+    project_id: str = Depends(require_project),
+    db: Database = Depends(get_db),
+) -> ExecutionAuditService:
+    return ExecutionAuditService(db, project_id=project_id)
 
 
 def get_scoped_manuscript_planning_service(

@@ -938,6 +938,7 @@ _QUERY_DISPATCH: dict[str, str] = {
     "experiments": "rka_get_experiments",
     "experiment_runs": "rka_get_experiment_runs",
     "experiment_observations": "rka_get_experiment_observations",
+    "execution_audits": "rka_get_execution_audits",
     "planning_branches": "rka_get_planning_branches",
     "planning_resume": "rka_resume_planning",
     "planning_compare": "rka_compare_planning_branches",
@@ -1283,6 +1284,17 @@ async def dispatch_query(
             experiment_id=f.get("experiment_id"),
             status=f.get("status"),
             limit=limit or f.get("limit", 50),
+            project_id=project_id,
+        )
+
+    if scope == "execution_audits":
+        return await legacy(
+            audit_id=id,
+            target_type=f.get("target_type"),
+            target_id=f.get("target_id"),
+            verdict=f.get("verdict"),
+            limit=limit or f.get("limit", 50),
+            offset=offset or 0,
             project_id=project_id,
         )
 
@@ -2108,6 +2120,7 @@ EXECUTE_OPERATIONS = (
     "transition_experiment_run",
     "record_experiment_observation",
     "add_evidence_locator",
+    "record_execution_audit",
     "create_planning_branch",
     "transition_planning_branch",
     "append_planning_artifact_version",
@@ -2408,6 +2421,12 @@ async def dispatch_execute(
 
     if op == "record_experiment_observation":
         return await _legacy("rka_record_experiment_observation")(
+            payload=kw,
+            project_id=project_id,
+        )
+
+    if op == "record_execution_audit":
+        return await _legacy("rka_record_execution_audit")(
             payload=kw,
             project_id=project_id,
         )

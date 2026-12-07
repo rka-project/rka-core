@@ -9,6 +9,8 @@ from urllib.parse import urlparse
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from rka.models.execution_audit import AuditSummary
+
 
 ExperimentActor = Literal["pi", "brain", "executor", "web_ui", "llm", "import"]
 ExperimentReviewActor = Literal["pi", "brain", "executor", "web_ui"]
@@ -249,6 +251,8 @@ class ExperimentRunTransition(BaseModel):
 
 
 class ExperimentRun(BaseModel):
+    # Latest independent audit of this run; ``unverified`` when none exists.
+    audit: AuditSummary = Field(default_factory=AuditSummary)
     id: str
     experiment_id: str
     project_id: str
@@ -328,6 +332,8 @@ class ExperimentObservationCreate(BaseModel):
 
 
 class ExperimentObservation(BaseModel):
+    # Latest independent audit of this observation; ``unverified`` when none.
+    audit: AuditSummary = Field(default_factory=AuditSummary)
     id: str
     run_id: str
     project_id: str
