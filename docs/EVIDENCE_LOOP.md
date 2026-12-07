@@ -98,6 +98,47 @@ observation:
 - An audit of a run says nothing about its mission or its observations. Each
   is audited on its own.
 
+## Checking a statement against the record
+
+Before a claim is repeated in a report, `claim_verification_pack` returns what
+the record holds for it in one read:
+
+```json
+{"operation": "claim_verification_pack", "project_id": "prj_...",
+ "claim_ids": ["clm_..."]}
+```
+
+Select with `claim_ids`, `cluster_ids`, `research_question_ids` or short
+`angle_queries`; at least one is required. Each entry carries:
+
+- `claim`: text, `evidence_status`, `verified`, staleness.
+- `scope`: readiness, its findings, and the current contract (conditions,
+  uncertainty, extension policy, prohibited extensions, falsifier).
+- `evidence`: one item per active reviewed evidence relation, with its `role`
+  (`support`, `qualifier`, `counterevidence`, `context`), the observation
+  (direction, value, sample size), its locators, the run, the missions that
+  produced it, and the audit state of each.
+- `contradictions`: claims linked by a `contradicts` edge, with their text.
+- `review_flags`: open review-queue items on the claim or its clusters.
+- `warnings`: what is missing or open, each with a `code`.
+
+| Code | Meaning |
+|---|---|
+| `claim_not_reviewed` | `evidence_status` is `unassessed` |
+| `claim_stale` | the claim is marked stale |
+| `scope_not_ready` | the scope contract is missing, incomplete or unreviewed |
+| `no_reviewed_evidence` | no active evidence relation |
+| `counterevidence_present` | a reviewed observation counts against the claim |
+| `open_contradiction` | a contradicting claim is linked |
+| `observation_without_locator` | the value cannot be traced to exact bytes |
+| `run_not_succeeded` | the run is not in `succeeded` |
+| `run_not_audited`, `mission_not_audited` | no execution audit recorded |
+| `run_audit_<status>`, `mission_audit_<status>`, `observation_audit_<status>` | the latest audit is `disputed` or `failed` |
+
+The pack reports what is recorded. An empty `warnings` list means nothing is
+missing from the record; it does not mean the claim is true. The pack writes
+nothing and produces no prose.
+
 ## What the records do not say
 
 - A succeeded run means execution completed, not that a claim is supported.

@@ -58,6 +58,11 @@
         "tool": "rka_query"
       },
       {
+        "category": "claims",
+        "operation": "claim_verification_pack",
+        "tool": "rka_query"
+      },
+      {
         "category": "experiments",
         "operation": "create_experiment",
         "tool": "rka_execute"
@@ -383,12 +388,12 @@
   },
   "operation_counts": {
     "core_maturity": {
-      "preview": 25,
+      "preview": 26,
       "stable": 89
     },
     "ownership": {
       "agentic-unsupported": 5,
-      "core": 114,
+      "core": 115,
       "core-legacy": 1,
       "writer-compatibility": 43
     }

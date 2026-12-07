@@ -6282,6 +6282,35 @@ async def rka_multi_hop_retrieval(
 
 
 @tool(category="claims")
+async def rka_claim_verification_pack(
+    claim_ids: list[str] | None = None,
+    cluster_ids: list[str] | None = None,
+    research_question_ids: list[str] | None = None,
+    angle_queries: list[str] | None = None,
+    limit: int = 25,
+    *,
+    project_id: str,
+) -> str:
+    """Everything on record needed to check the selected claims. Read-only.
+
+    Give at least one selector. Per claim: text and review state, the scope
+    contract, reviewed evidence with observations, locators, runs and audits,
+    contradicting claims, open review flags, and warnings.
+    """
+    body = _strip_none({
+        "claim_ids": claim_ids,
+        "cluster_ids": cluster_ids,
+        "research_question_ids": research_question_ids,
+        "angle_queries": angle_queries,
+        "limit": limit,
+    })
+    async with _client(project_id) as c:
+        r = await c.post("/api/graph/claim-verification-pack", json=body)
+        _raise_with_detail(r)
+    return json.dumps(r.json(), indent=2)
+
+
+@tool(category="claims")
 async def rka_collect_report_context(
     description: str,
     angle_queries: list[str] | None = None,
@@ -8153,7 +8182,7 @@ QueryScopeLit = _Literal[
     "workspace_tree", "workspace_scan",
     # v2.7.0a3 additions
     "list_projects", "health",
-    "portfolio_overview",
+    "portfolio_overview", "claim_verification_pack",
 ]
 
 # rka_session action set — unscoped/meta operations.
