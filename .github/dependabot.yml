@@ -40,3 +40,9 @@ updates:
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 5
+    ignore:
+      # Node: follow LTS lines only. LTS majors are even; odd majors are
+      # short-lived "Current" releases. Dependabot has no LTS filter, so the
+      # odd majors are listed. Extend the list when 33 approaches.
+      - dependency-name: "node"
+        versions: ["23.x", "25.x", "27.x", "29.x", "31.x"]
