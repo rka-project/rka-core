@@ -92,6 +92,8 @@ def test_rka_session_digest_requires_project_id_kwarg():
 _UNSCOPED_TOOLS_ALLOWLIST: frozenset[str] = frozenset({
     # Cross-project read — lists projects to choose from.
     "rka_list_projects",
+    # Cross-project by purpose: counts of open work per project, no contents.
+    "rka_portfolio_overview",
     # Project-creation tool — no project_id YET (creates one).
     "rka_create_project",
     # Deprecated no-op in v2.6+ — preserved for backwards-compat error message.
