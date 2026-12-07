@@ -21,7 +21,7 @@ outside `rka-mcp/v1`. The two compatibility transport entrypoints
 not additional typed research operations.
 
 Product ownership and usage readiness are different dimensions. The current
-runtime also exposes 28 REST and 22 MCP Core-owned preview operations. They are
+runtime also exposes 31 REST and 24 MCP Core-owned preview operations. They are
 listed in each snapshot so their boundary cannot drift silently, but they do
 not receive the v1 stability promise. Frozen Writer operations, shelved
 Agentic operations, and Core-legacy summary/session operations are likewise

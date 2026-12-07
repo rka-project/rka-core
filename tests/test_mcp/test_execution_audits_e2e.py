@@ -182,3 +182,18 @@ async def test_deleting_the_project_removes_its_audits(backend):
     async with backend["client"](ids["pid"]) as rest:
         deleted = await rest.delete(f"/api/projects/{ids['pid']}", params={"confirm": "true"})
         assert deleted.status_code == 200, deleted.text
+
+
+def test_mcp_enum_aliases_match_the_rest_models():
+    """The typed MCP schema and the REST model must accept the same values."""
+    from typing import get_args
+
+    from rka.mcp import _enums
+    from rka.models import execution_audit as model
+
+    for alias, source in (
+        (_enums.AuditTargetTypeLit, model.AuditTargetType),
+        (_enums.AuditVerdictLit, model.AuditVerdict),
+        (_enums.AuditActorLit, model.AuditActor),
+    ):
+        assert get_args(alias) == get_args(source)

@@ -484,6 +484,10 @@ IngestSourceLit = Literal["brain", "executor", "pi", "import", "web_ui"]
 ReviewActionLit = Literal["approve", "reject", "adjust"]
 # resolve_contradiction: only ``reject`` writes (marks the claim stale).
 ClaimActionLit = Literal["reject", "keep", "reframe"]
+# Execution audits. Kept identical to rka.models.execution_audit.
+AuditTargetTypeLit = Literal["mission", "experiment_run", "experiment_observation"]
+AuditVerdictLit = Literal["verified", "verified_with_caveats", "disputed", "failed"]
+AuditActorLit = Literal["brain", "executor", "pi", "llm", "web_ui", "system"]
 
 
 # ---------------------------------------------------------------------------

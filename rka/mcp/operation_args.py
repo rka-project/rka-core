@@ -71,12 +71,8 @@ from rka.models.journal import JournalAttributionCorrection, JournalEntryCreate,
 from rka.mcp._enums import JournalCaptureModeLit
 from rka.models.literature import LiteratureUpdate
 from rka.models.mission import ArtifactRef, CommitSha, ExecutorMeta, SessionRef
-from rka.models.execution_audit import (
-    AuditActor,
-    AuditCheck,
-    AuditTargetType,
-    AuditVerdict,
-)
+from rka.models.execution_audit import AuditCheck
+from rka.mcp._enums import AuditActorLit, AuditTargetTypeLit, AuditVerdictLit
 
 # NOTE: enum aliases from ``rka.mcp._enums`` are imported on a per-batch
 # basis. Batch A (query ops) doesn't directly type any enum field — query
@@ -2923,15 +2919,15 @@ class RecordExecutionAuditArgs(ProjectScopedArgs):
     """
 
     operation: Literal["record_execution_audit"] = "record_execution_audit"
-    target_type: Annotated[AuditTargetType, Field(description="What was audited.")]
+    target_type: Annotated[AuditTargetTypeLit, Field(description="What was audited.")]
     target_id: Annotated[str, Field(min_length=1, description="mis_ / run_ / obs_ id.")]
-    auditor_actor: Annotated[AuditActor, Field(description="Role of the auditor.")]
+    auditor_actor: Annotated[AuditActorLit, Field(description="Role of the auditor.")]
     auditor_tool: Annotated[
         Optional[str],
         Field(default=None, min_length=1, max_length=512,
               description="Free text; e.g. claude_code, codex, human."),
     ] = None
-    verdict: Annotated[AuditVerdict, Field(description="Overall conclusion.")]
+    verdict: Annotated[AuditVerdictLit, Field(description="Overall conclusion.")]
     checks: Annotated[
         Optional[list[AuditCheck]], Field(default=None, max_length=50, description="Per-dimension results."),
     ] = None
