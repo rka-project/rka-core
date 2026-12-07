@@ -224,3 +224,127 @@ async def test_an_unsupported_link_type_is_an_error_not_a_dropped_edge(backend):
         await BaseService.add_link(  # the check runs before any database access
             object.__new__(BaseService), "mission", "mis_x", "executes", "experiment", "exp_x"
         )
+
+
+async def test_empty_string_unlinks_the_experiment_and_null_leaves_it(backend):
+    ids = await seed(backend)
+    _, text = await create_mission(ids, linked_experiment_id=ids["experiment"])
+    mis = mission_id(text)
+    async with backend["client"](ids["pid"]) as rest:
+        unchanged = await rest.put(f"/api/missions/{mis}", json={"linked_experiment_id": None, "phase": "test"})
+        assert unchanged.status_code == 200
+        assert unchanged.json()["linked_experiment_id"] == ids["experiment"]
+        cleared = await rest.put(f"/api/missions/{mis}", json={"linked_experiment_id": ""})
+        assert cleared.status_code == 200, cleared.text
+        assert cleared.json()["linked_experiment_id"] is None
+    assert (mis, "references", ids["experiment"]) not in await links(backend, mis)
+
+
+async def test_setting_the_same_experiment_again_keeps_the_existing_edge(backend, tmp_path):
+    import sqlite3
+
+    ids = await seed(backend)
+    _, text = await create_mission(ids, linked_experiment_id=ids["experiment"])
+    mis = mission_id(text)
+
+    def edge():
+        connection = sqlite3.connect(tmp_path / "evidence-loop.db")
+        try:
+            return connection.execute(
+                "SELECT id, created_by FROM entity_links WHERE source_id = ? AND link_type = 'references'",
+                [mis],
+            ).fetchall()
+        finally:
+            connection.close()
+
+    before = edge()
+    assert len(before) == 1
+    async with backend["client"](ids["pid"]) as rest:
+        again = await rest.put(
+            f"/api/missions/{mis}", params={"actor": "pi"},
+            json={"linked_experiment_id": ids["experiment"]},
+        )
+        assert again.status_code == 200, again.text
+    assert edge() == before
+
+
+async def test_provenance_dicts_cannot_override_the_tools_own_arguments(backend):
+    """The legacy handlers take provenance as a dict; it must carry only that."""
+    import rka.mcp.server as server
+
+    ids = await seed(backend)
+    _, text = await create_mission(ids)
+    mis = mission_id(text)
+    with pytest.raises(ValueError, match="unsupported key"):
+        await server.rka_update_mission(
+            mis, provenance_fields={"status": "cancelled", "objective": "INJECTED"},
+            project_id=ids["pid"],
+        )
+    with pytest.raises(ValueError, match="unsupported key"):
+        await server.rka_submit_report(
+            mis, summary="real", execution={"summary": "OVERRIDDEN"}, project_id=ids["pid"],
+        )
+    with pytest.raises(ValueError, match="unsupported key"):
+        await server.rka_create_mission(
+            "test", "real", motivated_by_decision=ids["decision"],
+            provenance_fields={"objective": "INJECTED"}, project_id=ids["pid"],
+        )
+    read = await query("mission", ids["pid"], id=mis)
+    assert read["status"] == "pending" and read["report"] is None
+    assert read["objective"] == "Measure latency under the frozen workload."
+    # The allowed keys still pass.
+    await server.rka_update_mission(
+        mis, provenance_fields={"executor_target": "codex"}, project_id=ids["pid"]
+    )
+    assert (await query("mission", ids["pid"], id=mis))["executor_target"] == "codex"
+
+
+async def test_the_same_commit_in_another_case_is_the_same_report(backend):
+    ids = await seed(backend)
+    _, text = await create_mission(ids)
+    mis = mission_id(text)
+    assert not (await call("rka_execute", **report_args(ids, mis, commit_sha=SHA_HEAD)))[0]
+    is_error, text = await call("rka_execute", **report_args(ids, mis, commit_sha=SHA_HEAD.upper()))
+    assert not is_error, text
+    assert (await query("report", ids["pid"], id=mis))["commit_sha"] == SHA_HEAD
+
+
+async def test_prefixed_content_hash_is_accepted(backend):
+    ids = await seed(backend)
+    _, text = await create_mission(ids)
+    args = report_args(ids, mission_id(text), artifact_refs=[
+        {"path": "results/metrics.json", "content_hash": "sha256:" + "ab" * 32},
+    ])
+    is_error, text = await call("rka_execute", **args)
+    assert not is_error, text
+
+
+async def test_malformed_stored_session_ref_does_not_break_mission_reads(backend, tmp_path):
+    import sqlite3
+
+    ids = await seed(backend)
+    _, text = await create_mission(ids, session_ref={"tool": "codex", "session_id": "t-1"})
+    mis = mission_id(text)
+    connection = sqlite3.connect(tmp_path / "evidence-loop.db")
+    try:
+        connection.execute("UPDATE missions SET session_ref = ? WHERE id = ?", ['{"tool": 3}', mis])
+        connection.commit()
+    finally:
+        connection.close()
+    read = await query("mission", ids["pid"], id=mis)
+    assert read["session_ref"] is None
+    assert any("session_ref_parse_error" in warning for warning in read["consistency_warnings"])
+    async with backend["client"](ids["pid"]) as rest:
+        assert (await rest.get("/api/missions")).status_code == 200
+
+
+async def test_typed_update_can_unlink_the_experiment(backend):
+    ids = await seed(backend)
+    _, text = await create_mission(ids, linked_experiment_id=ids["experiment"])
+    mis = mission_id(text)
+    is_error, text = await call(
+        "rka_execute", operation="update_mission", project_id=ids["pid"], mission_id=mis,
+        linked_experiment_id="",
+    )
+    assert not is_error, text
+    assert (await query("mission", ids["pid"], id=mis))["linked_experiment_id"] is None

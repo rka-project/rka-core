@@ -10,7 +10,7 @@ from pydantic import ValidationError
 from rka.infra.ids import generate_id
 from rka.models.mission import (
     Mission, MissionCreate, MissionUpdate, MissionTask,
-    MissionReport, MissionReportCreate,
+    MissionReport, MissionReportCreate, SessionRef,
 )
 from rka.models.journal import JournalEntryCreate
 from rka.services.base import BaseService, _now
@@ -252,7 +252,10 @@ class MissionService(BaseService):
                 updates[field] = json.dumps(value)
             elif field == "session_ref":
                 updates[field] = json.dumps(value)
-            elif field in ("motivated_by_decision", "depends_on", "parent_mission_id"):
+            elif field in (
+                "motivated_by_decision", "depends_on", "parent_mission_id",
+                "linked_experiment_id",
+            ):
                 updates[field] = (value or "").strip() or None
             else:
                 updates[field] = value
@@ -299,7 +302,7 @@ class MissionService(BaseService):
                         f"project {self.project_id}"
                     )
 
-            if "linked_experiment_id" in updates:
+            if updates.get("linked_experiment_id"):
                 await self._require_in_project(
                     "experiments", [updates["linked_experiment_id"]], "linked_experiment_id"
                 )
@@ -573,16 +576,15 @@ class MissionService(BaseService):
         The edge uses the existing ``references`` type: the link-type vocabulary
         is a CHECK constraint, and this relation does not justify rebuilding it.
         """
-        await self.db.execute(
-            """DELETE FROM entity_links
-               WHERE project_id = ? AND source_type = 'mission' AND source_id = ?
-                 AND link_type = 'references' AND target_type = 'experiment'""",
-            [self.project_id, mis_id],
+        # Retains an unchanged edge, with its ID and who created it.
+        await self._replace_outgoing_links(
+            source_type="mission",
+            source_id=mis_id,
+            link_type="references",
+            target_type="experiment",
+            target_ids=[experiment_id] if experiment_id else [],
+            created_by=actor,
         )
-        if experiment_id:
-            await self.add_link(
-                "mission", mis_id, "references", "experiment", experiment_id, created_by=actor
-            )
 
     async def get_report(self, mis_id: str | None = None) -> MissionReport | None:
         """Get report for a mission. Defaults to latest complete mission."""
@@ -632,6 +634,17 @@ class MissionService(BaseService):
                 )
                 consistency_warnings.append(_REPORT_PARSE_WARNING)
 
+        session_ref = None
+        if row.get("session_ref") is not None:
+            try:
+                session_ref = SessionRef.model_validate_json(row["session_ref"])
+            except ValidationError:
+                # Same stance as an unreadable report: say so, change nothing.
+                consistency_warnings.append(
+                    "session_ref_parse_error: Stored session_ref could not be parsed; "
+                    "it is unavailable. Original stored data was not changed."
+                )
+
         if row["status"] == "complete" and tasks:
             open_statuses = {"pending", "in_progress", "blocked"}
             open_tasks = [task for task in tasks if task.status in open_statuses]
@@ -670,7 +683,7 @@ class MissionService(BaseService):
             executor_model=row.get("executor_model"),
             workspace_ref=row.get("workspace_ref"),
             base_commit_sha=row.get("base_commit_sha"),
-            session_ref=self._json_loads(row.get("session_ref"), None),
+            session_ref=session_ref,
             linked_experiment_id=row.get("linked_experiment_id"),
             **(
                 {"audit": (await self._audits().summaries("mission", [row["id"]]))[row["id"]]}

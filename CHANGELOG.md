@@ -33,6 +33,9 @@ All notable changes to RKA are documented here. Format loosely follows
   linked to its experiment (`references`) and to the runs and observations it
   produced (`produced`), so provenance and graph reads reach them. Core only
   records this; it does not dispatch or resume an executor. Migration 062.
+  On update, an empty `linked_experiment_id` unlinks the experiment. Commit
+  hashes are stored lower-case. Pack import re-keys the references and leaves
+  recorded paths, commands and session IDs as they were written.
 - `pending_maintenance` reports vector coverage for the project: records
   without a vector for the active embedding generation, per entity type, the
   index status and a repair hint. The idle worker now repeats the startup
