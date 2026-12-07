@@ -11,7 +11,7 @@ a workflow. The reviewable baselines are checked into
 The initial `rka-rest/v1` baseline contains 133 stable Core operations. The
 initial `rka-mcp/v1` baseline contains 81 stable typed operations behind the
 five default transport tools (`rka_query`, `rka_execute`, `rka_describe`,
-`rka_load_tools`, and the compatibility alias `rka_help`).
+`rka_load_tools`, and `rka_help`, which documents one legacy tool by name).
 
 This snapshot describes the default stdio profile. Optional connector-only
 skill adapter tools (`rka_list_skills`, `rka_read_skill`, and

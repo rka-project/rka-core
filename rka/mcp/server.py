@@ -277,13 +277,14 @@ actually in use.
     writes and lifecycle operations (record_note, record_decision, create_mission,
     submit_report, submit_checkpoint, etc.). Returns the created/updated entity.
   - `rka_describe(operation="" | "<op_name>")` — schema lookup. With no
-    argument, returns the operations index (<250 tokens). With an operation
+    argument, returns the index of operation names. With an operation
     name, returns that operation's full inputSchema (per-branch enums,
     required fields, types).
 - **Escape hatches (always-on):**
   - `rka_load_tools(names=[...])` — register legacy v2.6.x tool names into
     the live tool surface. Useful only for back-compat with old transcripts.
-  - `rka_help(name=...)` — deprecated alias for `rka_describe`.
+  - `rka_help(name=...)` — documentation for one legacy TOOL by name, for use
+    with `rka_load_tools`. For a typed OPERATION use `rka_describe`.
 - **Packaged skills (always-on, read-only):**
   - `rka_list_skills()` — list the packaged role guides.
   - `rka_read_skill(name, reference=None)` — read a packaged guide or reference.
@@ -516,7 +517,8 @@ _NON_LEGACY_CATEGORIES = frozenset({"dispatch", "navigator"})
 # even though they're in the 'navigator' category. rka_load_tools is
 # preserved at always_on (legitimate escape hatch); rka_list_tools
 # loses always-on (rka_describe(category=...) subsumes its browsing).
-# rka_help is kept as a deprecated alias for rka_describe.
+# rka_help stays always-on: it documents a legacy TOOL by name and pairs
+# with rka_load_tools; rka_describe documents typed OPERATIONS (#179).
 _DEMOTED_NAVIGATORS = frozenset({"rka_list_tools"})
 
 # Registry of EVERY rka_* tool — both always-on and deferred. Populated by
@@ -7921,7 +7923,8 @@ async def rka_load_tools(names: list[str], ctx: _MCPContext) -> str:
     Returns:
         JSON: `{loaded: [...], already_active: [...], unknown: [...]}`.
 
-    See also: `rka_list_tools` (browse), `rka_help` (single-tool detail).
+    See also: `rka_help` (one legacy tool's documentation) and
+    `rka_describe` (typed operations, the normal path).
     """
     loaded: list[str] = []
     already: list[str] = []
@@ -8341,8 +8344,7 @@ async def rka_query(
         structured error JSON for the few legacy cases that emit one.
 
     NOTE: discoverability — call ``rka_describe('')`` for the
-    operation-name index (now <250 tokens per Phase 3 mitigation
-    of v2.7.0 compromise #3) or ``rka_describe('<op_name>')`` for
+    operation-name index or ``rka_describe('<op_name>')`` for
     full per-operation schema + examples.
     """
     await _warn_if_deprecated_operation(args, ctx)
@@ -9870,8 +9872,7 @@ async def rka_execute(
         structured error JSON.
 
     NOTE: discoverability — call ``rka_describe('')`` for the
-    operation-name index (now <250 tokens per Phase 3 mitigation
-    of v2.7.0 compromise #3) or ``rka_describe('<op_name>')`` for
+    operation-name index or ``rka_describe('<op_name>')`` for
     full per-operation schema + examples.
     """
     await _warn_if_deprecated_operation(args, ctx)
@@ -9983,7 +9984,7 @@ Always begin a session by loading context:
 0. **Tool surface (v2.7.0+ typed dispatch).** RKA ships 3 always-on dispatch
    tools — `rka_query` (reads), `rka_execute` (writes/lifecycle), and
    `rka_describe` (schema lookup) — plus 2 escape hatches (`rka_load_tools`
-   for legacy compat and `rka_help` as a deprecated alias of `rka_describe`).
+   for legacy compat and `rka_help` for one legacy tool's documentation).
    No activation step is required: every supported Core operation is reachable
    from `rka_query` / `rka_execute` on the first call. To browse the live operation
    index and counts, call `rka_describe("")`; for one operation's full schema call
@@ -10127,7 +10128,7 @@ Skill is authoritative.
 0. **Tool surface (v2.7.0+ typed dispatch).** RKA ships 3 always-on dispatch
    tools — `rka_query` (reads), `rka_execute` (writes/lifecycle), and
    `rka_describe` (schema lookup) — plus 2 escape hatches (`rka_load_tools`
-   for legacy compat and `rka_help` as a deprecated alias of `rka_describe`).
+   for legacy compat and `rka_help` for one legacy tool's documentation).
    No activation step is required: every supported Core operation is reachable
    from `rka_query` / `rka_execute` on the first call. Call `rka_describe("")` for
    the operations index; `rka_describe("<op_name>")` for full per-operation

@@ -140,7 +140,7 @@ When a mission's context names a Hypothesis & Test note, read it first and recor
 
 Before starting or resuming any direction, recover its negative history with three reads, not one: `mission_guard`, a `search` for `rwf stop pivot <topic>` scoped to journal entries, and `decision_tree` with `active_only: false` read for `abandoned` / `revisit` / `superseded` nodes. `mission_guard` does not list stopped decisions.
 
-Templates: `../brain/templates/` (`README.md`, `gap-note.md`, `hypothesis-test.md`, `stop-pivot-note.md`); over MCP alone, `rka_load_tools(["rka_read_skill"])` then `rka_read_skill("brain", "templates/stop-pivot-note.md")`. Full procedure and write discipline: `workflows.md` § "Evidence-led research workflow (RWF v0)".
+Templates: `../brain/templates/` (`README.md`, `gap-note.md`, `hypothesis-test.md`, `stop-pivot-note.md`); over MCP alone, `rka_read_skill("brain", "templates/stop-pivot-note.md")` (a startup tool; no loading step). Full procedure and write discipline: `workflows.md` § "Evidence-led research workflow (RWF v0)".
 
 ## Backbrief — Confirm Your Plan
 

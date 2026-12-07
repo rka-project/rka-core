@@ -3913,13 +3913,10 @@ class BootstrapWorkspaceArgs(ProjectScopedArgs):
 
 
 class ScanWorkspaceArgs(ProjectScopedArgs):
-    """[ANY] Execute a workspace scan (writes a ``scn_...`` row).
+    """[ANY] Scan a folder and classify its files; nothing is stored.
 
-    Distinct from ``bootstrap_workspace`` — scan records a snapshot of
-    files + hashes (used by drift detection) WITHOUT inferring
-    knowledge entries from contents.
-
-    Related: ``workspace_scan`` (query), ``bootstrap_workspace``.
+    Same call as query ``workspace_scan``: the manifest is ephemeral.
+    To ingest, use ``bootstrap_workspace``.
     """
 
     operation: Literal["scan_workspace"] = "scan_workspace"

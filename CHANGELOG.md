@@ -201,6 +201,20 @@ All notable changes to RKA are documented here. Format loosely follows
 
 ### Changed
 
+- Operation summaries for look-alike pairs now name their counterpart and
+  side: `workspace_scan` / `scan_workspace`, `bootstrap_review` /
+  `bootstrap_workspace`, `journal` / `record_note` / `update_note`, and
+  `supersede_decision` / `link_supersession`. No operation is renamed.
+- `scan_workspace` no longer claims to store a scan. It reaches the same
+  handler as query `workspace_scan`; the manifest is ephemeral and nothing is
+  written. Only the description changed.
+- `rka_help` is described as what it is: documentation for one legacy tool by
+  name, paired with `rka_load_tools`. It is not an alias of `rka_describe`,
+  which documents typed operations. It stays a startup tool.
+- Removed hard-coded token and operation counts from the connection
+  instructions and tool descriptions, and a pointer to the deferred
+  `rka_list_tools`. Packaged skills no longer tell the reader to load
+  `rka_read_skill`, which is a startup tool.
 - A fired hook now appends a `hook_triggered` event to the project's change
   ledger, read with `changes_since`, instead of a row in the
   `brain_notifications` queue. The queue's read and clear operations were
