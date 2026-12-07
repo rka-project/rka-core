@@ -50,6 +50,7 @@ async function fixture(stored = {}, failList = false) {
       assert.equal(scope, "prj_alpha")
       assert.equal(new URL(request.url()).searchParams.get("confirm"), "true")
       projects.splice(projects.findIndex((item) => item.id === "prj_alpha"), 1)
+      if (state.failListAfterDelete) state.failList = true
       body = { project_id: "prj_alpha", confirmed: true, total_rows: 0 }
     } else if (path === "/api/capabilities") {
       body = { schema_version: "rka.core-capabilities/v1", embedding: {
@@ -171,6 +172,64 @@ try {
   assert.deepEqual(unavailable.pageErrors, [])
   passed.push("project-list failure is recoverable and never triggers an automatic fallback")
   await unavailable.context.close()
+
+  // Issue #212: a backend outage after selection must not unmount the pages.
+  const outage = await fixture({ "rka.projectSelection.v1": JSON.stringify({ version: 1, projectId: "prj_alpha" }) })
+  await outage.page.goto(url + "/journal")
+  await outage.page.getByRole("heading", { name: "Research Journal", exact: true }).waitFor()
+  await outage.page.getByRole("button", { name: "New Entry" }).click()
+  const draft = outage.page.getByPlaceholder("Write your research note...")
+  await draft.fill("unsaved synthetic draft")
+  // Take over the clock only now, so the dialog's own timers ran normally.
+  await outage.page.clock.install()
+  outage.state.failList = true
+  outage.calls.length = 0
+  await outage.page.clock.fastForward(31_000)          // past the 30 s staleTime
+  await outage.page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")))
+  await outage.page.waitForFunction(() => true)
+  await outage.page.clock.runFor(5_000)                 // one retry, then the error settles
+  await outage.page.getByText("Could not refresh the project list").waitFor({ timeout: 10000 })
+  assert.ok(outage.calls.some((call) => call.path === "/api/projects"), "the refresh must have been attempted")
+  assert.equal(await outage.page.getByRole("heading", { name: "Choose your research project" }).count(), 0,
+    "the project gate must not replace the app")
+  assert.equal(await outage.page.getByRole("button", { name: "Retry loading projects" }).count(), 0)
+  assert.equal(await draft.inputValue(), "unsaved synthetic draft")
+  assert.ok(scoped(outage.calls).length > 0, "stale page queries must have refetched")
+  assert.ok(scoped(outage.calls).every((call) => call.scope === "prj_alpha"))
+  // The notice is a standing one: it outlives sonner's default 4 s lifetime.
+  await outage.page.clock.fastForward(60_000)
+  assert.equal(await outage.page.getByText("Could not refresh the project list").count(), 1)
+  outage.state.failList = false
+  outage.calls.length = 0
+  await outage.page.getByRole("button", { name: "Retry", exact: true }).click()
+  await outage.page.clock.runFor(2_000)
+  await outage.page.getByText("Could not refresh the project list").waitFor({ state: "detached", timeout: 10000 })
+  assert.ok(outage.calls.some((call) => call.path === "/api/projects" && call.method === "GET"),
+    "the notice clears only after a real refresh")
+  assert.equal(await draft.inputValue(), "unsaved synthetic draft")
+  assert.deepEqual(outage.pageErrors, [])
+  passed.push("a failed project-list refresh keeps the pages, scope and unsaved input")
+  await outage.context.close()
+
+  // A stale list is never offered for a fresh choice: after a delete whose
+  // list refresh fails, the gate shows the error and a retry, not the selector.
+  const staleGate = await fixture({ "rka.projectSelection.v1": JSON.stringify({ version: 1, projectId: "prj_alpha" }) })
+  await staleGate.page.goto(url + "/journal")
+  await staleGate.page.getByRole("heading", { name: "Research Journal", exact: true }).waitFor()
+  await staleGate.page.getByRole("button", { name: "Delete project", exact: true }).click()
+  await staleGate.page.getByPlaceholder("Project name", { exact: true }).fill("Alpha research")
+  staleGate.state.failListAfterDelete = true
+  await staleGate.page.getByRole("button", { name: "Delete Forever", exact: true }).click()
+  await staleGate.page.getByRole("button", { name: "Retry loading projects" }).waitFor({ timeout: 15000 })
+  assert.equal(await staleGate.page.getByLabel("Existing project").count(), 0)
+  assert.equal(await staleGate.page.getByText("Still working in the selected project").count(), 0)
+  staleGate.state.failList = false
+  await staleGate.page.getByRole("button", { name: "Retry loading projects" }).click()
+  await staleGate.page.getByLabel("Existing project").waitFor()
+  assert.deepEqual(await staleGate.page.getByLabel("Existing project").locator("option").allTextContents(),
+    ["Select a project…", "Default Project (proj_default)"])
+  passed.push("after a delete, a failed list refresh blocks the selector instead of offering a stale list")
+  await staleGate.context.close()
 
   console.log(JSON.stringify({ passed: passed.length, checks: passed, backend: "synthetic-only", previewPort: address.port }, null, 2))
   if (evidence) await writeFile(evidence + "/browser-results.json", JSON.stringify({ passed, backend: "synthetic-only" }, null, 2))

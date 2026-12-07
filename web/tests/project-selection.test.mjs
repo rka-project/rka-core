@@ -86,3 +86,36 @@ test("unavailable browser storage does not break current-tab interaction", () =>
   assert.doesNotThrow(() => saveProjectChoice("prj_x", blocked))
   assert.doesNotThrow(() => saveProjectChoice(null, blocked))
 })
+
+const { projectListState } = await loadTypescript(new URL("../src/lib/projectSelection.ts", import.meta.url))
+const list = (overrides = {}) => ({
+  projectIds: ["prj_one", "prj_two"], isError: false, isSuccess: true, isFetching: false, ...overrides,
+})
+
+test("a failed background refresh keeps the confirmed project and never blocks", () => {
+  // TanStack Query keeps the last good list while reporting the refetch error.
+  const state = projectListState("prj_one", list({ isError: true, isSuccess: false }))
+  assert.deepEqual(state, {
+    selectedExists: true, selectionChecked: false, listUnavailable: false, refreshFailed: true,
+  })
+})
+
+test("an error with no list at all blocks, because nothing can be validated", () => {
+  const state = projectListState("prj_one", list({ projectIds: undefined, isError: true, isSuccess: false }))
+  assert.equal(state.listUnavailable, true)
+  assert.equal(state.selectedExists, false)
+  assert.equal(state.refreshFailed, false)
+})
+
+test("only a settled successful list can establish that a project is gone", () => {
+  assert.deepEqual(projectListState("prj_gone", list()), {
+    selectedExists: false, selectionChecked: true, listUnavailable: false, refreshFailed: false,
+  })
+  // Still refreshing, or refreshed with an error: absence is not established.
+  assert.equal(projectListState("prj_gone", list({ isFetching: true })).selectionChecked, false)
+  assert.equal(projectListState("prj_gone", list({ isError: true, isSuccess: false })).selectionChecked, false)
+})
+
+test("no candidate never counts as an existing selection", () => {
+  assert.equal(projectListState(null, list()).selectedExists, false)
+})
