@@ -205,7 +205,8 @@ All notable changes to RKA are documented here. Format loosely follows
   ledger, read with `changes_since`, instead of a row in the
   `brain_notifications` queue. The queue's read and clear operations were
   already shelved, so a hook's output had no supported consumer. Delivery is
-  pull-based on the caller's cursor and nothing is dispatched. Existing
+  pull-based on the caller's cursor and nothing is dispatched. The ledger is
+  append-only: an event is not cleared, the consumer advances its cursor. Existing
   `brain_notifications` rows are untouched and the table is kept.
 - The default MCP profile advertises Core-owned operations only. The 49 frozen
   Writer, shelved Agentic and Core-legacy branches are no longer sent in the

@@ -433,3 +433,14 @@ class TestContentInterpolation:
     def test_non_string_types_pass_through(self):
         assert HookDispatcher._interpolate_content(42, {}) == 42
         assert HookDispatcher._interpolate_content(True, {}) is True
+
+
+async def test_non_finite_numbers_do_not_drop_the_event(dispatcher: HookDispatcher, db: Database):
+    """NaN is not valid JSON; the ledger rejects it, so it is stored as null."""
+    await _register_hook(
+        db, hook_id="hk_nan", event="periodic", handler_type="brain_notify",
+        handler_config={"severity": "info", "content_template": {"value": "{x}", "items": "{xs}"}},
+    )
+    await dispatcher.fire("periodic", {"x": float("nan"), "xs": [1.5, float("inf")]}, "proj_default")
+    [event] = await _ledger(db, "hk_nan")
+    assert event["content"] == {"value": None, "items": [1.5, None]}

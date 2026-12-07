@@ -1603,7 +1603,8 @@ async def rka_add_hook(
             | post_record_outcome | periodic.
         handler_type: Only brain_notify is supported. SQL and scheduled-only
             MCP handlers return a tool error from the REST HTTP 422 rejection.
-            - brain_notify: writes a row to brain_notifications. config =
+            - brain_notify: appends a hook_triggered event to the change
+              ledger, read with changes_since. config =
               ``{severity, content_template}`` where content_template is a
               dict with ``{key}`` interpolation references.
         handler_config: handler-type-specific config dict.
