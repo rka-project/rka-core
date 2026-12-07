@@ -3837,7 +3837,8 @@ async def rka_scan_workspace(
 
     lines = [
         f"Scanned: {folder_path}",
-        f"   Scan ID: {data.get('scan_id', 'n/a')}",
+        f"   Scan ID: {data.get('scan_id', 'n/a')} (not stored; bootstrap_review "
+        "takes the id a bootstrap returns)",
         f"   Total files found: {len(all_host_files)}, sent to API: {len(host_files)}"
         + (f" (capped at {MAX_SCAN_FILES})" if truncated else ""),
         f"   Total size: {total_size / 1024 / 1024:.1f} MB",
@@ -4005,6 +4006,10 @@ async def rka_bootstrap_workspace(
                 "source": "pi",
                 "phase": phase,
                 "proposed_type": sf.get("proposed_type", "finding"),
+                # Recorded in bootstrap_log: what bootstrap_review reads and
+                # what makes a second run skip this file.
+                "file_hash": sf.get("file_hash"),
+                "category": cat,
             }
             try:
                 r = await c.post(
@@ -4014,7 +4019,10 @@ async def rka_bootstrap_workspace(
                 _raise_with_detail(r)
                 ingest_result = r.json()
                 result_items.append(ingest_result)
-                if ingest_result.get("success"):
+                if ingest_result.get("duplicate"):
+                    total_skipped += 1
+                    total_processed -= 1
+                elif ingest_result.get("success"):
                     total_created += ingest_result.get("entity_count", 1)
                 else:
                     total_errors += 1
@@ -4057,13 +4065,15 @@ async def rka_bootstrap_workspace(
     for item in result.get("results", []):
         if item.get("error") and not item.get("success"):
             lines.append(f"  ❌ {item['relative_path']}: {item['error']}")
+        elif item.get("duplicate"):
+            lines.append(f"  = {item['relative_path']}: already ingested, skipped")
         elif item.get("entity_ids"):
             lines.append(
                 f"  ✓ {item['relative_path']} → {item['entity_count']} entries "
                 f"({', '.join(item['entity_ids'][:3])}{'...' if len(item.get('entity_ids', [])) > 3 else ''})"
             )
 
-    if not dry_run:
+    if not dry_run and total_created:
         lines.append(
             f"\n💡 Run rka_review_bootstrap(scan_id='{manifest['scan_id']}') "
             f"to get a summary for reorganization."

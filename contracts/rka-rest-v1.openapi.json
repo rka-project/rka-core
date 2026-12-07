@@ -3642,6 +3642,17 @@
       },
       "IngestFileRequest": {
         "properties": {
+          "category": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "content": {
             "maxLength": 2097152,
             "title": "Content",
@@ -3649,6 +3660,18 @@
           },
           "content_type": {
             "type": "string"
+          },
+          "file_hash": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 8,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "filename": {
             "type": "string"
