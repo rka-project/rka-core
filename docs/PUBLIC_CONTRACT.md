@@ -58,7 +58,9 @@ returns counts of open work per project and never record contents.
 
 A fired hook appends a `hook_triggered` event to the project's change ledger
 and is read with `changes_since` (`entity_type` `hook_trigger`). Delivery is
-pull-based on the caller's cursor; nothing is dispatched. The shelved
+pull-based on the caller's cursor; nothing is dispatched. The ledger is
+append-only, so these events cannot be cleared: a consumer advances its
+cursor instead, and a frequently firing hook adds one permanent row per fire. The shelved
 `brain_notifications` queue is no longer written, and its existing rows and
 its unsupported read and clear operations are left as they were.
 

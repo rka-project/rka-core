@@ -559,7 +559,7 @@ The hook system (`dec_01KPJXN5QJ029FC93EK2WRNDFJ`) lets the Brain register notif
 
 ### The brain_notify pattern (most useful in v1)
 
-`brain_notify` writes a row to `brain_notifications`. The Brain reads the queue at session start (via `rka_get_brain_notifications`) and acts on the contents itself. This is the structural answer to "Brain forgets to run maintenance" — findings accumulate asynchronously while the Brain isn't present, then surface when it is.
+`brain_notify` appends a `hook_triggered` event to the project's change ledger. The Brain reads it with `rka_query(operation="changes_since", ...)` on its own cursor (rows with `entity_type="hook_trigger"`; `details` carries `hook_name`, `event`, `severity` and `content`) and acts on the contents itself. Nothing is dispatched: the Brain pulls. This is the structural answer to "Brain forgets to run maintenance" — findings accumulate asynchronously while the Brain isn't present, then surface when it is.
 
 ### Unsupported legacy handlers
 
@@ -616,7 +616,7 @@ The hook system (`dec_01KPJXN5QJ029FC93EK2WRNDFJ`) lets the Brain register notif
 
 ### Session-start UX
 
-After hooks fire on the first tool call per project per session, brain_notifications accumulate. Best practice: at session start, after `rka_get_pending_maintenance`, also call `rka_get_brain_notifications` and surface a digest to the PI. After acting on findings, call `rka_clear_brain_notifications(ids=[...])` to mark them as processed.
+After hooks fire on the first tool call per project per session, `hook_triggered` events accumulate in the change ledger. Best practice: at session start, after `rka_get_pending_maintenance`, also call `changes_since` from the cursor you saved last session, pick out the `hook_trigger` rows and surface a digest to the PI. Save the returned cursor: the ledger is append-only, so the cursor, not a clear call, marks what has been processed. The old `brain_notifications` queue is no longer written.
 
 (Legacy note: pre-v2.6, calling `rka_set_project` cleared the session-start fired marker for the new project. v2.6 removed the per-process active-project concept; the fired-marker is now keyed off the `project_id` field passed on each operation.)
 

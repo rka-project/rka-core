@@ -1,4 +1,7 @@
-"""HooksService — CRUD over hooks, hook_executions, brain_notifications.
+"""HooksService — CRUD over hooks, hook_executions, and the legacy queue.
+
+Fired hooks no longer write ``brain_notifications``; they append to the
+change ledger. The queue read and clear here serve rows written before that.
 
 Distinct from ``HookDispatcher`` (which fires events). This service handles
 registration / inspection / cleanup; the dispatcher reads from the same

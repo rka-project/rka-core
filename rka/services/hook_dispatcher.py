@@ -27,6 +27,7 @@ No hook can execute caller-supplied SQL or claim a tool call was performed.
 from __future__ import annotations
 
 import json
+import math
 from typing import Any
 
 from rka.infra.database import Database
@@ -41,6 +42,17 @@ MAX_DEPTH = 3
 
 # Value of ``details.event_type`` on the ledger rows hooks append.
 HOOK_TRIGGERED_EVENT = "hook_triggered"
+
+
+def _finite(value):
+    """Replace NaN and infinities with None: the ledger accepts valid JSON only."""
+    if isinstance(value, float) and not math.isfinite(value):
+        return None
+    if isinstance(value, dict):
+        return {key: _finite(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_finite(item) for item in value]
+    return value
 
 
 class HookDispatcher:
@@ -175,7 +187,7 @@ class HookDispatcher:
                 """INSERT INTO change_events
                    (project_id, source_table, operation, entity_type, entity_id, details)
                    VALUES (?, 'hooks', 'insert', 'hook_trigger', ?, ?)""",
-                [project_id, hook_id, json.dumps(details)],
+                [project_id, hook_id, json.dumps(_finite(details))],
             )
             change_cursor = cursor.lastrowid
             await self.db.commit()
