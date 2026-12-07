@@ -135,6 +135,27 @@ async def test_current_pack_round_trip_preserves_experiment_evidence_lineage(
         ),
     )
 
+    # An audit of the run, citing its locator, must travel with the project.
+    from rka.models.execution_audit import ExecutionAuditCreate
+    from rka.services.execution_audits import ExecutionAuditService
+
+    locator_row = await db.fetchone(
+        "SELECT id FROM evidence_locators WHERE project_id = ?", [project_id]
+    )
+    audit = await ExecutionAuditService(db, project_id=project_id).record(
+        ExecutionAuditCreate(
+            target_type="experiment_run",
+            target_id=run.id,
+            auditor_actor="brain",
+            auditor_tool="claude_code",
+            verdict="verified_with_caveats",
+            checks=[{"dimension": "metric_correctness", "status": "pass",
+                     "note": f"Recomputed from {observation.id}."}],
+            evidence_locators=[locator_row["id"]],
+            summary=f"Re-checked run {run.id}.",
+        )
+    )
+
     pack_path, _ = await KnowledgePackService(
         db, project_id=project_id
     ).export_pack()
@@ -154,6 +175,7 @@ async def test_current_pack_round_trip_preserves_experiment_evidence_lineage(
         "experiment_observations",
         "evidence_locators",
         "claim_evidence_relations",
+        "execution_audits",
     ):
         assert result.imported_counts[table] >= 1
 
@@ -197,3 +219,29 @@ async def test_current_pack_round_trip_preserves_experiment_evidence_lineage(
     assert imported_relation["claim_id"] == imported_claim["id"]
     assert imported_claim["evidence_status"] == "unassessed"
     assert await db.fetchall("PRAGMA foreign_key_check") == []
+
+
+    # The imported audit points at the imported run, locator and observation,
+    # not at the source project's records.
+    imported_audit = await db.fetchone(
+        "SELECT * FROM execution_audits WHERE project_id = 'proj_experiment_import'"
+    )
+    imported_run_row = await db.fetchone(
+        "SELECT id FROM experiment_runs WHERE project_id = 'proj_experiment_import'"
+    )
+    imported_locator_row = await db.fetchone(
+        "SELECT id FROM evidence_locators WHERE project_id = 'proj_experiment_import'"
+    )
+    imported_observation_row = await db.fetchone(
+        "SELECT id FROM experiment_observations WHERE project_id = 'proj_experiment_import'"
+    )
+    assert imported_audit["id"] != audit.id
+    assert imported_audit["target_id"] == imported_run_row["id"] != run.id
+    assert json.loads(imported_audit["evidence_locators"]) == [imported_locator_row["id"]]
+    assert imported_observation_row["id"] in json.loads(imported_audit["checks"])[0]["note"]
+    assert imported_run_row["id"] in imported_audit["summary"]
+    assert imported_audit["verdict"] == "verified_with_caveats"
+    # The source project's audit is untouched.
+    assert (await db.fetchone("SELECT target_id FROM execution_audits WHERE id = ?", [audit.id]))[
+        "target_id"
+    ] == run.id

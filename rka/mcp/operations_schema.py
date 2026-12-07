@@ -4500,10 +4500,12 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
         }],
         "related_operations": ["execution_audits", "experiment_runs", "mission"],
         "notes": (
-            "Append-only; never changes the audited record. `independent` in "
-            "the result is true when auditor_tool differs from the recorded "
-            "executor, false when it is the same, and null when either is not "
-            "recorded. An audit is accepted in all three cases."
+            "Append-only; never changes the audited record. `independent` is "
+            "derived on every read: true when auditor_tool differs from every "
+            "recorded executor of the work, false when it matches one (names "
+            "are compared loosely, and a partial match counts as the same "
+            "tool), null when either is not recorded. An audit is accepted in "
+            "all three cases."
         ),
     },
     "add_evidence_locator": {

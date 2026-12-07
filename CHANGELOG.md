@@ -15,7 +15,9 @@ All notable changes to RKA are documented here. Format loosely follows
   carry the latest state in `audit`, which is `unverified` until someone
   checks. `independent` states whether the auditor's tool differs from the
   recorded executor, and is null when either is not recorded; an audit is
-  accepted in all three cases. Preview, like the other evidence operations.
+  accepted in all three cases. It is derived on every read with loose name
+  matching, so a doubtful case reads as not independent. Audits are carried in
+  knowledge packs. Preview, like the other evidence operations.
   Migration 063. The startup schema budget moves from 150 KB to 160 KB for
   these operations and the execution provenance fields.
 - Missions and reports record execution provenance. All fields are optional.
