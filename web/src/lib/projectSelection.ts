@@ -68,3 +68,34 @@ export function saveProjectChoice(projectId: string | null, storage = projectSto
     // Reloading such a tab safely asks for a choice again.
   }
 }
+
+type ProjectListQuery = {
+  projectIds: readonly string[] | undefined
+  isError: boolean
+  isSuccess: boolean
+  isFetching: boolean
+}
+
+export type ProjectListState = {
+  /** The candidate is in the most recent list we hold, fresh or cached. */
+  selectedExists: boolean
+  /** Only a settled, successful list can establish that a project is gone. */
+  selectionChecked: boolean
+  /** No list at all: nothing can be validated, so the gate must block. */
+  listUnavailable: boolean
+  /** A background refresh failed while an earlier list is still held. */
+  refreshFailed: boolean
+}
+
+// A failed refresh is not evidence about the selected project. The query keeps
+// its last good list, so the confirmed scope and the mounted pages stay. Only
+// the absence of any list blocks, and only a successful list can revoke.
+export function projectListState(candidateId: string | null, query: ProjectListQuery): ProjectListState {
+  const held = query.projectIds !== undefined
+  return {
+    selectedExists: !!candidateId && !!query.projectIds?.includes(candidateId),
+    selectionChecked: query.isSuccess && !query.isFetching,
+    listUnavailable: query.isError && !held,
+    refreshFailed: query.isError && held,
+  }
+}
