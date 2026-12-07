@@ -43,7 +43,11 @@ export function useDeleteProject() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: (projectId: string) => api.deleteProject(projectId, true),
-    onSuccess: () => {
+    onSuccess: (_result, projectId) => {
+      // Drop it from the held list now; the refetch below may fail, and a
+      // deleted project must not stay selectable from a stale list.
+      qc.setQueryData<ProjectInfo[]>(["projects"], (previous) =>
+        previous?.filter((item) => item.id !== projectId))
       qc.invalidateQueries({ queryKey: ["projects"] })
       qc.invalidateQueries({ queryKey: ["project"] })
     },
