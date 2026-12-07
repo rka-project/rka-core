@@ -169,7 +169,6 @@ class ClaimVerificationPackRequest(BaseModel):
     cluster_ids: list[str] = Field(default_factory=list, max_length=50)
     research_question_ids: list[str] = Field(default_factory=list, max_length=50)
     angle_queries: list[str] = Field(default_factory=list, max_length=10)
-    seed_limit: int = Field(default=8, ge=1, le=50)
     limit: int = Field(default=25, ge=1, le=100)
 
     @model_validator(mode="after")
@@ -207,7 +206,6 @@ async def claim_verification_pack(
         cluster_ids=data.cluster_ids,
         research_question_ids=data.research_question_ids,
         angle_queries=data.angle_queries,
-        seed_limit=data.seed_limit,
         limit=data.limit,
         search_service=search,
     )

@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING, Any
 from rka.models.execution_audit import AuditSummary
 from rka.services.base import BaseService
 from rka.services.claims import ClaimService
+from rka.services.currentness import currentness
 from rka.services.execution_audits import ExecutionAuditService
 
 if TYPE_CHECKING:
@@ -69,8 +70,8 @@ class ClaimVerificationPackService(BaseService):
         cluster_ids: list[str] | None = None,
         research_question_ids: list[str] | None = None,
         angle_queries: list[str] | None = None,
-        seed_limit: int = 8,
         limit: int = 25,
+        seed_limit: int = 8,
         search_service: "SearchService | None" = None,
     ) -> dict:
         claim_ids = _unique(claim_ids)
@@ -118,6 +119,7 @@ class ClaimVerificationPackService(BaseService):
         known_clusters = await self._existing("evidence_clusters", cluster_ids)
         self._note_missing(not_found, "cluster_ids", cluster_ids, known_clusters)
         cluster_via: dict[str, dict] = {}
+        search_cluster_via: dict[str, dict] = {}
         for cluster_id in cluster_ids:
             if cluster_id in known_clusters:
                 cluster_via.setdefault(cluster_id, {"via": "cluster", "cluster_id": cluster_id})
@@ -140,11 +142,16 @@ class ClaimVerificationPackService(BaseService):
                     if hit.entity_type == "claim":
                         search_claims.append((hit.entity_id, via))
                     elif hit.entity_type == "cluster":
-                        cluster_via.setdefault(
+                        search_cluster_via.setdefault(
                             hit.entity_id, {**via, "cluster_id": hit.entity_id}
                         )
 
-        if cluster_via:
+        # Order: named claims, members of named clusters and research
+        # questions, direct search hits, then members of clusters found by
+        # search. Under ``limit`` the caller's explicit choices win.
+        all_clusters = {**search_cluster_via, **cluster_via}
+        by_cluster: dict[str, list[str]] = {}
+        if all_clusters:
             members = await self._in(
                 """SELECT e.cluster_id, e.source_claim_id
                    FROM claim_edges AS e
@@ -153,21 +160,26 @@ class ClaimVerificationPackService(BaseService):
                    WHERE e.project_id = ? AND e.relation = 'member_of'
                      AND e.cluster_id IN ({marks})
                    ORDER BY c.created_at, c.id""",
-                list(cluster_via),
+                list(all_clusters),
             )
-            by_cluster: dict[str, list[str]] = {}
             for row in members:
                 by_cluster.setdefault(row["cluster_id"], []).append(row["source_claim_id"])
-            for cluster_id, via in cluster_via.items():
-                for claim_id in by_cluster.get(cluster_id, []):
-                    include(claim_id, via)
+        for cluster_id, via in cluster_via.items():
+            for claim_id in by_cluster.get(cluster_id, []):
+                include(claim_id, via)
         for claim_id, via in search_claims:
             include(claim_id, via)
+        for cluster_id, via in search_cluster_via.items():
+            if cluster_id not in cluster_via:
+                for claim_id in by_cluster.get(cluster_id, []):
+                    include(claim_id, via)
 
-        matched = len(selected)
-        chosen = list(selected)[:limit]
+        # A search index can name a claim that no longer exists.
+        present = await self._existing("claims", list(selected))
+        matched_ids = [claim_id for claim_id in selected if claim_id in present]
+        matched = len(matched_ids)
+        chosen = matched_ids[:limit]
         claims = await self._claims(chosen)
-        chosen = [claim_id for claim_id in chosen if claim_id in claims]
 
         # ── Evidence, contradictions, flags and audits, batched. ──
         relations = await self._in(
@@ -206,7 +218,7 @@ class ClaimVerificationPackService(BaseService):
         audits = ExecutionAuditService(self.db, project_id=self.project_id)
         observation_audits = await audits.summaries("experiment_observation", observation_ids)
         run_audits = await audits.summaries("experiment_run", run_ids)
-        missions = await self._missions(run_ids, observation_ids, runs)
+        missions = await self._missions(run_ids, observation_ids)
         mission_audits = await audits.summaries(
             "mission", _unique([m["id"] for items in missions.values() for m in items])
         )
@@ -279,19 +291,17 @@ class ClaimVerificationPackService(BaseService):
                 # passing audit is always reported. Observations are rarely
                 # audited one by one, so only a recorded non-passing audit of
                 # an observation is reported, not the absence of one.
-                if run_audit.status not in PASSING_AUDIT_STATES:
-                    warnings.append(self._audit_warning(
-                        "run", observation["run_id"], run_audit
-                    ))
-                if obs_audit.status not in PASSING_AUDIT_STATES | {"unverified"}:
-                    warnings.append(self._audit_warning(
+                warnings.extend(self._audit_warnings(
+                    "run", observation["run_id"], run_audit
+                ))
+                if obs_audit.status != "unverified":
+                    warnings.extend(self._audit_warnings(
                         "observation", observation["id"], obs_audit
                     ))
                 for mission in linked:
-                    if mission["audit"]["status"] not in PASSING_AUDIT_STATES:
-                        warnings.append(self._audit_warning(
-                            "mission", mission["id"], mission_audits[mission["id"]]
-                        ))
+                    warnings.extend(self._audit_warnings(
+                        "mission", mission["id"], mission_audits[mission["id"]]
+                    ))
 
             scope = claim.scope_contract
             contradictions = edges.get(claim_id, [])
@@ -302,11 +312,27 @@ class ClaimVerificationPackService(BaseService):
                     "evidence_status is unassessed: no scientific-support review "
                     "has been recorded for this claim.",
                 ))
-            if claim.stale or claim.staleness != "green":
+            elif claim.evidence_status in {"contradicted", "inconclusive"}:
                 warnings.append(_warning(
-                    "claim_stale",
-                    claim.stale_reason or f"Claim staleness is {claim.staleness}.",
-                    staleness=claim.staleness,
+                    f"claim_evidence_{claim.evidence_status}",
+                    f"The recorded evidence assessment is {claim.evidence_status}.",
+                ))
+            # Currency comes from the shared projection: a retracted or
+            # superseded claim has staleness green and is still not current.
+            currency = claim.currentness or {}
+            if currency.get("is_current") is False:
+                warnings.append(_warning(
+                    "claim_not_current",
+                    claim.stale_reason
+                    or "The claim is not current: " + ", ".join(currency.get("reasons") or []),
+                    reasons=currency.get("reasons") or [],
+                ))
+            elif currency.get("warnings"):
+                warnings.append(_warning(
+                    "claim_currency_uncertain",
+                    claim.stale_reason
+                    or "Currency is in doubt: " + ", ".join(currency["warnings"]),
+                    reasons=currency["warnings"],
                 ))
             if claim.scope_readiness != "ready":
                 warnings.append(_warning(
@@ -315,11 +341,16 @@ class ClaimVerificationPackService(BaseService):
                     "which the claim holds are not fully stated or reviewed.",
                     scope_readiness=claim.scope_readiness,
                 ))
-            if contradictions:
+            # A resolved contradiction keeps its edge; the rejected side is
+            # marked not current. Only a current rival is an open contradiction.
+            open_rivals = _unique([
+                item["claim_id"] for item in contradictions if item["current"]
+            ])
+            if open_rivals:
                 warnings.append(_warning(
                     "open_contradiction",
-                    f"{len(contradictions)} contradicting claim(s) are linked.",
-                    claim_ids=[item["claim_id"] for item in contradictions],
+                    f"{len(open_rivals)} current contradicting claim(s) are linked.",
+                    claim_ids=open_rivals,
                 ))
             if roles.get("counterevidence"):
                 warnings.append(_warning(
@@ -353,6 +384,8 @@ class ClaimVerificationPackService(BaseService):
                     "stale": claim.stale,
                     "staleness": claim.staleness,
                     "stale_reason": claim.stale_reason,
+                    "staleness_verdict": claim.staleness_verdict,
+                    "currentness": claim.currentness,
                     "source_entry_id": claim.source_entry_id,
                     "updated_at": claim.updated_at,
                 },
@@ -386,18 +419,27 @@ class ClaimVerificationPackService(BaseService):
     # ── Helpers ──────────────────────────────────────────────
 
     @staticmethod
-    def _audit_warning(kind: str, target_id: str, audit: AuditSummary) -> dict:
+    def _audit_warnings(kind: str, target_id: str, audit: AuditSummary) -> list[dict]:
         if audit.status == "unverified":
-            return _warning(
+            return [_warning(
                 f"{kind}_not_audited",
                 f"No execution audit has been recorded for this {kind}.",
                 **{f"{kind}_id": target_id},
-            )
-        return _warning(
-            f"{kind}_audit_{audit.status}",
-            f"The latest execution audit of this {kind} is {audit.status}.",
-            **{f"{kind}_id": target_id, "audit_id": audit.audit_id},
-        )
+            )]
+        if audit.status not in PASSING_AUDIT_STATES:
+            return [_warning(
+                f"{kind}_audit_{audit.status}",
+                f"The latest execution audit of this {kind} is {audit.status}.",
+                **{f"{kind}_id": target_id, "audit_id": audit.audit_id},
+            )]
+        if audit.independent is False:
+            return [_warning(
+                f"{kind}_audit_not_independent",
+                f"The passing audit of this {kind} was made with the same tool "
+                "that executed the work.",
+                **{f"{kind}_id": target_id, "audit_id": audit.audit_id},
+            )]
+        return []
 
     @staticmethod
     def _note_missing(
@@ -459,7 +501,9 @@ class ClaimVerificationPackService(BaseService):
         text = {
             row["id"]: row
             for row in await self._in(
-                """SELECT id, content, evidence_status, stale FROM claims
+                """SELECT id, content, evidence_status, stale, staleness,
+                          staleness_verdict, valid_from, valid_until
+                   FROM claims
                    WHERE project_id = ? AND id IN ({marks})""",
                 others,
             )
@@ -471,15 +515,17 @@ class ClaimVerificationPackService(BaseService):
                 (row["source_claim_id"], row["target_claim_id"]),
                 (row["target_claim_id"], row["source_claim_id"]),
             ):
-                if mine not in wanted or (mine, row["id"]) in seen or other not in text:
+                # One entry per rival claim, even with an edge in each direction.
+                if mine not in wanted or (mine, other) in seen or other not in text:
                     continue
-                seen.add((mine, row["id"]))
+                seen.add((mine, other))
                 result.setdefault(mine, []).append({
                     "edge_id": row["id"],
                     "claim_id": other,
                     "content": text[other]["content"],
                     "evidence_status": text[other]["evidence_status"],
                     "stale": bool(text[other]["stale"]),
+                    "current": bool(currentness(text[other]).get("is_current", True)),
                     "confidence": row["confidence"],
                     "created_at": row["created_at"],
                 })
@@ -535,12 +581,12 @@ class ClaimVerificationPackService(BaseService):
         return result
 
     async def _missions(
-        self, run_ids: list[str], observation_ids: list[str], runs: dict[str, dict]
+        self, run_ids: list[str], observation_ids: list[str]
     ) -> dict[str, list[dict]]:
-        """Missions behind each run or observation, keyed by run / observation id.
+        """Missions whose report named each run or observation (``produced``).
 
-        A mission is linked when its report named the run or observation
-        (``produced``), or when it is bound to the run's experiment.
+        A mission merely bound to the same experiment is not included: it may
+        be planned, cancelled or about other runs.
         """
         result: dict[str, list[dict]] = {}
         produced = await self._in(
@@ -553,32 +599,14 @@ class ClaimVerificationPackService(BaseService):
             run_ids + observation_ids,
         )
         for row in produced:
-            result.setdefault(row["target_id"], []).append(
-                self._mission(row, "produced")
-            )
-        experiment_runs: dict[str, list[str]] = {}
-        for run in runs.values():
-            experiment_runs.setdefault(run["experiment_id"], []).append(run["id"])
-        bound = await self._in(
-            """SELECT linked_experiment_id, id, objective, status, executor_target
-               FROM missions
-               WHERE project_id = ? AND linked_experiment_id IN ({marks})
-               ORDER BY created_at, id""",
-            list(experiment_runs),
-        )
-        for row in bound:
-            for run_id in experiment_runs[row["linked_experiment_id"]]:
-                items = result.setdefault(run_id, [])
-                if all(item["id"] != row["id"] for item in items):
-                    items.append(self._mission(row, "linked_experiment"))
+            result.setdefault(row["target_id"], []).append(self._mission(row))
         return result
 
     @staticmethod
-    def _mission(row: dict, via: str) -> dict:
+    def _mission(row: dict) -> dict:
         return {
             "id": row["id"],
             "objective": row["objective"],
             "status": row["status"],
             "executor_target": row["executor_target"],
-            "via": via,
         }

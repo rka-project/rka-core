@@ -14,7 +14,7 @@ All notable changes to RKA are documented here. Format loosely follows
   readiness findings, reviewed evidence with observations (direction, value,
   sample size), evidence locators, runs and linked missions with their audit
   state, contradicting claims and open review flags. Warnings name what is
-  missing, such as an unreviewed claim, a stale claim, an observation with no
+  missing, such as an unreviewed claim, a claim that is no longer current, an observation with no
   locator, or a run, observation or mission whose latest execution audit is
   not passing. It does not judge the claim or write prose. Preview.
 - `portfolio_overview` (`GET /api/projects/overview`): one unscoped read that

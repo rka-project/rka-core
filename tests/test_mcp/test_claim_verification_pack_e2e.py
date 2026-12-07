@@ -113,7 +113,7 @@ async def test_audit_warnings_follow_the_latest_audit_of_run_observation_and_mis
 
     entry = (await pack(pid, claim_ids=[ids["claim"]]))["claims"][0]
     [linked] = entry["evidence"][0]["missions"]
-    assert linked["id"] == mission and linked["via"] == "produced"
+    assert linked["id"] == mission
     assert linked["audit"]["status"] == "unverified"
     assert {"run_not_audited", "mission_not_audited"} <= codes(entry)
 
@@ -174,7 +174,16 @@ async def test_contradictions_clusters_and_research_question_selection(backend):
     assert contradiction["edge_id"] == edge["id"]
     assert contradiction["claim_id"] == rival["id"]
     assert contradiction["content"] == rival["content"]
+    assert contradiction["current"] is True
     assert "open_contradiction" in codes(entry)
+
+    # An edge in each direction is still one rival.
+    await rest_post(backend, pid, "/api/claims/edges", {
+        "source_claim_id": ids["claim"], "target_claim_id": rival["id"],
+        "relation": "contradicts",
+    })
+    entry = (await pack(pid, claim_ids=[ids["claim"]]))["claims"][0]
+    assert [item["claim_id"] for item in entry["contradictions"]] == [rival["id"]]
 
     # An open flag on the claim's cluster is shown; a resolved one is not.
     flag = await rest_post(backend, pid, "/api/review-queue", {
@@ -235,3 +244,66 @@ async def test_pack_is_project_scoped_and_read_only(backend):
     await pack(ids["pid"], claim_ids=[ids["claim"]])
     after = await query("changes_since", ids["pid"])
     assert after == before
+
+
+async def resolve_stale(backend, pid: str, claim_id: str, verdict: str) -> None:
+    async with backend["client"](pid) as rest:
+        flagged = await rest.put(f"/api/claims/{claim_id}", json={"stale": True})
+        assert flagged.status_code == 200, flagged.text
+        resolved = await rest.post("/api/freshness/resolve-stale", json={
+            "entity_id": claim_id, "verdict": verdict, "resolution": "Withdrawn after rerun.",
+            "resolved_by": "pi",
+        })
+        assert resolved.status_code == 200, resolved.text
+
+
+async def test_retracted_claim_is_reported_not_current_and_stops_being_an_open_rival(backend):
+    ids = await evidenced_claim(backend)
+    pid = ids["pid"]
+    rival = await rest_post(backend, pid, "/api/claims", {
+        "source_entry_id": ids["note"], "claim_type": "evidence",
+        "content": "The frozen workload shows no latency difference.",
+    })
+    await rest_post(backend, pid, "/api/claims/edges", {
+        "source_claim_id": rival["id"], "target_claim_id": ids["claim"],
+        "relation": "contradicts",
+    })
+    await resolve_stale(backend, pid, rival["id"], "retracted")
+
+    result = await pack(pid, claim_ids=[rival["id"], ids["claim"]])
+    retracted, kept = result["claims"]
+    # resolve_stale leaves staleness green; the verdict still makes it not current.
+    assert retracted["claim"]["staleness_verdict"] == "retracted"
+    [warning] = [w for w in retracted["warnings"] if w["code"] == "claim_not_current"]
+    assert "staleness_verdict:retracted" in warning["reasons"]
+    assert "claim_not_current" not in codes(kept)
+    # The edge remains on record, but a retracted rival is not an open contradiction.
+    assert [item["current"] for item in kept["contradictions"]] == [False]
+    assert "open_contradiction" not in codes(kept)
+
+
+async def test_mission_bound_to_the_experiment_without_a_report_is_not_listed(backend):
+    ids = await evidenced_claim(backend)
+    is_error, text = await create_mission(ids, linked_experiment_id=ids["experiment"])
+    assert not is_error, text
+    entry = (await pack(ids["pid"], claim_ids=[ids["claim"]]))["claims"][0]
+    assert entry["evidence"][0]["missions"] == []
+    assert "mission_not_audited" not in codes(entry)
+
+
+async def test_self_audit_passes_with_a_warning(backend):
+    ids = await evidenced_claim(backend)
+    pid = ids["pid"]
+    _, text = await create_mission(ids)
+    mission = mission_id(text)
+    is_error, text = await call("rka_execute", **report_args(ids, mission))
+    assert not is_error, text
+    # The report names codex as the executor; codex then audits its own run.
+    await execute(
+        "record_execution_audit", pid, target_id=ids["run"], auditor_tool="codex",
+        verdict="verified", checks=OMIT,
+    )
+    entry = (await pack(pid, claim_ids=[ids["claim"]]))["claims"][0]
+    assert entry["evidence"][0]["run"]["audit"]["independent"] is False
+    assert "run_audit_not_independent" in codes(entry)
+    assert "run_not_audited" not in codes(entry)
