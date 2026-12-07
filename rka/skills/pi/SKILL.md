@@ -21,7 +21,7 @@ The rka MCP server ships a **discriminated-union dispatch surface**. Its core to
 | `rka_execute(args)` | Typed write and lifecycle operations |
 | `rka_describe(operation)` | Authoritative schema lookup + worked example; `rka_describe('')` returns the compact operation index |
 | `rka_load_tools(names)` | Escape hatch for explicit legacy-tool access |
-| `rka_help(name)` | Deprecated alias for `rka_describe` |
+| `rka_help(name)` | Documentation for one legacy TOOL by name, for use with `rka_load_tools`. Not an alias of `rka_describe`, which documents typed operations |
 | `rka_list_skills()` | Read the packaged skill inventory (available at startup) |
 | `rka_read_skill(name, reference=None)` | Read packaged guidance directly; no backend request or project hook |
 

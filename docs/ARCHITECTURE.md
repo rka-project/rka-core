@@ -153,7 +153,9 @@ The default MCP interface exposes a compact dispatch surface rather than broadca
 - `rka_query` for reads;
 - `rka_execute` for writes and lifecycle transitions;
 - `rka_describe` for operation schemas;
-- `rka_load_tools` and `rka_help` as compatibility and discovery paths.
+- `rka_load_tools` and `rka_help` as the path into the deferred legacy tools
+  (`rka_help` documents one legacy tool by name);
+- `rka_list_skills` and `rka_read_skill` for the packaged role guides.
 
 Each dispatched operation has a typed argument model with operation-specific required fields and enums. `rka_describe` is the authoritative runtime catalog; this avoids maintaining a brittle duplicate list in the README.
 

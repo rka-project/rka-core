@@ -208,6 +208,12 @@ All notable changes to RKA are documented here. Format loosely follows
 - `scan_workspace` no longer claims to store a scan. It reaches the same
   handler as query `workspace_scan`; the manifest is ephemeral and nothing is
   written. Only the description changed.
+- Query `workspace_scan` now passes its top-level `ignore_patterns`,
+  `max_file_size_mb` and `use_llm` to the scan. They were declared on the
+  typed model and silently dropped unless repeated inside `filters`.
+- `bootstrap_review` and `bootstrap_workspace` state a known gap: a bootstrap
+  run through MCP records no bootstrap log, so the review is empty for it and
+  a second run ingests the same files again (#253).
 - `rka_help` is described as what it is: documentation for one legacy tool by
   name, paired with `rka_load_tools`. It is not an alias of `rka_describe`,
   which documents typed operations. It stays a startup tool.

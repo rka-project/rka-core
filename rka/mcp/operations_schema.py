@@ -2056,8 +2056,9 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
         "category": "workspace",
         "role_tag": "ANY",
         "summary": (
-            "Read what a completed `bootstrap_workspace` run created, by its "
-            "scan_id (read; the write is `bootstrap_workspace`)."
+            "Read the bootstrap log for a scan_id (read side of "
+            "`bootstrap_workspace`). Empty for a bootstrap run through MCP; "
+            "see notes."
         ),
         "signature": "rka_query(operation='bootstrap_review', *, project_id, id)",
         "required_fields": ["project_id", "id"],
@@ -2074,7 +2075,12 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
             },
         ],
         "related_operations": ["bootstrap_workspace", "workspace_scan"],
-        "notes": "`id` is the scan_id (scn_...).",
+        "notes": (
+            "`id` is the scan_id (scn_...). Known gap (#253): a bootstrap run "
+            "through MCP ingests on the host path, which records no bootstrap "
+            "log, so this returns no entries for it. Find what it created "
+            "with query `journal` or `search`."
+        ),
     },
     "workspace_tree": {
         "operation": "workspace_tree",
@@ -2117,8 +2123,8 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
         ),
         "signature": (
             "rka_query(operation='workspace_scan', *, project_id, "
-            "filters={'folder_path', 'ignore_patterns', "
-            "'max_file_size_mb', 'use_llm'})"
+            "filters={'folder_path'}, ignore_patterns=None, "
+            "max_file_size_mb=None, use_llm=None)"
         ),
         "required_fields": ["project_id", "filters"],
         "optional_fields": [
@@ -5139,7 +5145,7 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
         "role_tag": "ANY",
         "summary": (
             "Scan a folder and ingest it into the knowledge base (write). "
-            "Inspect the result with query `bootstrap_review`."
+            "Its log is read with query `bootstrap_review`; see notes."
         ),
         "signature": (
             "rka_execute(operation='bootstrap_workspace', *, project_id, "
@@ -5171,7 +5177,7 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
             "workspace_tree",
             "bootstrap_review",
         ],
-        "notes": "Requires operator-configured RKA_HOST_FILE_ROOTS. Sends selected host content to the configured Core server; dry_run still scans and sends previews but does not create records. A server reply cannot nominate unscanned host files.",
+        "notes": "Requires operator-configured RKA_HOST_FILE_ROOTS. Sends selected host content to the configured Core server; dry_run still scans and sends previews but does not create records. A server reply cannot nominate unscanned host files. Known gap (#253): this path records no bootstrap log, so `bootstrap_review` is empty for it and a second run over the same folder ingests the files again.",
     },
     "scan_workspace": {
         "operation": "scan_workspace",
@@ -6329,8 +6335,7 @@ async def dispatch_describe(
       - operation is unknown -> return ``{error, operation, did_you_mean}``.
     """
     if not operation:
-        # NO-COMPROMISE: shrink to under ~250 tokens by joining names
-        # into a single comma-separated string per tool. Full per-op
+        # Join names into a single comma-separated string per tool. Full per-op
         # schema is reachable via the FastMCP-rendered inputSchema or
         # via `rka_describe('<op_name>')`.
         compact = list_operations_compact(include_preview=include_preview)
