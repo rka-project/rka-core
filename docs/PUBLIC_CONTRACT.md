@@ -49,6 +49,10 @@ to an experiment, run, observation or artifact that is not in the project
 rejects the write (`400` on mission create, `422` on update and on report
 submission) and leaves the mission unchanged. `executor_target` is free text.
 
+Execution audits are preview. They are append-only: the database rejects an
+update or a delete outside project deletion. Mission, run and observation reads
+gain an `audit` object whose `status` is `unverified` when no audit exists.
+
 An intentional additive change, such as a new optional response field or a
 new operation, may update a v1 snapshot after review. Removing or renaming an
 operation or field, adding a required input, narrowing an enum/type, changing

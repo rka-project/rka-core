@@ -7,6 +7,17 @@ All notable changes to RKA are documented here. Format loosely follows
 
 ### Added
 
+- Execution audits: an append-only record that someone checked a mission, an
+  experiment run or an observation (`record_execution_audit`,
+  `execution_audits`, `POST/GET /api/execution-audits`). An audit carries a
+  verdict, per-dimension checks, cited evidence locators and a summary, and
+  never changes the record it refers to. Mission, run and observation reads
+  carry the latest state in `audit`, which is `unverified` until someone
+  checks. `independent` states whether the auditor's tool differs from the
+  recorded executor, and is null when either is not recorded; an audit is
+  accepted in all three cases. Preview, like the other evidence operations.
+  Migration 063. The startup schema budget moves from 150 KB to 160 KB for
+  these operations and the execution provenance fields.
 - Missions and reports record execution provenance. All fields are optional.
   A mission can state `executor_target` (free text, for example `codex`,
   `claude_code`, `antigravity`, `human`), `executor_model`, `workspace_ref`,

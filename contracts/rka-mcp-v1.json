@@ -74,6 +74,11 @@
       },
       {
         "category": "experiments",
+        "operation": "execution_audits",
+        "tool": "rka_query"
+      },
+      {
+        "category": "experiments",
         "operation": "experiment_observations",
         "tool": "rka_query"
       },
@@ -121,6 +126,11 @@
         "category": "claims",
         "operation": "interpretation_candidates",
         "tool": "rka_query"
+      },
+      {
+        "category": "experiments",
+        "operation": "record_execution_audit",
+        "tool": "rka_execute"
       },
       {
         "category": "experiments",
@@ -368,12 +378,12 @@
   },
   "operation_counts": {
     "core_maturity": {
-      "preview": 22,
+      "preview": 24,
       "stable": 89
     },
     "ownership": {
       "agentic-unsupported": 5,
-      "core": 111,
+      "core": 113,
       "core-legacy": 1,
       "writer-compatibility": 43
     }

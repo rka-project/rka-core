@@ -228,6 +228,7 @@ def _assert_migration_state(db_path: Path, *, require_vec: bool) -> None:
         "060_partial_embedding_index.sql",
         "061_journal_write_receipts.sql",
         "062_mission_execution_provenance.sql",
+        "063_execution_audits.sql",
     }
     if require_vec:
         required_migrations |= {
