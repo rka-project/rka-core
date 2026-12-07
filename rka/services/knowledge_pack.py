@@ -148,6 +148,7 @@ _TABLE_CATEGORIES: dict[str, list[str]] = {
         "experiment_run_events",
         "experiment_observations",
         "evidence_locators",
+        "execution_audits",
         "claims",
         "claim_scope_versions",
         "interpretation_promotions",
@@ -304,6 +305,8 @@ _INSERT_ORDER = (
     "keynodes",
     "graph_views",
     "evidence_locators",
+    # After missions, runs, observations and locators, which it refers to.
+    "execution_audits",
     "figures",
     "bootstrap_log",
     # bulk_logs (when included)
@@ -362,6 +365,7 @@ _ID_ENTITY_TYPES = {
     "experiment_run_events": "experiment_run_event",
     "experiment_observations": "experiment_observation",
     "evidence_locators": "evidence_locator",
+    "execution_audits": "execution_audit",
     "claim_evidence_relations": "claim_evidence_relation",
     "evidence_clusters": "cluster",
     "claim_edges": "claim_edge",
@@ -456,6 +460,8 @@ _DIRECT_ID_COLUMNS = {
     "experiment_run_events": ("id", "run_id"),
     "experiment_observations": ("id", "run_id"),
     "evidence_locators": ("id", "observation_id", "artifact_id"),
+    # target_id names a mission, run or observation; all are re-keyed by ID.
+    "execution_audits": ("id", "target_id"),
     "claim_evidence_relations": (
         "id",
         "claim_id",
@@ -811,6 +817,9 @@ _PROSE_TEXT_COLUMNS: dict[str, tuple[str, ...]] = {
         "uncertainty_note",
     ),
     "evidence_locators": ("label", "locator_value"),
+    # evidence_locators is a JSON list of elc_ IDs; summary and check notes
+    # may cite records in prose.
+    "execution_audits": ("summary", "checks", "evidence_locators"),
     "claim_evidence_relations": ("review_reason", "revocation_reason"),
     "evidence_clusters": ("label", "synthesis", "staleness_resolution"),
     "checkpoints": ("description",),

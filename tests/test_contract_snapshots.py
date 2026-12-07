@@ -59,11 +59,12 @@ def test_rest_v1_surface_and_dispositions_are_locked() -> None:
     assert snapshot["x-rka-operation-counts"] == {
         "ownership": {
             "agentic-unsupported": 10,
-            "core": 172,
+            "core": 175,
             "core-legacy": 6,
             "writer-compatibility": 53,
         },
-        "core_maturity": {"preview": 28, "stable": 144},
+        # Stable is unchanged; the three execution-audit routes are preview.
+        "core_maturity": {"preview": 31, "stable": 144},
     }
     assert len(AGENTIC_REST_OPERATIONS) == 10
     assert len(CORE_LEGACY_REST_OPERATIONS) == 6
@@ -105,18 +106,19 @@ def test_mcp_v1_surface_and_dispositions_are_locked() -> None:
     assert snapshot["operation_counts"] == {
         "ownership": {
             "agentic-unsupported": 5,
-            "core": 111,
+            "core": 113,
             "core-legacy": 1,
             "writer-compatibility": 43,
         },
-        "core_maturity": {"preview": 22, "stable": 89},
+        # Stable is unchanged; record_execution_audit / execution_audits are preview.
+        "core_maturity": {"preview": 24, "stable": 89},
     }
     assert len(snapshot["operations"]) == 89
     assert "note_write_receipt" in snapshot["operations"]
     assert {"resolve_stale", "record_directive_dependency"} <= set(snapshot["operations"])
     assert {"correct_note_attribution", "note_attribution_history"} <= set(snapshot["operations"])
     assert tuple(snapshot["transport_tools"]) == tuple(sorted(MCP_TRANSPORT_TOOLS))
-    assert len(OPERATIONS_SCHEMA) == 160
+    assert len(OPERATIONS_SCHEMA) == 162
     assert len(WRITER_COMPATIBILITY_OPERATIONS) == 43
     assert len(AGENTIC_MCP_OPERATIONS) == 5
     assert len(CORE_LEGACY_MCP_OPERATIONS) == 1

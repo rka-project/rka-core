@@ -196,6 +196,17 @@ async def test_experiment_to_claim_scope_loop_runs_on_the_published_examples(bac
     linked = await query("experiment_observations", pid, filters={"claim_id": claim_id})
     assert [item["id"] for item in linked] == [obs_id]
 
+    # Check: a second party audits the run; reads then carry that state.
+    audited = await execute("record_execution_audit", pid, target_id=run_id)
+    assert audited["verdict"] == "verified_with_caveats"
+    history = await query(
+        "execution_audits", pid, filters={"target_type": "experiment_run", "target_id": run_id}
+    )
+    assert [item["id"] for item in history] == [audited["id"]]
+    assert (await query("experiment_runs", pid, id=run_id))["audit"]["status"] == (
+        "verified_with_caveats"
+    )
+
     # Every preview evidence operation actually ran, and succeeded, in this loop.
     assert set(PREVIEW_CORE_EXAMPLES) - EXECUTED == set()
 

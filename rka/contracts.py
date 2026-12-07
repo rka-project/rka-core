@@ -106,7 +106,9 @@ MCP_TRANSPORT_TOOLS: tuple[str, ...] = (
 # the REST equivalents of the Core-owned MCP preview families at the E2.2
 # boundary: experiments, hooks, interpretation staging, and claim-scope
 # versioning.  They are intentionally *not* ownership rules.
-PREVIEW_REST_TAGS: frozenset[str] = frozenset({"experiments", "hooks", "interpretation-staging"})
+PREVIEW_REST_TAGS: frozenset[str] = frozenset(
+    {"experiments", "hooks", "interpretation-staging", "execution-audits"}
+)
 PREVIEW_REST_OPERATIONS: frozenset[tuple[str, str]] = frozenset(
     {
         ("GET", "/api/claims/{claim_id}/scope"),

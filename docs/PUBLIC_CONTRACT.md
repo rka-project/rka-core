@@ -21,7 +21,7 @@ outside `rka-mcp/v1`. The two compatibility transport entrypoints
 not additional typed research operations.
 
 Product ownership and usage readiness are different dimensions. The current
-runtime also exposes 28 REST and 22 MCP Core-owned preview operations. They are
+runtime also exposes 31 REST and 24 MCP Core-owned preview operations. They are
 listed in each snapshot so their boundary cannot drift silently, but they do
 not receive the v1 stability promise. Frozen Writer operations, shelved
 Agentic operations, and Core-legacy summary/session operations are likewise
@@ -48,6 +48,10 @@ metadata; Core does not dispatch, resume or supervise an executor. A reference
 to an experiment, run, observation or artifact that is not in the project
 rejects the write (`400` on mission create, `422` on update and on report
 submission) and leaves the mission unchanged. `executor_target` is free text.
+
+Execution audits are preview. They are append-only: the database rejects an
+update or a delete outside project deletion. Mission, run and observation reads
+gain an `audit` object whose `status` is `unverified` when no audit exists.
 
 An intentional additive change, such as a new optional response field or a
 new operation, may update a v1 snapshot after review. Removing or renaming an

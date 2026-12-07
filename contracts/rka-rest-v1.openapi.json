@@ -147,6 +147,56 @@
         ],
         "type": "object"
       },
+      "AuditSummary": {
+        "properties": {
+          "audit_count": {
+            "default": 0,
+            "type": "integer"
+          },
+          "audit_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "audited_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "independent": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "status": {
+            "default": "unverified",
+            "enum": [
+              "unverified",
+              "verified",
+              "verified_with_caveats",
+              "disputed",
+              "failed"
+            ],
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
       "BatchImportEntry": {
         "properties": {
           "data": {
@@ -5332,6 +5382,9 @@
                 "type": "null"
               }
             ]
+          },
+          "audit": {
+            "$ref": "#/components/schemas/AuditSummary"
           },
           "base_commit_sha": {
             "anyOf": [
@@ -19479,6 +19532,21 @@
       },
       {
         "method": "GET",
+        "operation_id": "list_execution_audits_api_execution_audits_get",
+        "path": "/api/execution-audits"
+      },
+      {
+        "method": "POST",
+        "operation_id": "record_execution_audit_api_execution_audits_post",
+        "path": "/api/execution-audits"
+      },
+      {
+        "method": "GET",
+        "operation_id": "get_execution_audit_api_execution_audits__audit_id__get",
+        "path": "/api/execution-audits/{audit_id}"
+      },
+      {
+        "method": "GET",
         "operation_id": "list_experiment_observations_api_experiment_observations_get",
         "path": "/api/experiment-observations"
       },
@@ -19873,12 +19941,12 @@
   },
   "x-rka-operation-counts": {
     "core_maturity": {
-      "preview": 28,
+      "preview": 31,
       "stable": 144
     },
     "ownership": {
       "agentic-unsupported": 10,
-      "core": 172,
+      "core": 175,
       "core-legacy": 6,
       "writer-compatibility": 53
     }

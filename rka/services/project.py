@@ -283,6 +283,7 @@ class ProjectService(BaseService):
         "interpretation_promotions",
         "interpretation_candidates",
         "registered_sources",
+        "execution_audits",
         "evidence_locators",
         "experiment_observations",
         "experiment_run_events",

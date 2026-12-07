@@ -64,6 +64,40 @@ first.
 candidates are revision-guarded. Use the `revision` from the previous response;
 a stale value is a `409`, not an overwrite.
 
+## Checking someone else's work
+
+An executor's run is one party's account. `record_execution_audit` lets a
+second party state what it checked and concluded, for a mission, a run or an
+observation:
+
+```json
+{"operation": "record_execution_audit", "project_id": "prj_...",
+ "target_type": "experiment_run", "target_id": "run_...",
+ "auditor_actor": "executor", "auditor_tool": "claude_code",
+ "verdict": "verified_with_caveats",
+ "checks": [{"dimension": "metric_correctness", "status": "pass"},
+            {"dimension": "baseline_fairness", "status": "warn",
+             "note": "Baseline used default hyperparameters."}],
+ "summary": "Metric code is correct; the baseline was not tuned."}
+```
+
+- Audits are append-only. A later audit becomes the current state; earlier
+  ones stay in `execution_audits`.
+- `mission`, `experiment_runs` and `experiment_observations` reads carry the
+  latest state in `audit`. Its `status` is `unverified` until someone checks.
+- `independent` is `true` when `auditor_tool` differs from every executor
+  recorded on the mission that produced the work, `false` when it matches one,
+  and `null` when either is not recorded. Record `executor_target` on the
+  mission, or `executor_meta` in the report, for this to be known. It is
+  derived on every read, so a report submitted after an audit is taken into
+  account. Tool names are free text and are compared loosely: case, spacing
+  and punctuation are ignored, and one name containing the other counts as the
+  same tool. A doubtful case reads as not independent.
+- Audits travel in a knowledge pack with the project; the records they point
+  at are re-keyed on import.
+- An audit of a run says nothing about its mission or its observations. Each
+  is audited on its own.
+
 ## What the records do not say
 
 - A succeeded run means execution completed, not that a claim is supported.

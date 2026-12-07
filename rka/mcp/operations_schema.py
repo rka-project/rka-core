@@ -299,6 +299,14 @@ _ENUMS = {
     "ingest_source": ["brain", "executor", "pi", "import", "web_ui"],
     "resolved_by": ["pi", "brain", "executor"],
     "review_action": ["approve", "reject", "adjust"],
+    "audit_target_type": ["mission", "experiment_run", "experiment_observation"],
+    "audit_verdict": ["verified", "verified_with_caveats", "disputed", "failed"],
+    "audit_actor": ["brain", "executor", "pi", "llm", "web_ui", "system"],
+    "audit_dimension": [
+        "reproducibility", "data_leakage", "baseline_fairness",
+        "metric_correctness", "scope_alignment", "other",
+    ],
+    "audit_check_status": ["pass", "warn", "fail", "not_checked"],
     "claim_action": ["reject", "keep", "reframe"],
     "manuscript_phase": [
         "planning",
@@ -1107,6 +1115,34 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
             "triage_interpretation_candidate",
         ],
         "notes": "Observation direction is preserved even when negative or inconclusive.",
+    },
+    "execution_audits": {
+        "operation": "execution_audits",
+        "tool": "rka_query",
+        "category": "experiments",
+        "role_tag": "ANY",
+        "summary": "List independent audits of missions, runs or observations.",
+        "signature": (
+            "rka_query(operation='execution_audits', *, project_id, id=None, "
+            "limit=50, filters={'target_type', 'target_id', 'verdict'})"
+        ),
+        "required_fields": ["project_id"],
+        "optional_fields": ["limit", "filters", "id"],
+        "enums": _e("audit_target_type", "audit_verdict"),
+        "examples": [{
+            "description": "Read the audit history of one run.",
+            "call": {
+                "operation": "execution_audits",
+                "project_id": "prj_01ABC...",
+                "filters": {"target_type": "experiment_run", "target_id": "run_01XYZ..."},
+            },
+        }],
+        "related_operations": ["record_execution_audit", "mission", "experiment_runs"],
+        "notes": (
+            "Newest first. mission, experiment_runs and experiment_observations "
+            "reads already carry the latest state in `audit` (status "
+            "`unverified` when nobody has checked)."
+        ),
     },
     "manuscript": {
         "operation": "manuscript",
@@ -4423,6 +4459,53 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
             "metric, comparison, and test require one of those value fields; "
             "qualitative and failure require value_text. The REST/domain "
             "validator is authoritative."
+        ),
+    },
+    "record_execution_audit": {
+        "operation": "record_execution_audit",
+        "tool": "rka_execute",
+        "category": "experiments",
+        "role_tag": "BRAIN",
+        "summary": "Record an independent, append-only audit of executed work.",
+        "signature": (
+            "rka_execute(operation='record_execution_audit', *, project_id, "
+            "target_type, target_id, auditor_actor, verdict, summary, "
+            "auditor_tool=None, checks=None, evidence_locators=None)"
+        ),
+        "required_fields": [
+            "project_id", "target_type", "target_id", "auditor_actor", "verdict", "summary"
+        ],
+        "optional_fields": ["auditor_tool", "checks", "evidence_locators"],
+        "enums": _e(
+            "audit_target_type", "audit_verdict", "audit_actor",
+            "audit_dimension", "audit_check_status",
+        ),
+        "examples": [{
+            "description": "A second tool re-checks a run and finds a caveat.",
+            "call": {
+                "operation": "record_execution_audit",
+                "project_id": "prj_01ABC...",
+                "target_type": "experiment_run",
+                "target_id": "run_01XYZ...",
+                "auditor_actor": "executor",
+                "auditor_tool": "claude_code",
+                "verdict": "verified_with_caveats",
+                "checks": [
+                    {"dimension": "metric_correctness", "status": "pass"},
+                    {"dimension": "baseline_fairness", "status": "warn",
+                     "note": "Baseline used default hyperparameters."},
+                ],
+                "summary": "Metric code is correct; the baseline was not tuned.",
+            },
+        }],
+        "related_operations": ["execution_audits", "experiment_runs", "mission"],
+        "notes": (
+            "Append-only; never changes the audited record. `independent` is "
+            "derived on every read: true when auditor_tool differs from every "
+            "recorded executor of the work, false when it matches one (names "
+            "are compared loosely, and a partial match counts as the same "
+            "tool), null when either is not recorded. An audit is accepted in "
+            "all three cases."
         ),
     },
     "add_evidence_locator": {

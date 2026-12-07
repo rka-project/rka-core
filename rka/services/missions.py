@@ -230,7 +230,11 @@ class MissionService(BaseService):
             f"SELECT * FROM missions WHERE {where} ORDER BY created_at DESC LIMIT ? OFFSET ?",
             params,
         )
-        return [await self._row_to_model(row) for row in rows]
+        missions = [await self._row_to_model(row, with_audit=False) for row in rows]
+        audits = await self._audits().summaries("mission", [m.id for m in missions])
+        for mission in missions:
+            mission.audit = audits[mission.id]
+        return missions
 
     async def update(self, mis_id: str, data: MissionUpdate, actor: str = "executor") -> Mission:
         """Update a mission. Generic dump-iterating (Pattern A) — every field
@@ -543,6 +547,11 @@ class MissionService(BaseService):
             if data.recommended_next:
                 await _create("note", data.recommended_next, confidence="hypothesis")
 
+    def _audits(self):
+        from rka.services.execution_audits import ExecutionAuditService
+
+        return ExecutionAuditService(self.db, project_id=self.project_id)
+
     async def _require_in_project(
         self, table: str, ids: list[str | None] | None, field: str
     ) -> None:
@@ -602,7 +611,7 @@ class MissionService(BaseService):
             )
             raise MissionReportUnreadableError(_REPORT_PARSE_WARNING) from None
 
-    async def _row_to_model(self, row: dict) -> Mission:
+    async def _row_to_model(self, row: dict, *, with_audit: bool = True) -> Mission:
         tags = await self._get_tags("mission", row["id"])
         enrichment_status = await self._get_enrichment_status("mission", row["id"])
 
@@ -676,6 +685,10 @@ class MissionService(BaseService):
             base_commit_sha=row.get("base_commit_sha"),
             session_ref=session_ref,
             linked_experiment_id=row.get("linked_experiment_id"),
+            **(
+                {"audit": (await self._audits().summaries("mission", [row["id"]]))[row["id"]]}
+                if with_audit else {}
+            ),
             tags=tags,
             consistency_warnings=consistency_warnings,
             enrichment_status=enrichment_status,

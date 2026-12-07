@@ -15,10 +15,18 @@ from rka.mcp.dispatch_profile import active_union, compat_operations_enabled, hi
 from rka.mcp.operation_args import ExecuteArgsUnion, QueryArgsUnion
 from rka.mcp.operations_schema import OPERATIONS_SCHEMA, operation_contract_disposition
 
-# Compact JSON bytes of tools/list for the seven startup tools. The surface was
-# 239 KB before this change and 145 KB after it. Raise the ceiling only with a
-# measured reason; every byte here is paid at the start of every session.
-STARTUP_SCHEMA_BUDGET_BYTES = 150_000
+# Compact JSON bytes of tools/list for the seven startup tools. Raise the
+# ceiling only with a measured reason; every byte here is paid at the start of
+# every session.
+#
+#   239,060  before the default profile hid non-Core operations (#178)
+#   144,789  after it
+#   149,372  + execution provenance fields on mission and report (#219)
+#   152,600  + record_execution_audit / execution_audits (#220)
+#
+# 160,000 leaves room for the two read operations planned in #221 and #222 and
+# no more. A change that needs more than that should remove something first.
+STARTUP_SCHEMA_BUDGET_BYTES = 160_000
 
 # These tests describe the default profile. The flag is read when the server
 # module is imported, so a shell that exports it cannot be corrected here.

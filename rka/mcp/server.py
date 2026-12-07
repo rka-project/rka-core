@@ -5055,6 +5055,42 @@ async def rka_record_experiment_observation(
 
 
 @tool(category="experiments")
+async def rka_record_execution_audit(payload: dict, *, project_id: str) -> str:
+    """Record an independent, append-only audit of a mission, run or observation."""
+    async with _client(project_id) as c:
+        response = await c.post("/api/execution-audits", json=payload)
+        _raise_with_detail(response)
+    return json.dumps(response.json(), indent=2)
+
+
+@tool(category="experiments")
+async def rka_get_execution_audits(
+    audit_id: str | None = None,
+    target_type: str | None = None,
+    target_id: str | None = None,
+    verdict: str | None = None,
+    limit: int = 50,
+    offset: int = 0,
+    *,
+    project_id: str,
+) -> str:
+    """List execution audits, newest first, or fetch one."""
+    async with _client(project_id) as c:
+        if audit_id:
+            response = await c.get(f"/api/execution-audits/{audit_id}")
+        else:
+            response = await c.get(
+                "/api/execution-audits",
+                params=_strip_none({
+                    "target_type": target_type, "target_id": target_id,
+                    "verdict": verdict, "limit": limit, "offset": offset,
+                }),
+            )
+        _raise_with_detail(response)
+    return json.dumps(response.json(), indent=2)
+
+
+@tool(category="experiments")
 async def rka_add_evidence_locator(payload: dict, *, project_id: str) -> str:
     """Bind an observation to exact content-hashed evidence bytes."""
     async with _client(project_id) as c:
@@ -8091,7 +8127,8 @@ QueryScopeLit = _Literal[
     "mission", "report", "checkpoints", "decision_tree", "calibration_metrics",
     "hooks", "hook_executions", "brain_notifications", "research_map",
     "review_queue", "clusters", "claims", "interpretation_candidates", "sources",
-    "experiments", "experiment_runs", "experiment_observations", "manuscript",
+    "experiments", "experiment_runs", "experiment_observations", "execution_audits",
+    "manuscript",
     "resolve_entities", "changes_since", "manuscript_context",
     "manuscript_reference_manifest",
     "manuscript_readiness", "manuscript_spine", "manuscript_outline",

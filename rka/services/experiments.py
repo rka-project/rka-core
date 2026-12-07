@@ -138,7 +138,9 @@ class ExperimentService(BaseService):
             **experiment.model_dump(),
             current_plan=current,
             plan_versions=plans,
-            runs=[self._run_from_row(item) for item in run_rows],
+            runs=await self._with_audits(
+                "experiment_run", [self._run_from_row(item) for item in run_rows]
+            ),
         )
 
     async def append_plan(
@@ -367,7 +369,9 @@ class ExperimentService(BaseService):
                 ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?""",
             params,
         )
-        return [self._run_from_row(row) for row in rows]
+        return await self._with_audits(
+            "experiment_run", [self._run_from_row(row) for row in rows]
+        )
 
     async def get_run(self, run_id: str) -> ExperimentRunDetail | None:
         row = await self.db.fetchone(
@@ -388,11 +392,14 @@ class ExperimentService(BaseService):
                ORDER BY created_at, id""",
             [run_id, self.project_id],
         )
-        run = self._run_from_row(row)
+        (run,) = await self._with_audits("experiment_run", [self._run_from_row(row)])
         return ExperimentRunDetail(
             **run.model_dump(),
             events=[ExperimentRunEvent(**dict(event)) for event in events],
-            observations=[ExperimentObservation(**dict(item)) for item in observations],
+            observations=await self._with_audits(
+                "experiment_observation",
+                [ExperimentObservation(**dict(item)) for item in observations],
+            ),
         )
 
     async def transition_run(
@@ -575,7 +582,9 @@ class ExperimentService(BaseService):
                 ORDER BY o.created_at DESC, o.id DESC LIMIT ? OFFSET ?""",
             params,
         )
-        return [ExperimentObservation(**dict(row)) for row in rows]
+        return await self._with_audits(
+            "experiment_observation", [ExperimentObservation(**dict(row)) for row in rows]
+        )
 
     async def get_observation(
         self,
@@ -611,6 +620,9 @@ class ExperimentService(BaseService):
         )
         return ExperimentObservationDetail(
             **dict(row),
+            audit=(await self._audit_service().summaries(
+                "experiment_observation", [observation_id]
+            ))[observation_id],
             locators=[EvidenceLocator(**dict(item)) for item in locator_rows],
             interpretation_candidates=[item.model_dump() for item in candidates],
             claim_relations=[ClaimEvidenceRelation(**dict(item)) for item in relation_rows],
@@ -796,6 +808,20 @@ class ExperimentService(BaseService):
         ):
             data[key] = cls._json_load(data.get(key), [])
         return ExperimentPlanVersion(**data)
+
+    def _audit_service(self):
+        from rka.services.execution_audits import ExecutionAuditService
+
+        return ExecutionAuditService(self.db, project_id=self.project_id)
+
+    async def _with_audits(self, target_type: str, items: list) -> list:
+        """Attach the latest audit state to runs or observations, in one query."""
+        summaries = await self._audit_service().summaries(
+            target_type, [item.id for item in items]
+        )
+        for item in items:
+            item.audit = summaries[item.id]
+        return items
 
     @classmethod
     def _run_from_row(cls, row: dict) -> ExperimentRun:

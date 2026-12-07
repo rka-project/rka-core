@@ -6,6 +6,8 @@ from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
+from rka.models.execution_audit import AuditSummary
+
 
 class MissionTask(BaseModel):
     """A single task within a mission."""
@@ -221,6 +223,8 @@ class Mission(BaseModel):
     base_commit_sha: str | None = None
     session_ref: SessionRef | None = None
     linked_experiment_id: str | None = None
+    # Latest independent audit of this mission; ``unverified`` when none exists.
+    audit: AuditSummary = Field(default_factory=AuditSummary)
     tags: list[str] = Field(default_factory=list)
     consistency_warnings: list[str] = Field(default_factory=list)
     enrichment_status: Literal["pending", "ready", "failed"] = "ready"
