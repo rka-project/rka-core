@@ -148,6 +148,7 @@ _TABLE_CATEGORIES: dict[str, list[str]] = {
         "experiment_run_events",
         "experiment_observations",
         "evidence_locators",
+        "execution_audits",
         "claims",
         "claim_scope_versions",
         "interpretation_promotions",
@@ -304,6 +305,8 @@ _INSERT_ORDER = (
     "keynodes",
     "graph_views",
     "evidence_locators",
+    # After missions, runs, observations and locators, which it refers to.
+    "execution_audits",
     "figures",
     "bootstrap_log",
     # bulk_logs (when included)
@@ -362,6 +365,7 @@ _ID_ENTITY_TYPES = {
     "experiment_run_events": "experiment_run_event",
     "experiment_observations": "experiment_observation",
     "evidence_locators": "evidence_locator",
+    "execution_audits": "execution_audit",
     "claim_evidence_relations": "claim_evidence_relation",
     "evidence_clusters": "cluster",
     "claim_edges": "claim_edge",
@@ -456,6 +460,8 @@ _DIRECT_ID_COLUMNS = {
     "experiment_run_events": ("id", "run_id"),
     "experiment_observations": ("id", "run_id"),
     "evidence_locators": ("id", "observation_id", "artifact_id"),
+    # target_id names a mission, run or observation; all are re-keyed by ID.
+    "execution_audits": ("id", "target_id"),
     "claim_evidence_relations": (
         "id",
         "claim_id",
@@ -728,6 +734,36 @@ _FK_COLUMNS: dict[str, set[str]] = {
 # prefix + ULID-style Crockford-base32 tail). Deliberately permissive: a
 # match is only rewritten when it is a key in the pack's id_map, so false
 # positives pass through unchanged.
+def _restore_report_literals(original: str, remapped: str) -> str:
+    """Undo ID re-keying inside the parts of a report that are not references.
+
+    The prose pass re-keys every entity ID embedded in the report JSON. That is
+    right for the summary and for ``run_ids`` / ``observation_ids``, and wrong
+    for values recorded as they were on disk: a path such as
+    ``runs/run_01.../metrics.json`` must keep naming the directory that exists
+    in the workspace, and a command or an executor's session ID is a literal.
+    """
+    try:
+        before, after = json.loads(original), json.loads(remapped)
+    except (TypeError, json.JSONDecodeError):
+        return remapped
+    if not isinstance(before, dict) or not isinstance(after, dict):
+        return remapped
+    if "modified_files" in before:
+        after["modified_files"] = before["modified_files"]
+    old_refs, new_refs = before.get("artifact_refs"), after.get("artifact_refs")
+    if isinstance(old_refs, list) and isinstance(new_refs, list) and len(old_refs) == len(new_refs):
+        for old_ref, new_ref in zip(old_refs, new_refs):
+            if isinstance(old_ref, dict) and isinstance(new_ref, dict) and "path" in old_ref:
+                new_ref["path"] = old_ref["path"]   # artifact_id stays re-keyed
+    old_meta, new_meta = before.get("executor_meta"), after.get("executor_meta")
+    if isinstance(old_meta, dict) and isinstance(new_meta, dict):
+        for key in ("commands_run", "session_id", "tool", "model"):
+            if key in old_meta:
+                new_meta[key] = old_meta[key]
+    return json.dumps(after)
+
+
 _EMBEDDED_ID_RE = re.compile(r"\b[a-z][a-z_]{1,30}_[0-9A-HJKMNP-TV-Z]{16,32}\b")
 
 # Free-text columns scanned for embedded entity IDs during import re-keying
@@ -781,6 +817,9 @@ _PROSE_TEXT_COLUMNS: dict[str, tuple[str, ...]] = {
         "uncertainty_note",
     ),
     "evidence_locators": ("label", "locator_value"),
+    # evidence_locators is a JSON list of elc_ IDs; summary and check notes
+    # may cite records in prose.
+    "execution_audits": ("summary", "checks", "evidence_locators"),
     "claim_evidence_relations": ("review_reason", "revocation_reason"),
     "evidence_clusters": ("label", "synthesis", "staleness_resolution"),
     "checkpoints": ("description",),
@@ -2017,6 +2056,9 @@ class KnowledgePackService(BaseService):
                     ),
                     value,
                 )
+
+        if table == "missions" and remapped.get("report") and row.get("report"):
+            remapped["report"] = _restore_report_literals(row["report"], remapped["report"])
 
         if table == "manuscript_checkpoints" and remapped.get("dependency_snapshot"):
             try:

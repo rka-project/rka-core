@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 from rka.models.execution_audit import AuditSummary
 
@@ -23,7 +23,11 @@ class MissionTask(BaseModel):
 # not dispatch, resume or supervise an executor.
 
 ShortText = Annotated[str, Field(min_length=1, max_length=512)]
-CommitSha = Annotated[str, Field(pattern=r"^[0-9a-fA-F]{7,64}$")]
+# Abbreviated (7+) up to SHA-256 length. Stored lower-case, so the same commit
+# written in another case is the same value.
+CommitSha = Annotated[
+    str, StringConstraints(strip_whitespace=True, to_lower=True, pattern=r"^[0-9a-fA-F]{7,64}$")
+]
 
 
 class SessionRef(BaseModel):
@@ -56,7 +60,10 @@ class ArtifactRef(BaseModel):
 
     path: Annotated[str, Field(min_length=1, max_length=2000)]
     artifact_id: ShortText | None = None
-    content_hash: Annotated[str, Field(pattern=r"^[0-9a-fA-F]{32,128}$")] | None = None
+    # A bare hex digest, or one with an algorithm prefix such as "sha256:".
+    content_hash: Annotated[
+        str, Field(pattern=r"^([a-z0-9]{2,16}:)?[0-9a-fA-F]{32,128}$")
+    ] | None = None
     description: Annotated[str, Field(max_length=2000)] | None = None
 
 
@@ -120,7 +127,9 @@ class MissionUpdate(BaseModel):
     workspace_ref: Annotated[str, Field(min_length=1, max_length=2000)] | None = None
     base_commit_sha: CommitSha | None = None
     session_ref: SessionRef | None = None
-    linked_experiment_id: ShortText | None = None
+    # "" unlinks the experiment, as it does for depends_on and
+    # motivated_by_decision. null (or omitting the field) leaves it unchanged.
+    linked_experiment_id: Annotated[str, Field(max_length=512)] | None = None
 
 
 class MissionReportCreate(BaseModel):

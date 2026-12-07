@@ -4,7 +4,10 @@ from __future__ import annotations
 
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+
+# Surrounding whitespace is never meaningful here, and a blank value is not a value.
+Stripped = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=512)]
 
 AuditTargetType = Literal["mission", "experiment_run", "experiment_observation"]
 AuditVerdict = Literal["verified", "verified_with_caveats", "disputed", "failed"]
@@ -30,16 +33,20 @@ class ExecutionAuditCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     target_type: AuditTargetType
-    target_id: Annotated[str, Field(min_length=1, max_length=128)]
+    target_id: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=128)
+    ]
     auditor_actor: AuditActor
     # Free text, like a mission's executor_target: codex, claude_code, human, ...
-    auditor_tool: Annotated[str, Field(min_length=1, max_length=512)] | None = None
+    auditor_tool: Stripped | None = None
     verdict: AuditVerdict
     checks: list[AuditCheck] = Field(default_factory=list, max_length=50)
     evidence_locators: list[Annotated[str, Field(min_length=1, max_length=128)]] = Field(
         default_factory=list, max_length=200
     )
-    summary: Annotated[str, Field(min_length=1, max_length=20_000)]
+    summary: Annotated[
+        str, StringConstraints(strip_whitespace=True, min_length=1, max_length=20_000)
+    ]
 
 
 class ExecutionAudit(BaseModel):
@@ -53,8 +60,11 @@ class ExecutionAudit(BaseModel):
     checks: list[AuditCheck] = Field(default_factory=list)
     evidence_locators: list[str] = Field(default_factory=list)
     summary: str
-    # True: the auditor differs from the recorded executor. False: it is the
-    # same. None: the executor of the target is not recorded, so it is unknown.
+    # Derived on every read from the provenance recorded now, never stored:
+    # True when the auditor's tool differs from every recorded executor of the
+    # work, False when it matches one, None when either side is not recorded.
+    # Names are compared loosely and a partial match counts as the same tool,
+    # so a doubtful case reads as not independent.
     independent: bool | None = None
     created_at: str
 

@@ -2466,7 +2466,7 @@ class MissionProvenanceArgs(BaseModel):
     ] = None
     linked_experiment_id: Annotated[
         Optional[str],
-        Field(default=None, min_length=1, max_length=512, description="Experiment this mission carries out (``exp_...``)."),
+        Field(default=None, max_length=512, description="Experiment this mission carries out (``exp_...``). On update, '' unlinks it."),
     ] = None
 
 

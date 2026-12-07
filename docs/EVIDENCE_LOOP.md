@@ -85,10 +85,16 @@ observation:
   ones stay in `execution_audits`.
 - `mission`, `experiment_runs` and `experiment_observations` reads carry the
   latest state in `audit`. Its `status` is `unverified` until someone checks.
-- `independent` is `true` when `auditor_tool` differs from the executor
-  recorded on the mission that produced the work, `false` when it is the same,
+- `independent` is `true` when `auditor_tool` differs from every executor
+  recorded on the mission that produced the work, `false` when it matches one,
   and `null` when either is not recorded. Record `executor_target` on the
-  mission, or `executor_meta` in the report, for this to be known.
+  mission, or `executor_meta` in the report, for this to be known. It is
+  derived on every read, so a report submitted after an audit is taken into
+  account. Tool names are free text and are compared loosely: case, spacing
+  and punctuation are ignored, and one name containing the other counts as the
+  same tool. A doubtful case reads as not independent.
+- Audits travel in a knowledge pack with the project; the records they point
+  at are re-keyed on import.
 - An audit of a run says nothing about its mission or its observations. Each
   is audited on its own.
 

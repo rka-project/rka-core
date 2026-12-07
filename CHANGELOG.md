@@ -21,7 +21,9 @@ All notable changes to RKA are documented here. Format loosely follows
   carry the latest state in `audit`, which is `unverified` until someone
   checks. `independent` states whether the auditor's tool differs from the
   recorded executor, and is null when either is not recorded; an audit is
-  accepted in all three cases. Preview, like the other evidence operations.
+  accepted in all three cases. It is derived on every read with loose name
+  matching, so a doubtful case reads as not independent. Audits are carried in
+  knowledge packs. Preview, like the other evidence operations.
   Migration 063. The startup schema budget moves from 150 KB to 160 KB for
   these operations and the execution provenance fields.
 - Missions and reports record execution provenance. All fields are optional.
@@ -37,6 +39,9 @@ All notable changes to RKA are documented here. Format loosely follows
   linked to its experiment (`references`) and to the runs and observations it
   produced (`produced`), so provenance and graph reads reach them. Core only
   records this; it does not dispatch or resume an executor. Migration 062.
+  On update, an empty `linked_experiment_id` unlinks the experiment. Commit
+  hashes are stored lower-case. Pack import re-keys the references and leaves
+  recorded paths, commands and session IDs as they were written.
 - `pending_maintenance` reports vector coverage for the project: records
   without a vector for the active embedding generation, per entity type, the
   index status and a repair hint. The idle worker now repeats the startup
@@ -96,6 +101,10 @@ All notable changes to RKA are documented here. Format loosely follows
   which removes its tool tree from the production frontend audit; the built
   stylesheet is unchanged. Dependabot groups minor and patch updates per
   ecosystem.
+- The dashboard no longer replaces every page with the project selector when a
+  background refresh of the project list fails, for example while the backend
+  restarts. The confirmed project and unsaved input are kept and a notice
+  reports the failed refresh.
 - MCP `resolve_contradiction` accepts `claim_actions` as documented. The typed
   schema, its example and the handler disagreed on shape and vocabulary, so any
   value failed; the action is now the enum `reject` / `keep` / `reframe`, and

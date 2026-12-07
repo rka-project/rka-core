@@ -1496,7 +1496,6 @@
             "anyOf": [
               {
                 "maxLength": 512,
-                "minLength": 1,
                 "type": "string"
               },
               {
@@ -4771,7 +4770,7 @@
               "content_hash": {
                 "anyOf": [
                   {
-                    "pattern": "^[0-9a-fA-F]{32,128}$",
+                    "pattern": "^([a-z0-9]{2,16}:)?[0-9a-fA-F]{32,128}$",
                     "type": "string"
                   },
                   {
@@ -5686,7 +5685,6 @@
             "anyOf": [
               {
                 "maxLength": 512,
-                "minLength": 1,
                 "type": "string"
               },
               {
@@ -6432,7 +6430,7 @@
               "content_hash": {
                 "anyOf": [
                   {
-                    "pattern": "^[0-9a-fA-F]{32,128}$",
+                    "pattern": "^([a-z0-9]{2,16}:)?[0-9a-fA-F]{32,128}$",
                     "type": "string"
                   },
                   {
@@ -6985,7 +6983,6 @@
                 "anyOf": [
                   {
                     "maxLength": 512,
-                    "minLength": 1,
                     "type": "string"
                   },
                   {
@@ -9750,7 +9747,6 @@
                 "anyOf": [
                   {
                     "maxLength": 512,
-                    "minLength": 1,
                     "type": "string"
                   },
                   {

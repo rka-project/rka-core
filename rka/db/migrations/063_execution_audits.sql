@@ -15,8 +15,6 @@ CREATE TABLE execution_audits (
     checks TEXT NOT NULL DEFAULT '[]',              -- JSON: [{dimension, status, note}]
     evidence_locators TEXT NOT NULL DEFAULT '[]',   -- JSON: [elc_...]
     summary TEXT NOT NULL CHECK (length(trim(summary)) > 0),
-    -- 1: auditor differs from the recorded executor; 0: same; NULL: not known.
-    independent INTEGER CHECK (independent IN (0, 1)),
     created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
 );
 
