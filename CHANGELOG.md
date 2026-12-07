@@ -102,7 +102,8 @@ All notable changes to RKA are documented here. Format loosely follows
   (#253). The host ingest route (`POST /api/workspace/ingest/with-content`)
   takes two optional fields, `file_hash` and `category`, writes the log, and
   skips a file whose content was already ingested into the project, so a
-  retried request creates nothing. An older MCP client that sends neither
+  retried request creates nothing. Two files with identical content in one
+  folder are therefore ingested once. An older MCP client that sends neither
   field is served as before, without a log. Bootstraps made before this fix
   have no log and cannot be backfilled: the first rerun over such a folder
   ingests its files once more, and later reruns skip them.

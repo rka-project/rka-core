@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import re
 
@@ -132,3 +133,61 @@ async def test_dry_run_records_nothing(host_inbox, db):
     assert "DRY RUN" in text
     assert await log_rows(db) == []
     assert (await db.fetchone("SELECT count(*) AS n FROM journal"))["n"] == 0
+
+
+async def test_identical_content_in_two_files_is_ingested_once(host_inbox, db):
+    _, inbox = host_inbox
+    (inbox / "copy.md").write_text((inbox / "method.md").read_text())
+    text = await bootstrap(inbox)
+    # The scan cannot know yet; the route detects the second copy.
+    assert "already ingested, skipped" in text
+    assert counts(text)["skipped"] == 1 and counts(text)["errors"] == 0
+    paths = [row["file_path"] for row in await log_rows(db)]
+    assert len({"method.md", "copy.md"} & set(paths)) == 1
+
+
+async def test_overlapping_requests_for_one_file_create_one_entry(host_inbox, db):
+    client, _ = host_inbox
+    body = ingest_body(file_hash="c" * 64, category="note")
+    async with client() as api:
+        replies = await asyncio.gather(*[
+            api.post("/api/workspace/ingest/with-content", json=body) for _ in range(4)
+        ])
+    results = [reply.json() for reply in replies]
+    assert sum(1 for item in results if not item.get("duplicate")) == 1
+    assert len({tuple(item["entity_ids"]) for item in results}) == 1
+    assert (await db.fetchone("SELECT count(*) AS n FROM journal"))["n"] == 1
+    assert len(await log_rows(db)) == 1
+
+
+async def test_bibtex_is_logged_as_literature(host_inbox, db):
+    client, _ = host_inbox
+    bibtex = "@article{doe2024latency, title={Latency under load}, author={Doe, J.}, year={2024}}"
+    body = ingest_body(
+        content=bibtex, content_type="bibtex", relative_path="refs.bib", filename="refs.bib",
+        file_hash="d" * 64, category="bibliography",
+    )
+    async with client() as api:
+        reply = (await api.post("/api/workspace/ingest/with-content", json=body)).json()
+    assert reply["success"] and reply["entity_count"] == 1
+    [row] = await log_rows(db)
+    assert row["entity_type"] == "literature" and row["category"] == "bibliography"
+    assert row["entity_id"] == reply["entity_ids"][0]
+
+
+async def test_unsupported_content_type_is_rejected_even_for_a_logged_hash(host_inbox, db):
+    client, _ = host_inbox
+    body = ingest_body(file_hash="e" * 64, category="note")
+    async with client() as api:
+        await api.post("/api/workspace/ingest/with-content", json=body)
+        reply = await api.post(
+            "/api/workspace/ingest/with-content", json={**body, "content_type": "weird"}
+        )
+    assert reply.status_code == 400
+
+
+async def test_rerun_that_creates_nothing_does_not_point_at_an_empty_review(host_inbox, db):
+    _, inbox = host_inbox
+    first = await bootstrap(inbox)
+    assert "rka_review_bootstrap" in first
+    assert "rka_review_bootstrap" not in await bootstrap(inbox)

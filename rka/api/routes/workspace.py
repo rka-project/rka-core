@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import asyncio
 import logging
+import weakref
 
 from fastapi import APIRouter, Depends, HTTPException
 
@@ -30,6 +32,20 @@ from rka.infra.file_access import require_bounded_text
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
+
+# One lock per (project, file hash) while a request for it is in flight.
+_HASH_LOCKS: "weakref.WeakValueDictionary[tuple[str, str], asyncio.Lock]" = (
+    weakref.WeakValueDictionary()
+)
+
+
+def _hash_lock(project_id: str, file_hash: str) -> asyncio.Lock:
+    key = (project_id, file_hash)
+    lock = _HASH_LOCKS.get(key)
+    if lock is None:
+        lock = asyncio.Lock()
+        _HASH_LOCKS[key] = lock
+    return lock
 
 
 @router.post("/workspace/scan", response_model=ScanManifest)
@@ -124,6 +140,17 @@ async def ingest_with_content(
     request body.
     """
     require_bounded_text(data.content)
+    if data.content_type not in ("text", "code", "bibtex", "pdf_metadata"):
+        raise HTTPException(
+            400,
+            f"Unsupported content_type: {data.content_type!r}. "
+            f"Expected one of: text, code, bibtex, pdf_metadata.",
+        )
+    # Requests for the same file content are served one at a time, so a retry
+    # that overlaps the first request sees its log instead of racing it.
+    lock = _hash_lock(workspace_svc.project_id, data.file_hash) if data.file_hash else None
+    if lock is not None:
+        await lock.acquire()
     try:
         # A file already ingested into this project is not ingested again: a
         # retried request or a second bootstrap of the folder creates nothing.
@@ -173,7 +200,7 @@ async def ingest_with_content(
             )
             entity_ids = [e["id"] for e in result.get("imported", [])]
 
-        elif data.content_type == "pdf_metadata":
+        else:  # pdf_metadata
             entity_type = "literature"
             from rka.models.literature import LiteratureCreate
             meta = data.metadata
@@ -188,13 +215,6 @@ async def ingest_with_content(
             )
             lit = await lit_svc.create(lit_data, actor="system")
             entity_ids = [lit.id]
-
-        else:
-            raise HTTPException(
-                400,
-                f"Unsupported content_type: {data.content_type!r}. "
-                f"Expected one of: text, code, bibtex, pdf_metadata.",
-            )
 
         # The bootstrap log is what bootstrap_review reads and what duplicate
         # detection checks. A client that predates file_hash sends none and is
@@ -223,3 +243,6 @@ async def ingest_with_content(
             "entity_ids": [],
             "entity_count": 0,
         }
+    finally:
+        if lock is not None:
+            lock.release()

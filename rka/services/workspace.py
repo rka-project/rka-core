@@ -807,11 +807,22 @@ class WorkspaceService:
         self, scan_id: str, file_hash: str, file_path: str,
         category: str, entity_type: str, entity_ids: list[str],
     ) -> None:
-        """Record the entities one ingested file produced (host-side path)."""
-        for entity_id in entity_ids:
-            await self._log_bootstrap(
-                scan_id, file_hash, file_path, category, entity_type, entity_id
-            )
+        """Record the entities one ingested file produced (host-side path).
+
+        One commit for the file, so it is never left half-logged.
+        """
+        if not entity_ids:
+            return
+        async with self.db.transaction():
+            for entity_id in entity_ids:
+                await self.db.execute(
+                    """INSERT INTO bootstrap_log
+                       (scan_id, file_hash, file_path, category, entity_type,
+                        entity_id, project_id)
+                       VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                    [scan_id, file_hash, file_path, category, entity_type,
+                     entity_id, self.project_id],
+                )
 
     async def logged_entities(self, file_hash: str) -> list[str]:
         """Entities already recorded for this file content in this project."""

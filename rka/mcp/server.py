@@ -4073,7 +4073,7 @@ async def rka_bootstrap_workspace(
                 f"({', '.join(item['entity_ids'][:3])}{'...' if len(item.get('entity_ids', [])) > 3 else ''})"
             )
 
-    if not dry_run:
+    if not dry_run and total_created:
         lines.append(
             f"\n💡 Run rka_review_bootstrap(scan_id='{manifest['scan_id']}') "
             f"to get a summary for reorganization."
