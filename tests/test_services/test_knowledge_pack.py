@@ -1968,3 +1968,35 @@ async def test_include_logs_round_trip_preserves_hook_executions(
         assert json.loads(imported_log["sources"]) == [imported_hook["id"]]
     finally:
         await db.close()
+
+
+def test_remap_rekeys_mission_execution_provenance() -> None:
+    """Issue #219: a re-keyed pack must not leave a mission pointing at old IDs."""
+    service = KnowledgePackService.__new__(KnowledgePackService)
+    old_experiment = "exp_01M147SEKP7F5RQ3351PG3SKD9"
+    old_run = "run_01M147SEKP7F5RQ3351PG3SKDA"
+    old_observation = "obs_01M147SEKP7F5RQ3351PG3SKDB"
+    id_map = {
+        old_experiment: "exp_01M20000000000000000000000",
+        old_run: "run_01M20000000000000000000001",
+        old_observation: "obs_01M20000000000000000000002",
+    }
+    report = json.dumps(
+        {"mission_id": "mis_x", "run_ids": [old_run], "observation_ids": [old_observation],
+         "commit_sha": "0123456789abcdef0123456789abcdef01234567"}
+    )
+    mission = service._remap_row(
+        "missions",
+        {"project_id": "prj_source", "linked_experiment_id": old_experiment, "report": report,
+         "base_commit_sha": "0123456789abcdef0123456789abcdef01234567"},
+        id_map=id_map,
+        source_project_id="prj_source",
+        target_project_id="prj_target",
+    )
+    assert mission["linked_experiment_id"] == id_map[old_experiment]
+    remapped = json.loads(mission["report"])
+    assert remapped["run_ids"] == [id_map[old_run]]
+    assert remapped["observation_ids"] == [id_map[old_observation]]
+    # A commit hash is not an entity ID and must survive untouched.
+    assert remapped["commit_sha"] == "0123456789abcdef0123456789abcdef01234567"
+    assert mission["base_commit_sha"] == "0123456789abcdef0123456789abcdef01234567"

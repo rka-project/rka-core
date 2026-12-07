@@ -1371,11 +1371,45 @@
     "create_mission": {
       "category": "mission",
       "input_schema": {
+        "$defs": {
+          "SessionRef": {
+            "additionalProperties": false,
+            "properties": {
+              "session_id": {
+                "maxLength": 512,
+                "minLength": 1,
+                "type": "string"
+              },
+              "tool": {
+                "maxLength": 512,
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "tool",
+              "session_id"
+            ],
+            "type": "object"
+          }
+        },
         "additionalProperties": false,
         "properties": {
           "acceptance_criteria": {
             "anyOf": [
               {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "base_commit_sha": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-fA-F]{7,64}$",
                 "type": "string"
               },
               {
@@ -1409,6 +1443,45 @@
           "depends_on": {
             "anyOf": [
               {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "executor_model": {
+            "anyOf": [
+              {
+                "maxLength": 512,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "executor_target": {
+            "anyOf": [
+              {
+                "maxLength": 512,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "linked_experiment_id": {
+            "anyOf": [
+              {
+                "maxLength": 512,
+                "minLength": 1,
                 "type": "string"
               },
               {
@@ -1453,6 +1526,17 @@
             ],
             "default": null
           },
+          "session_ref": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/SessionRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
           "tags": {
             "anyOf": [
               {
@@ -1475,6 +1559,19 @@
                   "type": "object"
                 },
                 "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "workspace_ref": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "minLength": 1,
+                "type": "string"
               },
               {
                 "type": "null"
@@ -4639,6 +4736,124 @@
     "submit_report": {
       "category": "mission",
       "input_schema": {
+        "$defs": {
+          "ArtifactRef": {
+            "additionalProperties": false,
+            "properties": {
+              "artifact_id": {
+                "anyOf": [
+                  {
+                    "maxLength": 512,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
+              "content_hash": {
+                "anyOf": [
+                  {
+                    "pattern": "^[0-9a-fA-F]{32,128}$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
+              "description": {
+                "anyOf": [
+                  {
+                    "maxLength": 2000,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
+              "path": {
+                "maxLength": 2000,
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "path"
+            ],
+            "type": "object"
+          },
+          "ExecutorMeta": {
+            "additionalProperties": false,
+            "properties": {
+              "commands_run": {
+                "items": {
+                  "maxLength": 4000,
+                  "type": "string"
+                },
+                "maxItems": 200,
+                "type": "array"
+              },
+              "exit_status": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "completed",
+                      "partial",
+                      "blocked",
+                      "failed"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
+              "model": {
+                "anyOf": [
+                  {
+                    "maxLength": 512,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
+              "session_id": {
+                "anyOf": [
+                  {
+                    "maxLength": 512,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
+              "tool": {
+                "maxLength": 512,
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "tool"
+            ],
+            "type": "object"
+          }
+        },
         "additionalProperties": false,
         "properties": {
           "anomalies": {
@@ -4655,9 +4870,36 @@
             ],
             "default": null
           },
+          "artifact_refs": {
+            "anyOf": [
+              {
+                "items": {
+                  "$ref": "#/$defs/ArtifactRef"
+                },
+                "maxItems": 500,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
           "codebase_state": {
             "anyOf": [
               {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "commit_sha": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-fA-F]{7,64}$",
                 "type": "string"
               },
               {
@@ -4679,6 +4921,17 @@
             "description": "Phase-X²' alias for `summary`. If both are supplied, `summary` wins (canonical).",
             "title": "Content"
           },
+          "executor_meta": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/ExecutorMeta"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
           "findings": {
             "anyOf": [
               {
@@ -4695,6 +4948,36 @@
           },
           "mission_id": {
             "type": "string"
+          },
+          "modified_files": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 2000,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "observation_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 2000,
+                "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
           },
           "operation": {
             "const": "submit_report",
@@ -4722,6 +5005,21 @@
             "anyOf": [
               {
                 "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "run_ids": {
+            "anyOf": [
+              {
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 500,
+                "type": "array"
               },
               {
                 "type": "null"
@@ -5257,11 +5555,45 @@
     "update_mission": {
       "category": "mission",
       "input_schema": {
+        "$defs": {
+          "SessionRef": {
+            "additionalProperties": false,
+            "properties": {
+              "session_id": {
+                "maxLength": 512,
+                "minLength": 1,
+                "type": "string"
+              },
+              "tool": {
+                "maxLength": 512,
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "tool",
+              "session_id"
+            ],
+            "type": "object"
+          }
+        },
         "additionalProperties": false,
         "properties": {
           "acceptance_criteria": {
             "anyOf": [
               {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "base_commit_sha": {
+            "anyOf": [
+              {
+                "pattern": "^[0-9a-fA-F]{7,64}$",
                 "type": "string"
               },
               {
@@ -5302,6 +5634,45 @@
                   "type": "string"
                 },
                 "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "executor_model": {
+            "anyOf": [
+              {
+                "maxLength": 512,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "executor_target": {
+            "anyOf": [
+              {
+                "maxLength": 512,
+                "minLength": 1,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "linked_experiment_id": {
+            "anyOf": [
+              {
+                "maxLength": 512,
+                "minLength": 1,
+                "type": "string"
               },
               {
                 "type": "null"
@@ -5375,6 +5746,17 @@
             ],
             "default": null
           },
+          "session_ref": {
+            "anyOf": [
+              {
+                "$ref": "#/$defs/SessionRef"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
           "tags": {
             "anyOf": [
               {
@@ -5382,6 +5764,19 @@
                   "type": "string"
                 },
                 "type": "array"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null
+          },
+          "workspace_ref": {
+            "anyOf": [
+              {
+                "maxLength": 2000,
+                "minLength": 1,
+                "type": "string"
               },
               {
                 "type": "null"
@@ -6003,6 +6398,57 @@
             ],
             "type": "object"
           },
+          "ArtifactRef": {
+            "additionalProperties": false,
+            "properties": {
+              "artifact_id": {
+                "anyOf": [
+                  {
+                    "maxLength": 512,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
+              "content_hash": {
+                "anyOf": [
+                  {
+                    "pattern": "^[0-9a-fA-F]{32,128}$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
+              "description": {
+                "anyOf": [
+                  {
+                    "maxLength": 2000,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
+              "path": {
+                "maxLength": 2000,
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "path"
+            ],
+            "type": "object"
+          },
           "AssignClaimsToClusterArgs": {
             "additionalProperties": false,
             "properties": {
@@ -6449,6 +6895,18 @@
                 ],
                 "default": null
               },
+              "base_commit_sha": {
+                "anyOf": [
+                  {
+                    "pattern": "^[0-9a-fA-F]{7,64}$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
               "checkpoint_triggers": {
                 "anyOf": [
                   {
@@ -6474,6 +6932,45 @@
               "depends_on": {
                 "anyOf": [
                   {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
+              "executor_model": {
+                "anyOf": [
+                  {
+                    "maxLength": 512,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
+              "executor_target": {
+                "anyOf": [
+                  {
+                    "maxLength": 512,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
+              "linked_experiment_id": {
+                "anyOf": [
+                  {
+                    "maxLength": 512,
+                    "minLength": 1,
                     "type": "string"
                   },
                   {
@@ -6518,6 +7015,17 @@
                 ],
                 "default": null
               },
+              "session_ref": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/SessionRef"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
               "tags": {
                 "anyOf": [
                   {
@@ -6540,6 +7048,19 @@
                       "type": "object"
                     },
                     "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
+              "workspace_ref": {
+                "anyOf": [
+                  {
+                    "maxLength": 2000,
+                    "minLength": 1,
+                    "type": "string"
                   },
                   {
                     "type": "null"
@@ -6669,6 +7190,71 @@
             },
             "required": [
               "project_id"
+            ],
+            "type": "object"
+          },
+          "ExecutorMeta": {
+            "additionalProperties": false,
+            "properties": {
+              "commands_run": {
+                "items": {
+                  "maxLength": 4000,
+                  "type": "string"
+                },
+                "maxItems": 200,
+                "type": "array"
+              },
+              "exit_status": {
+                "anyOf": [
+                  {
+                    "enum": [
+                      "completed",
+                      "partial",
+                      "blocked",
+                      "failed"
+                    ],
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
+              "model": {
+                "anyOf": [
+                  {
+                    "maxLength": 512,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
+              "session_id": {
+                "anyOf": [
+                  {
+                    "maxLength": 512,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
+              "tool": {
+                "maxLength": 512,
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "tool"
             ],
             "type": "object"
           },
@@ -8207,6 +8793,26 @@
             ],
             "type": "object"
           },
+          "SessionRef": {
+            "additionalProperties": false,
+            "properties": {
+              "session_id": {
+                "maxLength": 512,
+                "minLength": 1,
+                "type": "string"
+              },
+              "tool": {
+                "maxLength": 512,
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "tool",
+              "session_id"
+            ],
+            "type": "object"
+          },
           "SplitClusterArgs": {
             "additionalProperties": false,
             "properties": {
@@ -8367,9 +8973,36 @@
                 ],
                 "default": null
               },
+              "artifact_refs": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "$ref": "#/$defs/ArtifactRef"
+                    },
+                    "maxItems": 500,
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
               "codebase_state": {
                 "anyOf": [
                   {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
+              "commit_sha": {
+                "anyOf": [
+                  {
+                    "pattern": "^[0-9a-fA-F]{7,64}$",
                     "type": "string"
                   },
                   {
@@ -8390,6 +9023,17 @@
                 "default": null,
                 "description": "Phase-X²' alias for `summary`. If both are supplied, `summary` wins (canonical)."
               },
+              "executor_meta": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/ExecutorMeta"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
               "findings": {
                 "anyOf": [
                   {
@@ -8406,6 +9050,36 @@
               },
               "mission_id": {
                 "type": "string"
+              },
+              "modified_files": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "type": "string"
+                    },
+                    "maxItems": 2000,
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
+              "observation_ids": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "type": "string"
+                    },
+                    "maxItems": 2000,
+                    "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
               },
               "operation": {
                 "const": "submit_report",
@@ -8433,6 +9107,21 @@
                 "anyOf": [
                   {
                     "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
+              "run_ids": {
+                "anyOf": [
+                  {
+                    "items": {
+                      "type": "string"
+                    },
+                    "maxItems": 500,
+                    "type": "array"
                   },
                   {
                     "type": "null"
@@ -8965,6 +9654,18 @@
                 ],
                 "default": null
               },
+              "base_commit_sha": {
+                "anyOf": [
+                  {
+                    "pattern": "^[0-9a-fA-F]{7,64}$",
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
               "checkpoint_triggers": {
                 "anyOf": [
                   {
@@ -8997,6 +9698,45 @@
                       "type": "string"
                     },
                     "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
+              "executor_model": {
+                "anyOf": [
+                  {
+                    "maxLength": 512,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
+              "executor_target": {
+                "anyOf": [
+                  {
+                    "maxLength": 512,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
+              "linked_experiment_id": {
+                "anyOf": [
+                  {
+                    "maxLength": 512,
+                    "minLength": 1,
+                    "type": "string"
                   },
                   {
                     "type": "null"
@@ -9070,6 +9810,17 @@
                 ],
                 "default": null
               },
+              "session_ref": {
+                "anyOf": [
+                  {
+                    "$ref": "#/$defs/SessionRef"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
               "tags": {
                 "anyOf": [
                   {
@@ -9077,6 +9828,19 @@
                       "type": "string"
                     },
                     "type": "array"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ],
+                "default": null
+              },
+              "workspace_ref": {
+                "anyOf": [
+                  {
+                    "maxLength": 2000,
+                    "minLength": 1,
+                    "type": "string"
                   },
                   {
                     "type": "null"

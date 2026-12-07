@@ -5,7 +5,11 @@ from __future__ import annotations
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from rka.models.mission import Mission, MissionCreate, MissionUpdate, MissionReport, MissionReportCreate
-from rka.services.missions import MissionReportUnreadableError, MissionService
+from rka.services.missions import (
+    MissionReferenceError,
+    MissionReportUnreadableError,
+    MissionService,
+)
 from rka.api.deps import get_scoped_mission_service
 
 router = APIRouter()
@@ -73,6 +77,10 @@ async def submit_report(
         raise HTTPException(404, f"Mission {mis_id} not found")
     try:
         return await svc.submit_report(mis_id, data, actor=actor)
+    except MissionReferenceError as exc:
+        # The report names evidence that is not in this project: invalid input,
+        # not a conflict with the stored report.
+        raise HTTPException(422, str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(409, str(exc)) from exc
 

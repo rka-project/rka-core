@@ -301,6 +301,11 @@ class BaseService:
         project_id: str | None = None,
     ) -> None:
         """Record a project-local typed edge (idempotent — skips duplicates)."""
+        if link_type not in self._LINK_TYPES:
+            # The table's CHECK constraint would reject this row, and the
+            # idempotent INSERT OR IGNORE below would then drop it without a
+            # word: a provenance edge that silently never existed.
+            raise EntityLinkValidationError(f"unsupported entity link type {link_type!r}")
         resolved_project_id = self._resolve_project_id(project_id)
         async with self.db.transaction():
             await self._require_link_entity(
@@ -329,13 +334,23 @@ class BaseService:
                 ],
             )
 
+    # Mirrors the CHECK constraint on entity_links.link_type (migration 023).
+    # A new type needs a migration that rebuilds that constraint.
+    _LINK_TYPES: ClassVar[frozenset[str]] = frozenset({
+        "justified_by", "informed_by", "supersedes", "motivated", "references",
+        "cites", "produced", "derived_from", "resolved_as", "answers",
+        "evidence_for", "triggered",
+    })
+
     _LINK_ENTITY_TABLES: ClassVar[dict[str, str]] = {
         "artifact": "artifacts",
         "checkpoint": "checkpoints",
         "claim": "claims",
         "cluster": "evidence_clusters",
         "decision": "decisions",
+        "experiment": "experiments",
         "experiment_observation": "experiment_observations",
+        "experiment_run": "experiment_runs",
         "figure": "figures",
         "interpretation_candidate": "interpretation_candidates",
         "journal": "journal",

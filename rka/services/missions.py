@@ -29,6 +29,16 @@ _REPORT_PARSE_WARNING = (
 )
 
 
+class MissionReferenceError(ValueError):
+    """Raised when a mission or report names a record absent from the project."""
+
+
+_PROVENANCE_COLUMNS = (
+    "executor_target", "executor_model", "workspace_ref", "base_commit_sha",
+    "session_ref", "linked_experiment_id",
+)
+
+
 class MissionNotFoundError(ValueError):
     """Raised when a mission is absent from the active project scope."""
 
@@ -93,6 +103,9 @@ class MissionService(BaseService):
 
         async with self.db.transaction():
             await self._validate_mission_parent(mis_id, depends_on, "depends_on")
+            await self._require_in_project(
+                "experiments", [data.linked_experiment_id], "linked_experiment_id"
+            )
             if motivated_by is not None:
                 dec = await self.db.fetchone(
                     "SELECT id FROM decisions WHERE id = ? AND project_id = ?",
@@ -108,8 +121,10 @@ class MissionService(BaseService):
                 """INSERT INTO missions
                    (id, phase, objective, tasks, context, acceptance_criteria,
                     scope_boundaries, checkpoint_triggers, depends_on,
-                    motivated_by_decision, project_id)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    motivated_by_decision, project_id, executor_target,
+                    executor_model, workspace_ref, base_commit_sha, session_ref,
+                    linked_experiment_id)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 [
                     mis_id,
                     data.phase,
@@ -122,8 +137,15 @@ class MissionService(BaseService):
                     depends_on,
                     motivated_by,
                     self.project_id,
+                    data.executor_target,
+                    data.executor_model,
+                    data.workspace_ref,
+                    data.base_commit_sha,
+                    data.session_ref.model_dump_json() if data.session_ref else None,
+                    data.linked_experiment_id,
                 ],
             )
+            await self._set_linked_experiment(mis_id, data.linked_experiment_id, actor)
 
             await self._replace_incoming_links(
                 target_type="mission",
@@ -224,6 +246,8 @@ class MissionService(BaseService):
         for field, value in dump.items():
             if field == "tasks":
                 updates[field] = json.dumps(value)
+            elif field == "session_ref":
+                updates[field] = json.dumps(value)
             elif field in ("motivated_by_decision", "depends_on", "parent_mission_id"):
                 updates[field] = (value or "").strip() or None
             else:
@@ -271,6 +295,11 @@ class MissionService(BaseService):
                         f"project {self.project_id}"
                     )
 
+            if "linked_experiment_id" in updates:
+                await self._require_in_project(
+                    "experiments", [updates["linked_experiment_id"]], "linked_experiment_id"
+                )
+
             set_clause = ", ".join(f"{k} = ?" for k in updates)
             values = list(updates.values()) + [mis_id]
             cursor = await self.db.execute(
@@ -292,6 +321,10 @@ class MissionService(BaseService):
                     source_type="decision",
                     source_ids=[motivated_by] if motivated_by else [],
                     created_by=actor,
+                )
+            if "linked_experiment_id" in updates:
+                await self._set_linked_experiment(
+                    mis_id, updates["linked_experiment_id"], actor
                 )
             if replace_depends_on:
                 depends_on = updates["depends_on"]
@@ -353,8 +386,16 @@ class MissionService(BaseService):
             if mission is None:
                 raise MissionNotFoundError("mission not found in project")
             if mission.report:
-                old = mission.report.model_dump(exclude={"mission_id", "submitted_at"})
-                if old != data.model_dump():
+                def _stated(values: dict) -> dict:
+                    # Absent, null and empty are the same statement, and the
+                    # stored ID lists are trimmed and de-duplicated.
+                    for key in ("run_ids", "observation_ids"):
+                        if values.get(key):
+                            values[key] = self._canonical_link_ids(values[key])
+                    return {key: value for key, value in values.items() if value not in (None, [], "")}
+
+                old = _stated(mission.report.model_dump(exclude={"mission_id", "submitted_at"}))
+                if old != _stated(data.model_dump()):
                     raise ValueError("accepted report cannot be overwritten; create a follow-up mission")
                 recorded = await self.db.fetchone("SELECT actor FROM audit_log WHERE project_id = ? AND entity_type = 'mission' AND entity_id = ? AND json_extract(details, '$.action') = 'submit_report' ORDER BY id DESC LIMIT 1", [self.project_id, mis_id])
                 if recorded and recorded["actor"] != actor:
@@ -379,10 +420,27 @@ class MissionService(BaseService):
             questions=data.questions,
             codebase_state=data.codebase_state,
             recommended_next=data.recommended_next,
+            executor_meta=data.executor_meta,
+            commit_sha=data.commit_sha,
+            modified_files=data.modified_files,
+            run_ids=self._canonical_link_ids(data.run_ids) or None,
+            observation_ids=self._canonical_link_ids(data.observation_ids) or None,
+            artifact_refs=data.artifact_refs,
             submitted_at=_now(),
         )
 
         async with self.db.transaction():
+            # Refuse the whole report if it names evidence that is not in this
+            # project, before the mission is marked complete.
+            await self._require_in_project("experiment_runs", report.run_ids, "run_ids")
+            await self._require_in_project(
+                "experiment_observations", report.observation_ids, "observation_ids"
+            )
+            await self._require_in_project(
+                "artifacts",
+                [ref.artifact_id for ref in report.artifact_refs or [] if ref.artifact_id],
+                "artifact_refs.artifact_id",
+            )
             cursor = await self.db.execute(
                 "UPDATE missions SET report = ?, status = 'complete', completed_at = ? "
                 "WHERE id = ? AND project_id = ?",
@@ -407,6 +465,15 @@ class MissionService(BaseService):
                 actor,
                 {"action": "submit_report"},
             )
+
+            for target_type, ids in (
+                ("experiment_run", report.run_ids),
+                ("experiment_observation", report.observation_ids),
+            ):
+                for target_id in ids or []:
+                    await self.add_link(
+                        "mission", mis_id, "produced", target_type, target_id, created_by=actor
+                    )
 
             # Materialized journal entries are part of the report aggregate:
             # any failure rolls back status, report, event, audit, and notes.
@@ -472,6 +539,41 @@ class MissionService(BaseService):
 
             if data.recommended_next:
                 await _create("note", data.recommended_next, confidence="hypothesis")
+
+    async def _require_in_project(
+        self, table: str, ids: list[str | None] | None, field: str
+    ) -> None:
+        """Reject references to records that are not in the active project."""
+        for record_id in ids or []:
+            if record_id is None:
+                continue
+            row = await self.db.fetchone(
+                f"SELECT id FROM {table} WHERE id = ? AND project_id = ?",
+                [record_id, self.project_id],
+            )
+            if row is None:
+                raise MissionReferenceError(
+                    f"{field} {record_id!r} not found in project {self.project_id}"
+                )
+
+    async def _set_linked_experiment(
+        self, mis_id: str, experiment_id: str | None, actor: str
+    ) -> None:
+        """Keep the mission's single edge to its experiment in step with the column.
+
+        The edge uses the existing ``references`` type: the link-type vocabulary
+        is a CHECK constraint, and this relation does not justify rebuilding it.
+        """
+        await self.db.execute(
+            """DELETE FROM entity_links
+               WHERE project_id = ? AND source_type = 'mission' AND source_id = ?
+                 AND link_type = 'references' AND target_type = 'experiment'""",
+            [self.project_id, mis_id],
+        )
+        if experiment_id:
+            await self.add_link(
+                "mission", mis_id, "references", "experiment", experiment_id, created_by=actor
+            )
 
     async def get_report(self, mis_id: str | None = None) -> MissionReport | None:
         """Get report for a mission. Defaults to latest complete mission."""
@@ -555,6 +657,12 @@ class MissionService(BaseService):
             iteration=row.get("iteration", 1),
             parent_mission_id=row.get("parent_mission_id"),
             motivated_by_decision=row.get("motivated_by_decision"),
+            executor_target=row.get("executor_target"),
+            executor_model=row.get("executor_model"),
+            workspace_ref=row.get("workspace_ref"),
+            base_commit_sha=row.get("base_commit_sha"),
+            session_ref=self._json_loads(row.get("session_ref"), None),
+            linked_experiment_id=row.get("linked_experiment_id"),
             tags=tags,
             consistency_warnings=consistency_warnings,
             enrichment_status=enrichment_status,

@@ -7,6 +7,19 @@ All notable changes to RKA are documented here. Format loosely follows
 
 ### Added
 
+- Missions and reports record execution provenance. All fields are optional.
+  A mission can state `executor_target` (free text, for example `codex`,
+  `claude_code`, `antigravity`, `human`), `executor_model`, `workspace_ref`,
+  `base_commit_sha`, `session_ref` and `linked_experiment_id`. A report can
+  carry `executor_meta`, `commit_sha`, `modified_files`, `run_ids`,
+  `observation_ids` and `artifact_refs`. The three commit fields are distinct:
+  the mission's `base_commit_sha` is where the work started, a task's
+  `commit_hash` is an intermediate commit, and the report's `commit_sha` is the
+  final HEAD. Referenced experiments, runs, observations and artifacts must
+  exist in the project; an unknown one refuses the whole write. The mission is
+  linked to its experiment (`references`) and to the runs and observations it
+  produced (`produced`), so provenance and graph reads reach them. Core only
+  records this; it does not dispatch or resume an executor. Migration 062.
 - `pending_maintenance` reports vector coverage for the project: records
   without a vector for the active embedding generation, per entity type, the
   index status and a repair hint. The idle worker now repeats the startup
@@ -77,6 +90,9 @@ All notable changes to RKA are documented here. Format loosely follows
   pending when a claim action fails and resolves matching review items beyond
   the first page. `GET /api/missions/{id}/report` returns
   409 with a diagnostic for an unreadable stored report instead of 500.
+- Recording a typed link with a type outside the link table's allowed set now
+  fails. It used to be dropped without an error, because the insert ignores
+  constraint violations to stay idempotent.
 - Claim-edge scope errors now return explicit validation failures. MCP cluster
   workflows report partial writes as tool errors with acknowledged IDs and
   per-request outcomes; corrupt mission reports remain readable with a visible

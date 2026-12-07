@@ -3491,7 +3491,9 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
             "objective, motivated_by_decision, phase='execution', "
             "tasks=None, context=None, acceptance_criteria=None, "
             "scope_boundaries=None, checkpoint_triggers=None, "
-            "depends_on=None, tags=None)"
+            "depends_on=None, tags=None, executor_target=None, "
+            "executor_model=None, workspace_ref=None, base_commit_sha=None, "
+            "session_ref=None, linked_experiment_id=None)"
         ),
         "required_fields": [
             "project_id",
@@ -3507,6 +3509,12 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
             "checkpoint_triggers",
             "depends_on",
             "tags",
+            "executor_target",
+            "executor_model",
+            "workspace_ref",
+            "base_commit_sha",
+            "session_ref",
+            "linked_experiment_id",
         ],
         "enums": {},
         "examples": [
@@ -3543,7 +3551,9 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
             "mission_id, phase=None, objective=None, context=None, "
             "acceptance_criteria=None, scope_boundaries=None, "
             "checkpoint_triggers=None, depends_on=None, "
-            "parent_mission_id=None, motivated_by_decision=None, tags=None)"
+            "parent_mission_id=None, motivated_by_decision=None, tags=None, "
+            "executor_target=None, executor_model=None, workspace_ref=None, "
+            "base_commit_sha=None, session_ref=None, linked_experiment_id=None)"
         ),
         "required_fields": ["project_id", "mission_id"],
         "optional_fields": [
@@ -3557,6 +3567,12 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
             "parent_mission_id",
             "motivated_by_decision",
             "tags",
+            "executor_target",
+            "executor_model",
+            "workspace_ref",
+            "base_commit_sha",
+            "session_ref",
+            "linked_experiment_id",
         ],
         "enums": {},
         "examples": [
@@ -3613,7 +3629,9 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
             "rka_execute(operation='submit_report', *, project_id, "
             "mission_id, summary=None, content=None, findings=None, "
             "anomalies=None, questions=None, codebase_state=None, "
-            "recommended_next=None)"
+            "recommended_next=None, executor_meta=None, commit_sha=None, "
+            "modified_files=None, run_ids=None, observation_ids=None, "
+            "artifact_refs=None)"
         ),
         "required_fields": [
             "project_id",
@@ -3627,9 +3645,34 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
             "questions",
             "codebase_state",
             "recommended_next",
+            "executor_meta",
+            "commit_sha",
+            "modified_files",
+            "run_ids",
+            "observation_ids",
+            "artifact_refs",
         ],
-        "enums": {},
+        "enums": {"report_exit_status": ["completed", "partial", "blocked", "failed"]},
         "examples": [
+            {
+                "description": "Close a mission with typed execution evidence.",
+                "call": {
+                    "operation": "submit_report",
+                    "project_id": "prj_01ABC...",
+                    "mission_id": "mis_01XYZ...",
+                    "summary": "Ran the frozen workload; result is inconclusive.",
+                    "executor_meta": {
+                        "tool": "codex",
+                        "exit_status": "completed",
+                        "commands_run": ["python bench.py"],
+                    },
+                    "commit_sha": "89abcdef0123456789abcdef0123456789abcdef",
+                    "modified_files": ["bench.py"],
+                    "run_ids": ["run_01XYZ..."],
+                    "observation_ids": ["obs_01XYZ..."],
+                    "artifact_refs": [{"path": "results/metrics.json"}],
+                },
+            },
             {
                 "description": "Close a mission with a structured report.",
                 "call": {
@@ -3651,7 +3694,12 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
             "Phase-X²' adapter also accepts `content` as an alias. Report "
             "submission does not infer task outcomes: reconcile tasks with "
             "update_mission_status first. A completed mission with pending, "
-            "in-progress, or blocked tasks returns consistency_warnings."
+            "in-progress, or blocked tasks returns consistency_warnings. "
+            "commit_sha is the final HEAD; the mission's base_commit_sha is "
+            "where the work started and a task's commit_hash is an "
+            "intermediate commit. run_ids and observation_ids must exist in "
+            "the project: an unknown one refuses the whole report, and each "
+            "is linked to the mission as `produced`."
         ),
     },
     "advance_rq": {

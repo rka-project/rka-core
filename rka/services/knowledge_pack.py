@@ -405,7 +405,10 @@ _ID_ENTITY_TYPES = {
 }
 _DIRECT_ID_COLUMNS = {
     "literature": ("id",),
-    "missions": ("id", "depends_on", "parent_mission_id", "motivated_by_decision"),
+    "missions": (
+        "id", "depends_on", "parent_mission_id", "motivated_by_decision",
+        "linked_experiment_id",
+    ),
     "decisions": (
         "id",
         "parent_id",
