@@ -230,6 +230,7 @@ class MaintenanceService(BaseService):
         estimated_tool_calls = sum(c["fix_calls_per_item"] * c["count"] for c in categories.values())
 
         return {
+            "embedding_index": await self._embedding_coverage(pid),
             "total_items": total_items,
             "returned_count": sum(c["returned_count"] for c in categories.values()),
             "scope": "project", "project_id": pid,
@@ -238,6 +239,65 @@ class MaintenanceService(BaseService):
             "advisory_limits": dict(self._ADVISORY_LIMITS),
             "estimated_tool_calls": estimated_tool_calls,
             "categories": categories,
+        }
+
+    async def _embedding_coverage(self, pid: str) -> dict[str, Any]:
+        """Report vector coverage for this project against the active generation.
+
+        Kept outside ``categories`` and ``total_items``: a missing vector is an
+        index condition repaired by a backfill, not a curation task that an
+        agent resolves record by record.
+        """
+        from rka.services.embedding_backfill import _ENTITY_BACKFILL_CONFIGS
+        from rka.services.embedding_index import get_embedding_index_state
+
+        state = await get_embedding_index_state(self.db)
+        if state is None:
+            return {
+                "status": "unavailable",
+                "records_without_current_vector": None,
+                "hint": "No embedding index generation is recorded; search is lexical.",
+            }
+        missing: dict[str, int] = {}
+        for entity_type, cfg in _ENTITY_BACKFILL_CONFIGS.items():
+            row = await self.db.fetchone(
+                f"""SELECT COUNT(*) AS n FROM {cfg.source_table} s
+                    WHERE s.project_id = ? AND NOT EXISTS (
+                        SELECT 1 FROM embedding_metadata m
+                        WHERE m.entity_type = ? AND m.entity_id = s.{cfg.id_column}
+                          AND m.project_id = s.project_id
+                          AND m.model_name = ? AND m.dimensions = ?)""",
+                [pid, entity_type, state.model_name, state.dimensions],
+            )
+            missing[entity_type] = row["n"]
+        total = sum(missing.values())
+        if state.status in {"failed", "partial"}:
+            hint = (
+                "The last backfill for this generation failed and is not retried "
+                "automatically. Records without a vector stay keyword-searchable. "
+                "After fixing the cause, start an explicit backfill from Settings > "
+                "Embeddings (POST /api/config/embedding/backfill); see "
+                "docs/embedding_backends.md."
+            )
+        elif state.status == "reindexing":
+            hint = "A backfill is in progress; the count falls as it runs."
+        elif total:
+            hint = (
+                "A running worker with embeddings enabled queues a missing-only "
+                "backfill on its periodic coverage check. Records with no "
+                "embeddable text (for example a figure without a caption) are "
+                "counted here and never receive a vector."
+            )
+        else:
+            hint = None
+        return {
+            "status": state.status,
+            "generation": state.generation,
+            "has_backfill_error": state.last_error is not None,
+            "scope": "project",
+            "records_without_current_vector": missing,
+            "missing_total": total,
+            "hint": hint,
         }
 
     # ---- Individual gap-detection queries ----
