@@ -125,7 +125,22 @@ async def ingest_with_content(
     """
     require_bounded_text(data.content)
     try:
+        # A file already ingested into this project is not ingested again: a
+        # retried request or a second bootstrap of the folder creates nothing.
+        if data.file_hash:
+            existing = await workspace_svc.logged_entities(data.file_hash)
+            if existing:
+                return {
+                    "scan_id": data.scan_id,
+                    "relative_path": data.relative_path,
+                    "success": True,
+                    "duplicate": True,
+                    "entity_ids": existing,
+                    "entity_count": 0,
+                }
+
         if data.content_type in ("text", "code"):
+            entity_type = "journal"
             if data.proposed_type in ("finding", "methodology", "observation",
                                        "summary", "idea", "pi_instruction"):
                 result = await academic_svc.ingest_document(
@@ -136,13 +151,6 @@ async def ingest_with_content(
                     tags=data.tags,
                 )
                 entity_ids = [e["id"] for e in result.get("created", [])]
-                return {
-                    "scan_id": data.scan_id,
-                    "relative_path": data.relative_path,
-                    "success": True,
-                    "entity_ids": entity_ids,
-                    "entity_count": len(entity_ids),
-                }
             else:
                 # Fallback: create a single journal entry
                 from rka.models.journal import JournalEntryCreate
@@ -155,29 +163,18 @@ async def ingest_with_content(
                     tags=data.tags,
                 )
                 entry = await note_svc.create(entry_data, actor=data.source)
-                return {
-                    "scan_id": data.scan_id,
-                    "relative_path": data.relative_path,
-                    "success": True,
-                    "entity_ids": [entry.id],
-                    "entity_count": 1,
-                }
+                entity_ids = [entry.id]
 
         elif data.content_type == "bibtex":
+            entity_type = "literature"
             result = await academic_svc.import_bibtex(
                 bibtex_content=data.content,
                 added_by=data.source,
             )
             entity_ids = [e["id"] for e in result.get("imported", [])]
-            return {
-                "scan_id": data.scan_id,
-                "relative_path": data.relative_path,
-                "success": True,
-                "entity_ids": entity_ids,
-                "entity_count": len(entity_ids),
-            }
 
         elif data.content_type == "pdf_metadata":
+            entity_type = "literature"
             from rka.models.literature import LiteratureCreate
             meta = data.metadata
             lit_data = LiteratureCreate(
@@ -190,13 +187,7 @@ async def ingest_with_content(
                 tags=data.tags,
             )
             lit = await lit_svc.create(lit_data, actor="system")
-            return {
-                "scan_id": data.scan_id,
-                "relative_path": data.relative_path,
-                "success": True,
-                "entity_ids": [lit.id],
-                "entity_count": 1,
-            }
+            entity_ids = [lit.id]
 
         else:
             raise HTTPException(
@@ -204,6 +195,22 @@ async def ingest_with_content(
                 f"Unsupported content_type: {data.content_type!r}. "
                 f"Expected one of: text, code, bibtex, pdf_metadata.",
             )
+
+        # The bootstrap log is what bootstrap_review reads and what duplicate
+        # detection checks. A client that predates file_hash sends none and is
+        # served as before, without a log.
+        if data.file_hash:
+            await workspace_svc.log_bootstrap(
+                data.scan_id, data.file_hash, data.relative_path,
+                data.category or "unknown", entity_type, entity_ids,
+            )
+        return {
+            "scan_id": data.scan_id,
+            "relative_path": data.relative_path,
+            "success": True,
+            "entity_ids": entity_ids,
+            "entity_count": len(entity_ids),
+        }
     except HTTPException:
         raise
     except Exception as exc:

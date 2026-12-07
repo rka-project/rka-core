@@ -96,6 +96,16 @@ All notable changes to RKA are documented here. Format loosely follows
 
 ### Fixed
 
+- A bootstrap run through MCP is now recorded in the bootstrap log. Before,
+  `bootstrap_review` returned no entries for it and a second
+  `bootstrap_workspace` over the same folder ingested every file again
+  (#253). The host ingest route (`POST /api/workspace/ingest/with-content`)
+  takes two optional fields, `file_hash` and `category`, writes the log, and
+  skips a file whose content was already ingested into the project, so a
+  retried request creates nothing. An older MCP client that sends neither
+  field is served as before, without a log. Bootstraps made before this fix
+  have no log and cannot be backfilled: the first rerun over such a folder
+  ingests its files once more, and later reruns skip them.
 - The dashboard requires explicit project selection or creation before scoped
   reads and writes. Legacy browser selections require one confirmation; missing
   or deleted selections never silently switch projects. Existing projects and
@@ -211,9 +221,6 @@ All notable changes to RKA are documented here. Format loosely follows
 - Query `workspace_scan` now passes its top-level `ignore_patterns`,
   `max_file_size_mb` and `use_llm` to the scan. They were declared on the
   typed model and silently dropped unless repeated inside `filters`.
-- `bootstrap_review` and `bootstrap_workspace` state a known gap: a bootstrap
-  run through MCP records no bootstrap log, so the review is empty for it and
-  a second run ingests the same files again (#253).
 - `rka_help` is described as what it is: documentation for one legacy tool by
   name, paired with `rka_load_tools`. It is not an alias of `rka_describe`,
   which documents typed operations. It stays a startup tool.

@@ -205,3 +205,7 @@ class IngestFileRequest(BaseModel):
     source: str = "executor"
     phase: str | None = None
     proposed_type: str = "finding"
+    # Sent by the host scan so the ingestion is recorded in bootstrap_log.
+    # Optional: an older MCP client omits them and gets no log.
+    file_hash: str | None = Field(default=None, min_length=8, max_length=128)
+    category: str | None = Field(default=None, max_length=64)

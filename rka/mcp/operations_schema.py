@@ -2056,9 +2056,8 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
         "category": "workspace",
         "role_tag": "ANY",
         "summary": (
-            "Read the bootstrap log for a scan_id (read side of "
-            "`bootstrap_workspace`). Empty for a bootstrap run through MCP; "
-            "see notes."
+            "Read what a `bootstrap_workspace` run created, by the scan_id it "
+            "returned (read side of `bootstrap_workspace`)."
         ),
         "signature": "rka_query(operation='bootstrap_review', *, project_id, id)",
         "required_fields": ["project_id", "id"],
@@ -2076,10 +2075,10 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
         ],
         "related_operations": ["bootstrap_workspace", "workspace_scan"],
         "notes": (
-            "`id` is the scan_id (scn_...). Known gap (#253): a bootstrap run "
-            "through MCP ingests on the host path, which records no bootstrap "
-            "log, so this returns no entries for it. Find what it created "
-            "with query `journal` or `search`."
+            "`id` is the scan_id (scn_...) that `bootstrap_workspace` returned. "
+            "The id printed by a plain scan is not stored and finds nothing. A "
+            "bootstrap made before the log was recorded on this path also "
+            "finds nothing."
         ),
     },
     "workspace_tree": {
@@ -5145,7 +5144,7 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
         "role_tag": "ANY",
         "summary": (
             "Scan a folder and ingest it into the knowledge base (write). "
-            "Its log is read with query `bootstrap_review`; see notes."
+            "Inspect the result with query `bootstrap_review`."
         ),
         "signature": (
             "rka_execute(operation='bootstrap_workspace', *, project_id, "
@@ -5177,7 +5176,7 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
             "workspace_tree",
             "bootstrap_review",
         ],
-        "notes": "Requires operator-configured RKA_HOST_FILE_ROOTS. Sends selected host content to the configured Core server; dry_run still scans and sends previews but does not create records. A server reply cannot nominate unscanned host files. Known gap (#253): this path records no bootstrap log, so `bootstrap_review` is empty for it and a second run over the same folder ingests the files again.",
+        "notes": "Requires operator-configured RKA_HOST_FILE_ROOTS. Sends selected host content to the configured Core server; dry_run still scans and sends previews but does not create records. A server reply cannot nominate unscanned host files. A file whose content was already ingested into the project is skipped, so a second run over an unchanged folder creates nothing.",
     },
     "scan_workspace": {
         "operation": "scan_workspace",
