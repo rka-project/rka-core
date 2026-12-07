@@ -43,6 +43,6 @@
     "shadcn": "^4.0.2",
     "typescript": "~5.9.3",
     "typescript-eslint": "^8.48.0",
-    "vite": "^7.3.1"
+    "vite": "^8.4.1"
   }
 }
