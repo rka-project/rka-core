@@ -19606,6 +19606,11 @@
         "path": "/api/experiments/{experiment_id}/transition"
       },
       {
+        "method": "POST",
+        "operation_id": "claim_verification_pack_api_graph_claim_verification_pack_post",
+        "path": "/api/graph/claim-verification-pack"
+      },
+      {
         "method": "GET",
         "operation_id": "list_hooks_api_hooks_get",
         "path": "/api/hooks"
@@ -19946,12 +19951,12 @@
   },
   "x-rka-operation-counts": {
     "core_maturity": {
-      "preview": 32,
+      "preview": 33,
       "stable": 144
     },
     "ownership": {
       "agentic-unsupported": 10,
-      "core": 176,
+      "core": 177,
       "core-legacy": 6,
       "writer-compatibility": 53
     }

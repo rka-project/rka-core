@@ -59,13 +59,13 @@ def test_rest_v1_surface_and_dispositions_are_locked() -> None:
     assert snapshot["x-rka-operation-counts"] == {
         "ownership": {
             "agentic-unsupported": 10,
-            "core": 176,
+            "core": 177,
             "core-legacy": 6,
             "writer-compatibility": 53,
         },
-        # Stable is unchanged; the three execution-audit routes and the
-        # portfolio overview are preview.
-        "core_maturity": {"preview": 32, "stable": 144},
+        # Stable is unchanged; the three execution-audit routes, the portfolio
+        # overview and the claim verification pack are preview.
+        "core_maturity": {"preview": 33, "stable": 144},
     }
     assert len(AGENTIC_REST_OPERATIONS) == 10
     assert len(CORE_LEGACY_REST_OPERATIONS) == 6
@@ -107,20 +107,20 @@ def test_mcp_v1_surface_and_dispositions_are_locked() -> None:
     assert snapshot["operation_counts"] == {
         "ownership": {
             "agentic-unsupported": 5,
-            "core": 114,
+            "core": 115,
             "core-legacy": 1,
             "writer-compatibility": 43,
         },
-        # Stable is unchanged; record_execution_audit, execution_audits and
-        # portfolio_overview are preview.
-        "core_maturity": {"preview": 25, "stable": 89},
+        # Stable is unchanged; record_execution_audit, execution_audits,
+        # portfolio_overview and claim_verification_pack are preview.
+        "core_maturity": {"preview": 26, "stable": 89},
     }
     assert len(snapshot["operations"]) == 89
     assert "note_write_receipt" in snapshot["operations"]
     assert {"resolve_stale", "record_directive_dependency"} <= set(snapshot["operations"])
     assert {"correct_note_attribution", "note_attribution_history"} <= set(snapshot["operations"])
     assert tuple(snapshot["transport_tools"]) == tuple(sorted(MCP_TRANSPORT_TOOLS))
-    assert len(OPERATIONS_SCHEMA) == 163
+    assert len(OPERATIONS_SCHEMA) == 164
     assert len(WRITER_COMPATIBILITY_OPERATIONS) == 43
     assert len(AGENTIC_MCP_OPERATIONS) == 5
     assert len(CORE_LEGACY_MCP_OPERATIONS) == 1

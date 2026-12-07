@@ -518,6 +518,35 @@ class QueryClaimScopeArgs(ProjectScopedArgs):
     id: Annotated[str, Field(description="Canonical clm_ claim id.")]
 
 
+class QueryClaimVerificationPackArgs(ProjectScopedArgs):
+    """[ANY] Everything on record needed to check claims, in one read.
+
+    Give at least one selector. Per claim: text and review state, scope
+    contract, reviewed evidence (observations, locators, runs, audits),
+    contradicting claims, open review flags and warnings. Read-only; no prose.
+    """
+
+    operation: Literal["claim_verification_pack"] = "claim_verification_pack"
+    claim_ids: Annotated[
+        Optional[list[str]], Field(default=None, max_length=100, description="clm_ ids."),
+    ] = None
+    cluster_ids: Annotated[
+        Optional[list[str]],
+        Field(default=None, max_length=50, description="ecl_ ids; members are included."),
+    ] = None
+    research_question_ids: Annotated[
+        Optional[list[str]],
+        Field(default=None, max_length=50, description="Research-question dec_ ids."),
+    ] = None
+    angle_queries: Annotated[
+        Optional[list[str]],
+        Field(default=None, max_length=10, description="Short search queries (1-4 words)."),
+    ] = None
+    limit: Annotated[
+        int, Field(default=25, ge=1, le=100, description="Maximum claims returned."),
+    ] = 25
+
+
 class QueryInterpretationCandidatesArgs(ProjectScopedArgs, PaginatedFiltersMixin):
     """[ANY] List staged interpretations or fetch one candidate detail.
 
@@ -1404,6 +1433,7 @@ QueryArgsUnion = Annotated[
         QueryClustersArgs,
         QueryClaimsArgs,
         QueryClaimScopeArgs,
+        QueryClaimVerificationPackArgs,
         QueryInterpretationCandidatesArgs,
         QuerySourcesArgs,
         QueryExperimentsArgs,
@@ -5503,6 +5533,7 @@ __all__ = [
     "QueryClustersArgs",
     "QueryClaimsArgs",
     "QueryClaimScopeArgs",
+    "QueryClaimVerificationPackArgs",
     "QueryInterpretationCandidatesArgs",
     "QuerySourcesArgs",
     "QueryNoteAttributionHistoryArgs",

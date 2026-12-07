@@ -21,7 +21,7 @@ outside `rka-mcp/v1`. The two compatibility transport entrypoints
 not additional typed research operations.
 
 Product ownership and usage readiness are different dimensions. The current
-runtime also exposes 32 REST and 25 MCP Core-owned preview operations. They are
+runtime also exposes 33 REST and 26 MCP Core-owned preview operations. They are
 listed in each snapshot so their boundary cannot drift silently, but they do
 not receive the v1 stability promise. Frozen Writer operations, shelved
 Agentic operations, and Core-legacy summary/session operations are likewise
@@ -55,6 +55,13 @@ gain an `audit` object whose `status` is `unverified` when no audit exists.
 
 `portfolio_overview` (`GET /api/projects/overview`) is unscoped and preview. It
 returns counts of open work per project and never record contents.
+
+`claim_verification_pack` (`POST /api/graph/claim-verification-pack`) is
+preview and read-only. For the selected claims it returns the claim text and
+review state, the current scope contract, reviewed evidence with observations,
+evidence locators, runs and their audit state, contradicting claims, open
+review flags, and warnings. It reports what is recorded: it does not judge a
+claim and it does not write prose.
 
 A fired hook appends a `hook_triggered` event to the project's change ledger
 and is read with `changes_since` (`entity_type` `hook_trigger`). Delivery is

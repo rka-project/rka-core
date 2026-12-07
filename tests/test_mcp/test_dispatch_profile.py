@@ -24,9 +24,10 @@ from rka.mcp.operations_schema import OPERATIONS_SCHEMA, operation_contract_disp
 #   149,372  + execution provenance fields on mission and report (#219)
 #   152,600  + record_execution_audit / execution_audits (#220)
 #   153,396  + portfolio_overview (#221)
+#   154,893  + claim_verification_pack (#222)
 #
-# 160,000 leaves room for the two read operations planned in #221 and #222 and
-# no more. A change that needs more than that should remove something first.
+# 160,000 is the ceiling. A change that needs more should remove something
+# first.
 STARTUP_SCHEMA_BUDGET_BYTES = 160_000
 
 # These tests describe the default profile. The flag is read when the server

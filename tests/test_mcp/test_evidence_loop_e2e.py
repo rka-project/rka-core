@@ -207,6 +207,13 @@ async def test_experiment_to_claim_scope_loop_runs_on_the_published_examples(bac
         "verified_with_caveats"
     )
 
+    # Read: one call returns the claim with its scope, evidence and audit state.
+    checked = await query("claim_verification_pack", pid, claim_ids=[claim_id])
+    [entry] = checked["claims"]
+    assert entry["scope"]["readiness"] == "ready"
+    assert entry["evidence"][0]["run"]["audit"]["status"] == "verified_with_caveats"
+    assert "run_not_audited" not in {warning["code"] for warning in entry["warnings"]}
+
     # Every preview evidence operation actually ran, and succeeded, in this loop.
     assert set(PREVIEW_CORE_EXAMPLES) - EXECUTED == set()
 

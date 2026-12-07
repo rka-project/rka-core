@@ -6,11 +6,18 @@ from typing import Literal
 
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from rka.api.deps import get_graph_service, get_scoped_search_service, require_project
+from rka.api.deps import (
+    get_db,
+    get_graph_service,
+    get_scoped_search_service,
+    require_project,
+)
+from rka.infra.database import Database
 from rka.services.graph import GraphService
 from rka.services.search import SearchService
+from rka.services.verification_pack import ClaimVerificationPackService
 
 router = APIRouter()
 
@@ -149,6 +156,57 @@ async def multi_hop_retrieval(
         max_nodes=data.max_nodes,
         edge_weights=data.edge_weights,
         project_id=project_id,
+        search_service=search,
+    )
+
+
+class ClaimVerificationPackRequest(BaseModel):
+    """Selectors for a claim verification pack; give at least one."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    claim_ids: list[str] = Field(default_factory=list, max_length=100)
+    cluster_ids: list[str] = Field(default_factory=list, max_length=50)
+    research_question_ids: list[str] = Field(default_factory=list, max_length=50)
+    angle_queries: list[str] = Field(default_factory=list, max_length=10)
+    limit: int = Field(default=25, ge=1, le=100)
+
+    @model_validator(mode="after")
+    def _one_selector(self):
+        if not any(
+            value.strip()
+            for values in (
+                self.claim_ids, self.cluster_ids,
+                self.research_question_ids, self.angle_queries,
+            )
+            for value in values
+        ):
+            raise ValueError(
+                "give at least one of claim_ids, cluster_ids, "
+                "research_question_ids or angle_queries"
+            )
+        return self
+
+
+@router.post("/graph/claim-verification-pack")
+async def claim_verification_pack(
+    data: ClaimVerificationPackRequest,
+    project_id: str = Depends(require_project),
+    db: Database = Depends(get_db),
+    search: SearchService = Depends(get_scoped_search_service),
+):
+    """Everything on record needed to check the selected claims. Read-only.
+
+    Per claim: text and review state, the current scope contract, reviewed
+    evidence with observations, locators, runs and audits, contradicting
+    claims, open review flags, and warnings. No prose is generated.
+    """
+    return await ClaimVerificationPackService(db, project_id=project_id).build(
+        claim_ids=data.claim_ids,
+        cluster_ids=data.cluster_ids,
+        research_question_ids=data.research_question_ids,
+        angle_queries=data.angle_queries,
+        limit=data.limit,
         search_service=search,
     )
 

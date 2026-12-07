@@ -931,6 +931,7 @@ _QUERY_DISPATCH: dict[str, str] = {
     "clusters": "rka_list_clusters",
     "claims": "rka_get_claims",
     "claim_scope": "rka_get_claim_scope",
+    "claim_verification_pack": "rka_claim_verification_pack",
     "interpretation_candidates": "rka_get_interpretation_candidates",
     "sources": "rka_get_sources",
     "note_attribution_history": "rka_get_note_attribution_history",
@@ -1284,6 +1285,16 @@ async def dispatch_query(
             experiment_id=f.get("experiment_id"),
             status=f.get("status"),
             limit=limit or f.get("limit", 50),
+            project_id=project_id,
+        )
+
+    if scope == "claim_verification_pack":
+        return await legacy(
+            claim_ids=f.get("claim_ids"),
+            cluster_ids=f.get("cluster_ids"),
+            research_question_ids=f.get("research_question_ids"),
+            angle_queries=f.get("angle_queries"),
+            limit=limit or f.get("limit", 25),
             project_id=project_id,
         )
 
@@ -3273,6 +3284,10 @@ async def dispatch_query_typed(args: "BaseModel") -> str:  # type: ignore[name-d
         typed_filters["request_id"] = kw_all["request_id"]
     if op == "note_attribution_history":
         typed_filters["after_revision"] = kw_all["after_revision"]
+    if op == "claim_verification_pack":
+        for key in ("claim_ids", "cluster_ids", "research_question_ids", "angle_queries"):
+            if key in kw_all:
+                typed_filters[key] = kw_all[key]
     if op == "semantic_patch_proposals" and "status" in kw_all:
         typed_filters["status"] = kw_all["status"]
 

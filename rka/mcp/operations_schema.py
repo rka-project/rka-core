@@ -960,6 +960,64 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
         "related_operations": ["claims", "set_claim_scope"],
         "notes": "Legacy claims return readiness=missing; no scope is invented.",
     },
+    "claim_verification_pack": {
+        "operation": "claim_verification_pack",
+        "tool": "rka_query",
+        "category": "claims",
+        "role_tag": "ANY",
+        "summary": "Everything on record needed to check claims, in one read.",
+        "signature": (
+            "rka_query(operation='claim_verification_pack', *, project_id, "
+            "claim_ids=None, cluster_ids=None, research_question_ids=None, "
+            "angle_queries=None, limit=25)"
+        ),
+        "required_fields": ["project_id"],
+        "optional_fields": [
+            "claim_ids", "cluster_ids", "research_question_ids", "angle_queries", "limit",
+        ],
+        "enums": {},
+        "examples": [
+            {
+                "description": "Check the claims behind one research question.",
+                "call": {
+                    "operation": "claim_verification_pack",
+                    "project_id": "prj_01ABC...",
+                    "research_question_ids": ["dec_01RQ..."],
+                },
+            },
+            {
+                "description": "Check two claims a paragraph relies on.",
+                "call": {
+                    "operation": "claim_verification_pack",
+                    "project_id": "prj_01ABC...",
+                    "claim_ids": ["clm_01A...", "clm_01B..."],
+                },
+            },
+        ],
+        "related_operations": [
+            "claims", "claim_scope", "experiment_observations", "execution_audits",
+            "collect_report_context",
+        ],
+        "notes": (
+            "Read-only; give at least one selector. Per claim: text, "
+            "evidence_status, staleness, scope contract and readiness findings, "
+            "active reviewed evidence relations with observation (direction, "
+            "value, sample_size), evidence locators, run and audit state, "
+            "contradicting claims, open review flags, and warnings. Warning "
+            "codes include claim_not_reviewed, claim_evidence_contradicted, "
+            "claim_evidence_inconclusive, claim_not_current (stale, retracted, "
+            "superseded or expired), claim_currency_uncertain, scope_not_ready, "
+            "open_contradiction (a current rival claim), counterevidence_present, "
+            "no_reviewed_evidence, observation_without_locator, "
+            "run_not_succeeded, <run|mission>_not_audited, "
+            "<run|mission|observation>_audit_<disputed|failed>, and "
+            "_audit_not_independent for a passing self-audit. Missions are "
+            "those whose report named the run or observation. "
+            "It reports what is recorded; it does not judge the claim or write "
+            "prose. not_found lists selector ids missing from the project; "
+            "truncated is true when more claims matched than limit."
+        ),
+    },
     "interpretation_candidates": {
         "operation": "interpretation_candidates",
         "tool": "rka_query",
@@ -6092,6 +6150,7 @@ PREVIEW_OPERATIONS: frozenset[str] = frozenset({
     "set_claim_scope",
     # new in this release; usage-readiness applies until it has been used
     "portfolio_overview",
+    "claim_verification_pack",
     # v2.4.0 removed the LLM path; this is a stub until it is re-wired
     "generate_summary",
 })
