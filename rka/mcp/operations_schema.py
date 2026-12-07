@@ -4026,6 +4026,24 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
                     "proposed_claim_type": "result",
                 },
             },
+            {
+                "description": (
+                    "Stage a reading of an experiment observation. The locator "
+                    "must be the whole record."
+                ),
+                "call": {
+                    "operation": "create_interpretation_candidate",
+                    "project_id": "prj_01ABC...",
+                    "source_type": "experiment_observation",
+                    "source_id": "obs_01XYZ...",
+                    "locator_kind": "record",
+                    "locator_value": "full_record",
+                    "statement": "The latency difference is not distinguishable from zero.",
+                    "epistemic_kind": "inference",
+                    "created_by": "brain",
+                    "extraction_tool": "manual_review",
+                },
+            },
         ],
         "related_operations": [
             "interpretation_candidates",
@@ -4118,11 +4136,32 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
                     "grounding_verified": True,
                 },
             },
+            {
+                "description": (
+                    "Attach an observation-backed candidate to an existing claim. "
+                    "Such a candidate cannot be promoted."
+                ),
+                "call": {
+                    "operation": "triage_interpretation_candidate",
+                    "project_id": "prj_01ABC...",
+                    "id": "icd_01XYZ...",
+                    "action": "classify_evidence",
+                    "expected_revision": 2,
+                    "actor": "brain",
+                    "reason": "Inconclusive run qualifies the reported value.",
+                    "target_entity_id": "clm_01XYZ...",
+                    "evidence_role": "qualifier",
+                },
+            },
         ],
         "related_operations": ["interpretation_candidates", "claims"],
         "notes": (
             "Promotion sets grounding fidelity but leaves scientific evidence "
-            "status unassessed. Revoke preserves the claim and marks it stale."
+            "status unassessed. Revoke preserves the claim and marks it stale. "
+            "Only a journal-backed candidate can be promoted. A candidate whose "
+            "source is an experiment_observation is resolved with "
+            "action='classify_evidence', target_entity_id=<claim id> and "
+            "evidence_role, which attaches it to an existing claim."
         ),
     },
     "create_experiment": {
@@ -4416,7 +4455,7 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
         ),
         "examples": [
             {
-                "description": "Ratify a bounded empirical result scope.",
+                "description": "Ratify a bounded empirical result scope for a claim that has no scope yet (revision 0).",
                 "call": {
                     "operation": "set_claim_scope",
                     "project_id": "prj_01ABC...",
@@ -4440,12 +4479,43 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
                     "review_status": "reviewed",
                 },
             },
+            {
+                "description": (
+                    "Review the draft scope of a claim promoted from a candidate. "
+                    "Promotion already wrote revision 1; read current_revision "
+                    "from claim_scope."
+                ),
+                "call": {
+                    "operation": "set_claim_scope",
+                    "project_id": "prj_01ABC...",
+                    "claim_id": "clm_01XYZ...",
+                    "expected_revision": 1,
+                    "actor": "brain",
+                    "reason": "Reviewed against the source and evaluation design.",
+                    "conditions": [
+                        {
+                            "kind": "dataset",
+                            "key": "evaluation_dataset",
+                            "operator": "equals",
+                            "value": "Dataset A",
+                        }
+                    ],
+                    "uncertainty": "low",
+                    "extension_policy": "exact_only",
+                    "prohibited_extensions": ["other datasets without evidence"],
+                    "falsifier_status": "applicable",
+                    "falsifier": "Independent replication fails on Dataset A.",
+                    "review_status": "reviewed",
+                },
+            },
         ],
         "related_operations": ["claim_scope", "claims", "review_claims"],
         "notes": (
             "Reviewed contracts require typed conditions, resolved uncertainty, "
             "an extension policy, prohibited extensions, and resolved falsifier "
-            "applicability. expected_revision prevents stale writes."
+            "applicability. expected_revision prevents stale writes: read "
+            "current_revision from claim_scope first. It is 0 only for a claim "
+            "with no scope yet; a claim promoted from a candidate starts at 1."
         ),
     },
     "review_claims": {
