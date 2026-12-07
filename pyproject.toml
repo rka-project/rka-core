@@ -30,7 +30,7 @@ Changelog = "https://github.com/rka-project/rka-core/blob/main/CHANGELOG.md"
 # the supported Core runtime never needs an LLM SDK.
 embeddings = [
     "fastembed>=0.5",
-    "sqlite-vec==0.1.6",
+    "sqlite-vec==0.1.9",
 ]
 # Compatibility only: retained for frozen legacy Agentic/LLM contracts.
 llm = [
