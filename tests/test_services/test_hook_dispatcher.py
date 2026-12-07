@@ -40,6 +40,17 @@ async def dispatcher(db: Database) -> HookDispatcher:
 # ----------------------------------------------------------------- brain_notify
 
 
+
+async def _ledger(db: Database, hook_id: str) -> list[dict]:
+    """The hook_triggered events one hook appended to the change ledger."""
+    rows = await db.fetchall(
+        "SELECT details FROM change_events WHERE entity_type = 'hook_trigger' "
+        "AND entity_id = ? ORDER BY cursor",
+        [hook_id],
+    )
+    return [json.loads(row["details"]) for row in rows]
+
+
 class TestBrainNotify:
     @pytest.mark.asyncio
     async def test_brain_notify_writes_row(self, db: Database, dispatcher: HookDispatcher):
@@ -60,15 +71,14 @@ class TestBrainNotify:
         )
         assert len(ids) == 1
 
-        # One brain_notification row created.
-        rows = await db.fetchall(
-            "SELECT content, severity FROM brain_notifications WHERE hook_id = ?",
-            ["hk_bn_1"],
-        )
+        # One hook_triggered event appended to the change ledger; the shelved
+        # notification queue is not written.
+        rows = await _ledger(db, "hk_bn_1")
         assert len(rows) == 1
-        content = json.loads(rows[0]["content"])
-        assert content == {"message": "hello proj_default"}
+        assert rows[0]["content"] == {"message": "hello proj_default"}
         assert rows[0]["severity"] == "info"
+        assert rows[0]["event_type"] == "hook_triggered" and rows[0]["event"] == "session_start"
+        assert await db.fetchone("SELECT id FROM brain_notifications") is None
 
         # Execution logged as success.
         ex = await db.fetchall(
@@ -88,9 +98,7 @@ class TestBrainNotify:
             handler_config={"severity": "apocalyptic", "content_template": {"k": "v"}},
         )
         await dispatcher.fire("session_start", {}, "proj_default")
-        row = await db.fetchone(
-            "SELECT severity FROM brain_notifications WHERE hook_id = ?", ["hk_bn_2"],
-        )
+        (row,) = await _ledger(db, "hk_bn_2")
         assert row["severity"] == "info"
 
 
@@ -305,12 +313,8 @@ class TestDispatchRules:
             {"decision_id": "dec_X", "outcome": "succeeded"},
             "proj_default",
         )
-        row = await db.fetchone(
-            "SELECT content FROM brain_notifications WHERE hook_id = ?",
-            ["hk_payload"],
-        )
-        content = json.loads(row["content"])
-        assert content == {"decision": "dec_X", "outcome": "succeeded"}
+        (row,) = await _ledger(db, "hk_payload")
+        assert row["content"] == {"decision": "dec_X", "outcome": "succeeded"}
 
 
 # ------------------------------------------------------------------ depth cap
@@ -352,10 +356,7 @@ class TestDepthCap:
         assert "MAX_DEPTH" in row["error_message"]
         assert row["depth"] == MAX_DEPTH
         # No notification written when aborted.
-        count = (await db.fetchone(
-            "SELECT COUNT(*) AS c FROM brain_notifications WHERE hook_id = ?", ["hk_deep"],
-        ))["c"]
-        assert count == 0
+        assert await _ledger(db, "hk_deep") == []
 
     @pytest.mark.asyncio
     async def test_depth_cap_logs_per_matching_hook(
@@ -432,3 +433,14 @@ class TestContentInterpolation:
     def test_non_string_types_pass_through(self):
         assert HookDispatcher._interpolate_content(42, {}) == 42
         assert HookDispatcher._interpolate_content(True, {}) is True
+
+
+async def test_non_finite_numbers_do_not_drop_the_event(dispatcher: HookDispatcher, db: Database):
+    """NaN is not valid JSON; the ledger rejects it, so it is stored as null."""
+    await _register_hook(
+        db, hook_id="hk_nan", event="periodic", handler_type="brain_notify",
+        handler_config={"severity": "info", "content_template": {"value": "{x}", "items": "{xs}"}},
+    )
+    await dispatcher.fire("periodic", {"x": float("nan"), "xs": [1.5, float("inf")]}, "proj_default")
+    [event] = await _ledger(db, "hk_nan")
+    assert event["content"] == {"value": None, "items": [1.5, None]}

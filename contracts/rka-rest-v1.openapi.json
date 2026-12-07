@@ -19669,6 +19669,11 @@
         "method": "POST",
         "operation_id": "triage_interpretation_candidate_api_interpretations__candidate_id__triage_post",
         "path": "/api/interpretations/{candidate_id}/triage"
+      },
+      {
+        "method": "GET",
+        "operation_id": "portfolio_overview_api_projects_overview_get",
+        "path": "/api/projects/overview"
       }
     ],
     "writer-compatibility": [
@@ -19941,12 +19946,12 @@
   },
   "x-rka-operation-counts": {
     "core_maturity": {
-      "preview": 31,
+      "preview": 32,
       "stable": 144
     },
     "ownership": {
       "agentic-unsupported": 10,
-      "core": 175,
+      "core": 176,
       "core-legacy": 6,
       "writer-compatibility": 53
     }

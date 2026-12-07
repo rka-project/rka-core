@@ -79,7 +79,8 @@ class HookExecution(BaseModel):
 
 
 class BrainNotification(BaseModel):
-    """Row from brain_notifications — an async message surfaced at session_start."""
+    """Row from the legacy brain_notifications queue. No longer written; hooks
+    append ``hook_triggered`` events to the change ledger instead."""
 
     model_config = ConfigDict(extra="forbid")
 

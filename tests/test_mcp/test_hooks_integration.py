@@ -59,6 +59,17 @@ async def _seed_legacy_sql_hook(api, *, event, statement):
     await db.commit()
 
 
+
+async def hook_events(api: httpx.AsyncClient) -> list[dict]:
+    """Hook events as a consumer sees them: `hook_triggered` rows in changes_since."""
+    page = (await api.get("/api/changes", params={"cursor": 0, "limit": 500}, headers=HEADERS)).json()
+    return [
+        change["details"] for change in page["changes"]
+        if change["entity_type"] == "hook_trigger"
+        and change["details"]["event_type"] == "hook_triggered"
+    ]
+
+
 async def _register_brain_notify_hook(
     api: httpx.AsyncClient,
     *,
@@ -112,7 +123,7 @@ async def test_scenario_A_session_start_brain_notify(api: httpx.AsyncClient):
         headers=HEADERS,
     )
     assert r.status_code == 200
-    notes = (await api.get("/api/notifications", headers=HEADERS)).json()
+    notes = await hook_events(api)
     assert len(notes) == 1
     assert notes[0]["content"]["reminder"].startswith("Run rka_get_pending_maintenance")
     assert notes[0]["content"]["project"] == "proj_default"
@@ -186,7 +197,7 @@ async def test_scenario_B_post_record_outcome_drift_notify(api: httpx.AsyncClien
         headers=HEADERS,
     )
     assert r.status_code == 201
-    notes = (await api.get("/api/notifications", headers=HEADERS)).json()
+    notes = await hook_events(api)
     assert len(notes) == 1
     content = notes[0]["content"]
     assert content["decision_id"] == dec_id
@@ -225,7 +236,7 @@ async def test_post_record_outcome_payload_carries_full_metric_snapshot(
         json={"outcome": "succeeded"},
         headers=HEADERS,
     )
-    notes = (await api.get("/api/notifications", headers=HEADERS)).json()
+    notes = await hook_events(api)
     assert len(notes) == 1
     c = notes[0]["content"]
     # brier_score is None when N<5 — but it's still in the payload, so
@@ -261,7 +272,7 @@ async def test_post_journal_create_fires_on_note_creation(api: httpx.AsyncClient
         headers=HEADERS,
     )
     assert r.status_code in (200, 201)
-    notes = (await api.get("/api/notifications", headers=HEADERS)).json()
+    notes = await hook_events(api)
     assert len(notes) == 1
     assert notes[0]["content"]["new_entry"].startswith("jrn_")
     assert notes[0]["content"]["type"] == "note"
@@ -295,7 +306,7 @@ async def test_post_claim_extract_fires_via_endpoint(api: httpx.AsyncClient):
         headers=HEADERS,
     )
     assert r.status_code == 200
-    notes = (await api.get("/api/notifications", headers=HEADERS)).json()
+    notes = await hook_events(api)
     assert len(notes) == 1
     assert notes[0]["content"]["entry"] == "jrn_test"
     assert notes[0]["content"]["n_claims"] == 2
@@ -326,7 +337,7 @@ async def test_disabled_hook_does_not_fire(api: httpx.AsyncClient):
         headers=HEADERS,
     )
     assert r.json()["fired_executions"] == []
-    notes = (await api.get("/api/notifications", headers=HEADERS)).json()
+    notes = await hook_events(api)
     assert notes == []
 
 
@@ -372,7 +383,7 @@ async def test_three_severity_levels_all_round_trip(api: httpx.AsyncClient):
         json={"event": "periodic", "payload": {}},
         headers=HEADERS,
     )
-    notes = (await api.get("/api/notifications", headers=HEADERS)).json()
+    notes = await hook_events(api)
     severities = sorted({n["severity"] for n in notes})
     assert severities == ["critical", "info", "warning"]
 
@@ -432,14 +443,13 @@ async def test_unknown_event_in_fire_returns_422(api: httpx.AsyncClient):
 
 
 @pytest.mark.asyncio
-async def test_get_notifications_default_excludes_cleared(api: httpx.AsyncClient):
+async def test_hook_fire_no_longer_fills_the_shelved_notification_queue(api: httpx.AsyncClient):
+    """Hook events go to the change ledger; the legacy queue is left alone."""
     await _register_brain_notify_hook(api, event="session_start", template={"x": 1})
     await api.post("/api/hooks/fire", json={"event": "session_start", "payload": {}}, headers=HEADERS)
-    notes = (await api.get("/api/notifications", headers=HEADERS)).json()
-    bnt_ids = [n["id"] for n in notes]
-    await api.post("/api/notifications/clear", json={"ids": bnt_ids}, headers=HEADERS)
-    after = (await api.get("/api/notifications", headers=HEADERS)).json()
-    assert after == []
+    assert (await api.get("/api/notifications", headers=HEADERS)).json() == []
+    events = await hook_events(api)
+    assert [event["content"] for event in events] == [{"x": 1}]
 
 
 @pytest.mark.asyncio

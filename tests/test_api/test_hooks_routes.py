@@ -135,12 +135,15 @@ async def test_fire_endpoint_executes_brain_notify(api_client: httpx.AsyncClient
     body = r.json()
     assert body["event"] == "session_start"
     assert len(body["fired_executions"]) == 1
-    # Notification visible via REST.
+    # The hook event is on the change ledger; the shelved queue is not written.
+    changes = (
+        await api_client.get("/api/changes", params={"cursor": 0, "limit": 500}, headers=HEADERS)
+    ).json()["changes"]
+    events = [c["details"] for c in changes if c["entity_type"] == "hook_trigger"]
+    assert [event["content"] for event in events] == [{"reminder": "run maintenance"}]
+    assert events[0]["event_type"] == "hook_triggered"
     notify_resp = await api_client.get("/api/notifications", headers=HEADERS)
-    assert notify_resp.status_code == 200
-    notes = notify_resp.json()
-    assert len(notes) == 1
-    assert notes[0]["content"] == {"reminder": "run maintenance"}
+    assert notify_resp.status_code == 200 and notify_resp.json() == []
 
 
 @pytest.mark.asyncio

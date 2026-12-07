@@ -1603,7 +1603,8 @@ async def rka_add_hook(
             | post_record_outcome | periodic.
         handler_type: Only brain_notify is supported. SQL and scheduled-only
             MCP handlers return a tool error from the REST HTTP 422 rejection.
-            - brain_notify: writes a row to brain_notifications. config =
+            - brain_notify: appends a hook_triggered event to the change
+              ledger, read with changes_since. config =
               ``{severity, content_template}`` where content_template is a
               dict with ``{key}`` interpolation references.
         handler_config: handler-type-specific config dict.
@@ -2775,6 +2776,18 @@ async def rka_get_journal(
 # ============================================================
 # Project Selection
 # ============================================================
+
+@tool(category="core")
+async def rka_portfolio_overview(active_only: bool = False, active_days: int = 30) -> str:
+    """Open work per project, across all projects. Unscoped; counts only."""
+    async with _client() as c:
+        r = await c.get(
+            "/api/projects/overview",
+            params={"active_only": str(active_only).lower(), "active_days": active_days},
+        )
+        _raise_with_detail(r)
+    return json.dumps(r.json(), indent=2)
+
 
 @tool(category="core")
 async def rka_list_projects() -> str:
@@ -8141,6 +8154,7 @@ QueryScopeLit = _Literal[
     "workspace_tree", "workspace_scan",
     # v2.7.0a3 additions
     "list_projects", "health",
+    "portfolio_overview",
 ]
 
 # rka_session action set — unscoped/meta operations.

@@ -7,6 +7,12 @@ All notable changes to RKA are documented here. Format loosely follows
 
 ### Added
 
+- `portfolio_overview` (`GET /api/projects/overview`): one unscoped read that
+  returns, for every project, its phase, last activity and counts of open
+  checkpoints, pending / active / blocked missions, pending review items and
+  interpretation candidates, stale claims, and reported missions without a
+  passing execution audit. Counts only. `active_only` keeps projects with open
+  work or recent activity. Preview.
 - Execution audits: an append-only record that someone checked a mission, an
   experiment run or an observation (`record_execution_audit`,
   `execution_audits`, `POST/GET /api/execution-audits`). An audit carries a
@@ -185,6 +191,13 @@ All notable changes to RKA are documented here. Format loosely follows
 
 ### Changed
 
+- A fired hook now appends a `hook_triggered` event to the project's change
+  ledger, read with `changes_since`, instead of a row in the
+  `brain_notifications` queue. The queue's read and clear operations were
+  already shelved, so a hook's output had no supported consumer. Delivery is
+  pull-based on the caller's cursor and nothing is dispatched. The ledger is
+  append-only: an event is not cleared, the consumer advances its cursor. Existing
+  `brain_notifications` rows are untouched and the table is kept.
 - The default MCP profile advertises Core-owned operations only. The 49 frozen
   Writer, shelved Agentic and Core-legacy branches are no longer sent in the
   `rka_query` / `rka_execute` schemas; start the MCP server with

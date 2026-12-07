@@ -23,6 +23,7 @@ from rka.mcp.operations_schema import OPERATIONS_SCHEMA, operation_contract_disp
 #   144,789  after it
 #   149,372  + execution provenance fields on mission and report (#219)
 #   152,600  + record_execution_audit / execution_audits (#220)
+#   153,396  + portfolio_overview (#221)
 #
 # 160,000 leaves room for the two read operations planned in #221 and #222 and
 # no more. A change that needs more than that should remove something first.
