@@ -272,6 +272,22 @@ async def dispatch_record_literature(
 # ---------------------------------------------------------------------------
 
 
+# Execution provenance (issue #219): recorded metadata, passed through as given.
+_MISSION_PROVENANCE_FIELDS = (
+    "executor_target", "executor_model", "workspace_ref", "base_commit_sha",
+    "session_ref", "linked_experiment_id",
+)
+_REPORT_EXECUTION_FIELDS = (
+    "executor_meta", "commit_sha", "modified_files", "run_ids",
+    "observation_ids", "artifact_refs",
+)
+
+
+def _mission_provenance(kw: dict[str, Any]) -> dict[str, Any] | None:
+    fields = {key: kw[key] for key in _MISSION_PROVENANCE_FIELDS if kw.get(key) is not None}
+    return fields or None
+
+
 async def dispatch_mission(action: str, *, project_id: str, **kw: Any) -> str:
     """Discriminated dispatcher: action ∈ {create | update | update_status |
     submit_report | get_report | advance_rq}.
@@ -302,6 +318,7 @@ async def dispatch_mission(action: str, *, project_id: str, **kw: Any) -> str:
             depends_on=kw.get("depends_on"),
             motivated_by_decision=motivated_by,
             tags=kw.get("tags"),
+            provenance_fields=_mission_provenance(kw),
             project_id=project_id,
         )
 
@@ -320,6 +337,7 @@ async def dispatch_mission(action: str, *, project_id: str, **kw: Any) -> str:
             parent_mission_id=kw.get("parent_mission_id"),
             motivated_by_decision=kw.get("motivated_by_decision"),
             tags=kw.get("tags"),
+            provenance_fields=_mission_provenance(kw),
             project_id=project_id,
         )
 
@@ -351,6 +369,9 @@ async def dispatch_mission(action: str, *, project_id: str, **kw: Any) -> str:
             codebase_state=kw.get("codebase_state", ""),
             recommended_next=kw.get("recommended_next", ""),
             content=kw.get("content"),
+            execution={
+                key: kw[key] for key in _REPORT_EXECUTION_FIELDS if kw.get(key) is not None
+            } or None,
             project_id=project_id,
         )
 
@@ -2819,6 +2840,11 @@ async def dispatch_execute(
             "recommended_next": kw.get("recommended_next", ""),
             "conclusion": kw.get("conclusion"),
             "evidence_cluster_ids": kw.get("evidence_cluster_ids"),
+            **{
+                key: kw[key]
+                for key in (*_MISSION_PROVENANCE_FIELDS, *_REPORT_EXECUTION_FIELDS)
+                if kw.get(key) is not None
+            },
         }
         return await dispatch_mission(
             action_map[op],

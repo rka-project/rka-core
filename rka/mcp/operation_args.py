@@ -70,6 +70,7 @@ from rka.models.decision import DecisionUpdate
 from rka.models.journal import JournalAttributionCorrection, JournalEntryCreate, JournalEntryUpdate, JournalRequestId
 from rka.mcp._enums import JournalCaptureModeLit
 from rka.models.literature import LiteratureUpdate
+from rka.models.mission import ArtifactRef, CommitSha, ExecutorMeta, SessionRef
 
 # NOTE: enum aliases from ``rka.mcp._enums`` are imported on a per-batch
 # basis. Batch A (query ops) doesn't directly type any enum field — query
@@ -2401,7 +2402,41 @@ class RecordVerificationAttestationArgs(ProjectScopedArgs):
 # --- missions -------------------------------------------------------------
 
 
-class CreateMissionArgs(ProjectScopedArgs):
+class MissionProvenanceArgs(BaseModel):
+    """Optional execution provenance shared by create_mission / update_mission.
+
+    Recorded metadata only: RKA does not dispatch or resume an executor.
+    """
+
+    executor_target: Annotated[
+        Optional[str],
+        Field(
+            default=None, min_length=1, max_length=512,
+            description="Who carries the mission out. Free text; e.g. codex, claude_code, antigravity, human.",
+        ),
+    ] = None
+    executor_model: Annotated[
+        Optional[str], Field(default=None, min_length=1, max_length=512, description="Executor model, if any."),
+    ] = None
+    workspace_ref: Annotated[
+        Optional[str],
+        Field(default=None, min_length=1, max_length=2000, description="Repository URL or local path identifier."),
+    ] = None
+    base_commit_sha: Annotated[
+        Optional[CommitSha],
+        Field(default=None, description="Commit the work is dispatched from (not the final HEAD)."),
+    ] = None
+    session_ref: Annotated[
+        Optional[SessionRef],
+        Field(default=None, description="Handle the executor uses to continue its own session."),
+    ] = None
+    linked_experiment_id: Annotated[
+        Optional[str],
+        Field(default=None, max_length=512, description="Experiment this mission carries out (``exp_...``). On update, '' unlinks it."),
+    ] = None
+
+
+class CreateMissionArgs(MissionProvenanceArgs, ProjectScopedArgs):
     """[BRAIN] Create a mission. Requires ``motivated_by_decision``.
 
     Provenance discipline: ``motivated_by_decision`` REQUIRED to preserve
@@ -4352,7 +4387,7 @@ class UpdateLiteratureArgs(ProjectScopedArgs):
         return self
 
 
-class UpdateMissionArgs(ProjectScopedArgs):
+class UpdateMissionArgs(MissionProvenanceArgs, ProjectScopedArgs):
     """Update mission fields (objective, context, criteria, etc.)."""
 
     operation: Literal["update_mission"] = "update_mission"
@@ -4416,6 +4451,7 @@ class UpdateMissionArgs(ProjectScopedArgs):
             self.parent_mission_id,
             self.motivated_by_decision,
             self.tags,
+            *(getattr(self, name) for name in MissionProvenanceArgs.model_fields),
         )
         if all(f is None for f in mutable_fields):
             raise ValueError("update_mission: at least one mutable field must be non-None.")
@@ -4928,6 +4964,29 @@ class SubmitReportArgs(ProjectScopedArgs):
     recommended_next: Annotated[
         Optional[str],
         Field(default=None, description="Recommended next mission."),
+    ] = None
+    executor_meta: Annotated[
+        Optional[ExecutorMeta],
+        Field(default=None, description="What the executor reports about its own run."),
+    ] = None
+    commit_sha: Annotated[
+        Optional[CommitSha],
+        Field(default=None, description="Final HEAD commit when the report is submitted."),
+    ] = None
+    modified_files: Annotated[
+        Optional[list[str]], Field(default=None, max_length=2000, description="Paths changed by the work."),
+    ] = None
+    run_ids: Annotated[
+        Optional[list[str]],
+        Field(default=None, max_length=500, description="Experiment runs this mission produced (``run_...``)."),
+    ] = None
+    observation_ids: Annotated[
+        Optional[list[str]],
+        Field(default=None, max_length=2000, description="Observations this mission produced (``obs_...``)."),
+    ] = None
+    artifact_refs: Annotated[
+        Optional[list[ArtifactRef]],
+        Field(default=None, max_length=500, description="Raw outputs for first-hand inspection."),
     ] = None
 
     @model_validator(mode="after")

@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 
 
 class MissionTask(BaseModel):
@@ -14,6 +14,55 @@ class MissionTask(BaseModel):
     status: Literal["pending", "in_progress", "complete", "blocked", "skipped"] = "pending"
     commit_hash: str | None = None
     completed_at: str | None = None
+
+
+# --- Execution provenance (issue #219) ------------------------------------
+# Recorded metadata about who carried a mission out. Core stores it; it does
+# not dispatch, resume or supervise an executor.
+
+ShortText = Annotated[str, Field(min_length=1, max_length=512)]
+# Abbreviated (7+) up to SHA-256 length. Stored lower-case, so the same commit
+# written in another case is the same value.
+CommitSha = Annotated[
+    str, StringConstraints(strip_whitespace=True, to_lower=True, pattern=r"^[0-9a-fA-F]{7,64}$")
+]
+
+
+class SessionRef(BaseModel):
+    """Handle an external executor can use to continue its own session."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    tool: ShortText
+    session_id: ShortText
+
+
+class ExecutorMeta(BaseModel):
+    """What the executor reports about its own run."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    tool: ShortText
+    model: ShortText | None = None
+    session_id: ShortText | None = None
+    exit_status: Literal["completed", "partial", "blocked", "failed"] | None = None
+    commands_run: list[Annotated[str, Field(max_length=4000)]] = Field(
+        default_factory=list, max_length=200
+    )
+
+
+class ArtifactRef(BaseModel):
+    """A raw output the Brain can inspect first-hand."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    path: Annotated[str, Field(min_length=1, max_length=2000)]
+    artifact_id: ShortText | None = None
+    # A bare hex digest, or one with an algorithm prefix such as "sha256:".
+    content_hash: Annotated[
+        str, Field(pattern=r"^([a-z0-9]{2,16}:)?[0-9a-fA-F]{32,128}$")
+    ] | None = None
+    description: Annotated[str, Field(max_length=2000)] | None = None
 
 
 class MissionCreate(BaseModel):
@@ -37,6 +86,17 @@ class MissionCreate(BaseModel):
     depends_on: str | None = None
     motivated_by_decision: str | None = None
     tags: list[str] = Field(default_factory=list)
+    # Execution provenance. `executor_target` is free text; recommended values
+    # are codex, claude_code, antigravity, human.
+    executor_target: ShortText | None = None
+    executor_model: ShortText | None = None
+    workspace_ref: Annotated[str, Field(min_length=1, max_length=2000)] | None = None
+    # The commit the work was dispatched from. Distinct from a task's
+    # `commit_hash` (an intermediate commit) and the report's `commit_sha`
+    # (the final HEAD).
+    base_commit_sha: CommitSha | None = None
+    session_ref: SessionRef | None = None
+    linked_experiment_id: ShortText | None = None
 
 
 class MissionUpdate(BaseModel):
@@ -60,6 +120,14 @@ class MissionUpdate(BaseModel):
     parent_mission_id: str | None = None
     motivated_by_decision: str | None = None
     tags: list[str] | None = None
+    executor_target: ShortText | None = None
+    executor_model: ShortText | None = None
+    workspace_ref: Annotated[str, Field(min_length=1, max_length=2000)] | None = None
+    base_commit_sha: CommitSha | None = None
+    session_ref: SessionRef | None = None
+    # "" unlinks the experiment, as it does for depends_on and
+    # motivated_by_decision. null (or omitting the field) leaves it unchanged.
+    linked_experiment_id: Annotated[str, Field(max_length=512)] | None = None
 
 
 class MissionReportCreate(BaseModel):
@@ -91,6 +159,16 @@ class MissionReportCreate(BaseModel):
     questions: list[str] | None = None
     codebase_state: str | None = None
     recommended_next: str | None = None
+    # Execution evidence. `commit_sha` is the final HEAD when the report was
+    # submitted. `run_ids` / `observation_ids` must exist in the project.
+    executor_meta: ExecutorMeta | None = None
+    commit_sha: CommitSha | None = None
+    modified_files: list[Annotated[str, Field(max_length=2000)]] | None = Field(
+        default=None, max_length=2000
+    )
+    run_ids: list[ShortText] | None = Field(default=None, max_length=500)
+    observation_ids: list[ShortText] | None = Field(default=None, max_length=2000)
+    artifact_refs: list[ArtifactRef] | None = Field(default=None, max_length=500)
 
 
 class MissionReport(BaseModel):
@@ -106,6 +184,16 @@ class MissionReport(BaseModel):
     questions: list[str] | None = None
     codebase_state: str | None = None
     recommended_next: str | None = None
+    # Execution evidence. `commit_sha` is the final HEAD when the report was
+    # submitted. `run_ids` / `observation_ids` must exist in the project.
+    executor_meta: ExecutorMeta | None = None
+    commit_sha: CommitSha | None = None
+    modified_files: list[Annotated[str, Field(max_length=2000)]] | None = Field(
+        default=None, max_length=2000
+    )
+    run_ids: list[ShortText] | None = Field(default=None, max_length=500)
+    observation_ids: list[ShortText] | None = Field(default=None, max_length=2000)
+    artifact_refs: list[ArtifactRef] | None = Field(default=None, max_length=500)
     submitted_at: str | None = None
 
 
@@ -127,6 +215,12 @@ class Mission(BaseModel):
     iteration: int = 1
     parent_mission_id: str | None = None
     motivated_by_decision: str | None = None
+    executor_target: str | None = None
+    executor_model: str | None = None
+    workspace_ref: str | None = None
+    base_commit_sha: str | None = None
+    session_ref: SessionRef | None = None
+    linked_experiment_id: str | None = None
     tags: list[str] = Field(default_factory=list)
     consistency_warnings: list[str] = Field(default_factory=list)
     enrichment_status: Literal["pending", "ready", "failed"] = "ready"

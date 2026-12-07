@@ -1087,6 +1087,8 @@ class GraphService:
                 "direction",
                 False,
             ),
+            "experiment": ("experiments", "title", "status", False),
+            "experiment_run": ("experiment_runs", "label", "status", False),
             "interpretation_candidate": (
                 "interpretation_candidates",
                 "statement",
@@ -1415,6 +1417,8 @@ class GraphService:
             "ecl": "cluster",
             "icd": "interpretation_candidate",
             "obs": "experiment_observation",
+            "exp": "experiment",
+            "run": "experiment_run",
             "ced": "claim_edge",
             "rev": "review",
         }

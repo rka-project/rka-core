@@ -1839,6 +1839,28 @@ async def rka_bulk_update(
 # Mission Lifecycle
 # ============================================================
 
+# The two dict parameters below carry execution provenance only. Without a
+# key filter a caller could pass `objective` or `status` through them and
+# silently override the tool's own arguments.
+_MISSION_PROVENANCE_KEYS = frozenset({
+    "executor_target", "executor_model", "workspace_ref", "base_commit_sha",
+    "session_ref", "linked_experiment_id",
+})
+_REPORT_EXECUTION_KEYS = frozenset({
+    "executor_meta", "commit_sha", "modified_files", "run_ids",
+    "observation_ids", "artifact_refs",
+})
+
+
+def _only(values: dict | None, allowed: frozenset[str]) -> dict:
+    unknown = sorted(set(values or {}) - allowed)
+    if unknown:
+        raise ValueError(
+            f"unsupported key(s) {unknown}; allowed: {sorted(allowed)}"
+        )
+    return dict(values or {})
+
+
 @tool(category="mission")
 async def rka_create_mission(
     phase: str,
@@ -1851,6 +1873,7 @@ async def rka_create_mission(
     depends_on: str | None = None,
     motivated_by_decision: str | None = None,
     tags: list[str] | None = None,
+    provenance_fields: dict | None = None,
     *,
     project_id: str,
 ) -> str:
@@ -1877,6 +1900,9 @@ async def rka_create_mission(
         depends_on: Mission ID this depends on
         motivated_by_decision: Decision ID that triggered this mission (REQUIRED for provenance — creates motivated link)
         tags: Optional explicit tags for categorization
+        provenance_fields: Optional execution provenance: executor_target,
+            executor_model, workspace_ref, base_commit_sha, session_ref
+            ({tool, session_id}), linked_experiment_id. Recorded only.
     """
     async with _client(project_id) as c:
         body = {
@@ -1895,6 +1921,7 @@ async def rka_create_mission(
             "depends_on": depends_on,
             "motivated_by_decision": motivated_by_decision,
             "tags": tags,
+            **_only(provenance_fields, _MISSION_PROVENANCE_KEYS),
         }
         r = await c.post("/api/missions", json={k: v for k, v in body.items() if v is not None})
         _raise_with_detail(r)
@@ -1979,6 +2006,7 @@ async def rka_update_mission(
     parent_mission_id: str | None = None,
     motivated_by_decision: str | None = None,
     tags: list[str] | None = None,
+    provenance_fields: dict | None = None,
     *,
     project_id: str,
 ) -> str:
@@ -2021,6 +2049,7 @@ async def rka_update_mission(
             "parent_mission_id": parent_mission_id,
             "motivated_by_decision": motivated_by_decision,
             "tags": tags,
+            **_only(provenance_fields, _MISSION_PROVENANCE_KEYS),
         }
         filtered = {k: v for k, v in body.items() if v is not None}
         if not filtered:
@@ -2067,6 +2096,7 @@ async def rka_submit_report(
     recommended_next: str = "",
     *,
     content: str | None = None,  # v2.6.1 additive alias for summary
+    execution: dict | None = None,
     project_id: str,
 ) -> str:
     """PRIMARY FIELD: summary. Submit an execution report for a
@@ -2130,6 +2160,9 @@ async def rka_submit_report(
         "questions": _report_lines(questions),
         "codebase_state": codebase_state.strip() or None,
         "recommended_next": recommended_next.strip() or None,
+        # Execution evidence (executor_meta, commit_sha, modified_files,
+        # run_ids, observation_ids, artifact_refs), passed through as given.
+        **_only(execution, _REPORT_EXECUTION_KEYS),
     }
     body = {k: v for k, v in body.items() if v is not None}
 

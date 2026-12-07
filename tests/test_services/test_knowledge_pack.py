@@ -1968,3 +1968,46 @@ async def test_include_logs_round_trip_preserves_hook_executions(
         assert json.loads(imported_log["sources"]) == [imported_hook["id"]]
     finally:
         await db.close()
+
+
+def test_remap_rekeys_mission_execution_provenance() -> None:
+    """Issue #219: a re-keyed pack must not leave a mission pointing at old IDs."""
+    service = KnowledgePackService.__new__(KnowledgePackService)
+    old_experiment = "exp_01M147SEKP7F5RQ3351PG3SKD9"
+    old_run = "run_01M147SEKP7F5RQ3351PG3SKDA"
+    old_observation = "obs_01M147SEKP7F5RQ3351PG3SKDB"
+    id_map = {
+        old_experiment: "exp_01M20000000000000000000000",
+        old_run: "run_01M20000000000000000000001",
+        old_observation: "obs_01M20000000000000000000002",
+    }
+    report = json.dumps(
+        {"mission_id": "mis_x", "summary": f"See {old_run}.",
+         "run_ids": [old_run], "observation_ids": [old_observation],
+         "commit_sha": "0123456789abcdef0123456789abcdef01234567",
+         "modified_files": [f"runs/{old_run}/metrics.json"],
+         "artifact_refs": [{"path": f"runs/{old_run}/metrics.json", "artifact_id": None}],
+         "executor_meta": {"tool": "codex", "session_id": f"thread-{old_run}",
+                           "commands_run": [f"python bench.py --out runs/{old_run}"]}}
+    )
+    mission = service._remap_row(
+        "missions",
+        {"project_id": "prj_source", "linked_experiment_id": old_experiment, "report": report,
+         "base_commit_sha": "0123456789abcdef0123456789abcdef01234567"},
+        id_map=id_map,
+        source_project_id="prj_source",
+        target_project_id="prj_target",
+    )
+    assert mission["linked_experiment_id"] == id_map[old_experiment]
+    remapped = json.loads(mission["report"])
+    assert remapped["run_ids"] == [id_map[old_run]]
+    assert remapped["observation_ids"] == [id_map[old_observation]]
+    assert remapped["summary"] == f"See {id_map[old_run]}."
+    # Values recorded as they were on disk are literals, not references.
+    assert remapped["modified_files"] == [f"runs/{old_run}/metrics.json"]
+    assert remapped["artifact_refs"][0]["path"] == f"runs/{old_run}/metrics.json"
+    assert remapped["executor_meta"]["commands_run"] == [f"python bench.py --out runs/{old_run}"]
+    assert remapped["executor_meta"]["session_id"] == f"thread-{old_run}"
+    # A commit hash is not an entity ID and must survive untouched.
+    assert remapped["commit_sha"] == "0123456789abcdef0123456789abcdef01234567"
+    assert mission["base_commit_sha"] == "0123456789abcdef0123456789abcdef01234567"
