@@ -565,7 +565,10 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
         "tool": "rka_query",
         "category": "journal",
         "role_tag": "ANY",
-        "summary": "List journal entries (notes, logs, directives).",
+        "summary": (
+            "List journal entries (notes, logs, directives). Read side of "
+            "`record_note` / `update_note`: a note is a journal entry."
+        ),
         "signature": (
             "rka_query(operation='journal', *, project_id, limit=20, "
             "filters={'type', 'phase', 'confidence', 'status', 'since', 'source', 'tags'})"
@@ -2052,7 +2055,11 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
         "tool": "rka_query",
         "category": "workspace",
         "role_tag": "ANY",
-        "summary": "Review the proposed bootstrap result for a workspace scan.",
+        "summary": (
+            "Read the bootstrap log for a scan_id (read side of "
+            "`bootstrap_workspace`). Empty for a bootstrap run through MCP; "
+            "see notes."
+        ),
         "signature": "rka_query(operation='bootstrap_review', *, project_id, id)",
         "required_fields": ["project_id", "id"],
         "optional_fields": [],
@@ -2068,7 +2075,12 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
             },
         ],
         "related_operations": ["bootstrap_workspace", "workspace_scan"],
-        "notes": "`id` is the scan_id (scn_...).",
+        "notes": (
+            "`id` is the scan_id (scn_...). Known gap (#253): a bootstrap run "
+            "through MCP ingests on the host path, which records no bootstrap "
+            "log, so this returns no entries for it. Find what it created "
+            "with query `journal` or `search`."
+        ),
     },
     "workspace_tree": {
         "operation": "workspace_tree",
@@ -2104,11 +2116,15 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
         "tool": "rka_query",
         "category": "workspace",
         "role_tag": "ANY",
-        "summary": "Deep workspace scan (full file contents for ingestion).",
+        "summary": (
+            "Scan a folder and classify its files (read). Returns an ephemeral "
+            "manifest and writes nothing; execute `scan_workspace` is the same "
+            "call. To ingest, use `bootstrap_workspace`."
+        ),
         "signature": (
             "rka_query(operation='workspace_scan', *, project_id, "
-            "filters={'folder_path', 'ignore_patterns', "
-            "'max_file_size_mb', 'use_llm'})"
+            "filters={'folder_path'}, ignore_patterns=None, "
+            "max_file_size_mb=None, use_llm=None)"
         ),
         "required_fields": ["project_id", "filters"],
         "optional_fields": [
@@ -2236,7 +2252,10 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
         "tool": "rka_execute",
         "category": "journal",
         "role_tag": "ANY",
-        "summary": "RECORD a journal entry (note, log, directive).",
+        "summary": (
+            "RECORD a journal entry (note, log, directive). Read entries back "
+            "with query `journal`."
+        ),
         "signature": (
             "rka_execute(operation='record_note', *, project_id, content, "
             "source='executor', type='note', confidence='hypothesis', "
@@ -2363,7 +2382,10 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
         "tool": "rka_execute",
         "category": "journal",
         "role_tag": "BRAIN",
-        "summary": "Update journal content, metadata, lifecycle, pinning, or links.",
+        "summary": (
+            "Update a journal entry: content, metadata, lifecycle, pinning, or "
+            "links. Read entries with query `journal`."
+        ),
         "signature": (
             "rka_execute(operation='update_note', *, project_id, id, "
             "content=None, summary=None, type=None, confidence=None, "
@@ -2584,7 +2606,10 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
         "operation": "link_supersession",
         "tool": "rka_execute",
         "category": "decision",
-        "summary": "Reconnect two existing decisions as superseded -> replacement.",
+        "summary": (
+            "Link two EXISTING decisions as superseded -> replacement. To "
+            "create the replacement in the same step, use `supersede_decision`."
+        ),
         "signature": (
             'rka_execute(args={"operation": "link_supersession", "project_id": "prj_...", '
             '"old_decision_id": "dec_...", "new_decision_id": "dec_...", "apply": false})'
@@ -2631,7 +2656,10 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
         "tool": "rka_execute",
         "category": "decision",
         "role_tag": "BRAIN",
-        "summary": "Replace an old decision with a new one (atomically links the two).",
+        "summary": (
+            "Create a new decision that replaces an old one (atomically links "
+            "the two). If both decisions already exist, use `link_supersession`."
+        ),
         "signature": (
             "rka_execute(operation='supersede_decision', *, project_id, "
             "old_decision_id, question, chosen, rationale, related_journal, "
@@ -2663,7 +2691,7 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
                 },
             },
         ],
-        "related_operations": ["record_decision", "update_decision"],
+        "related_operations": ["record_decision", "update_decision", "link_supersession"],
         "notes": (
             "Also reachable as rka_execute(operation='record_decision', "
             "supersedes_decision_id='dec_...')."
@@ -5115,7 +5143,10 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
         "tool": "rka_execute",
         "category": "workspace",
         "role_tag": "ANY",
-        "summary": "Bootstrap a workspace into the knowledge base.",
+        "summary": (
+            "Scan a folder and ingest it into the knowledge base (write). "
+            "Its log is read with query `bootstrap_review`; see notes."
+        ),
         "signature": (
             "rka_execute(operation='bootstrap_workspace', *, project_id, "
             "folder_path, phase=None, override_tags=None, skip_files=None, "
@@ -5146,14 +5177,18 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
             "workspace_tree",
             "bootstrap_review",
         ],
-        "notes": "Requires operator-configured RKA_HOST_FILE_ROOTS. Sends selected host content to the configured Core server; dry_run still scans and sends previews but does not create records. A server reply cannot nominate unscanned host files.",
+        "notes": "Requires operator-configured RKA_HOST_FILE_ROOTS. Sends selected host content to the configured Core server; dry_run still scans and sends previews but does not create records. A server reply cannot nominate unscanned host files. Known gap (#253): this path records no bootstrap log, so `bootstrap_review` is empty for it and a second run over the same folder ingests the files again.",
     },
     "scan_workspace": {
         "operation": "scan_workspace",
         "tool": "rka_execute",
         "category": "workspace",
         "role_tag": "ANY",
-        "summary": "Execute a workspace scan (writes scn_... row).",
+        "summary": (
+            "Scan a folder and classify its files. Same call as query "
+            "`workspace_scan`: the manifest is ephemeral and nothing is stored. "
+            "To ingest, use `bootstrap_workspace`."
+        ),
         "signature": (
             "rka_execute(operation='scan_workspace', *, project_id, "
             "folder_path, ignore_patterns=None, max_file_size_mb=50.0, "
@@ -6267,8 +6302,7 @@ def list_operations_compact(*, include_preview: bool = False) -> dict[str, list[
     enums, examples, related_operations from the response — those
     surfaces are now visible directly in the Pydantic-derived
     ``inputSchema`` of ``rka_query`` / ``rka_execute`` (v2.7.0
-    discriminated union), so the browse-mode index can collapse to
-    <250 tokens.
+    discriminated union), so the browse-mode index is names only.
 
     Callers wanting per-operation summary + examples pass the
     operation name explicitly: ``rka_describe('record_decision')``.
@@ -6295,16 +6329,13 @@ async def dispatch_describe(
     Behavior:
       - operation in OPERATIONS_SCHEMA -> return full schema as indented JSON.
       - operation is None or empty -> return the compact operations index
-        (v2.7.0 NO-COMPROMISE compromise-#3 mitigation: stripped to
-        operation name + ≤12-word summary, grouped by tool; target
-        <250 tokens total). Full per-op schema is reachable via
+        (operation names only, grouped by tool). Full per-op schema is reachable via
         ``rka_describe('<op_name>')`` or via the Pydantic-derived
         inputSchema FastMCP renders for ``rka_query`` / ``rka_execute``.
       - operation is unknown -> return ``{error, operation, did_you_mean}``.
     """
     if not operation:
-        # NO-COMPROMISE: shrink to under ~250 tokens by joining names
-        # into a single comma-separated string per tool. Full per-op
+        # Join names into a single comma-separated string per tool. Full per-op
         # schema is reachable via the FastMCP-rendered inputSchema or
         # via `rka_describe('<op_name>')`.
         compact = list_operations_compact(include_preview=include_preview)

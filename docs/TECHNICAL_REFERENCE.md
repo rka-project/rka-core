@@ -60,7 +60,9 @@ The MCP binary is a thin proxy to the REST API configured by `RKA_API_URL`, whic
 | `rka_execute` | Writes and lifecycle transitions. |
 | `rka_describe` | Runtime operation index and typed schemas. |
 | `rka_load_tools` | Load deferred compatibility tools when required. |
-| `rka_help` | Discovery and help alias. |
+| `rka_help` | Documentation for one legacy tool by name; pairs with `rka_load_tools`. Typed operations are documented by `rka_describe`. |
+| `rka_list_skills` | List the packaged role guides. Reads the package only. |
+| `rka_read_skill` | Read a packaged guide or one of its reference files. |
 
 Use `rka_query(args={"operation": "capabilities"})` to discover the connector and
 Core versions, the supported `rka-core/v1` contract, REST/MCP interface

@@ -22,7 +22,7 @@ The rka MCP server ships a **discriminated-union dispatch surface**. Its core to
 | `rka_execute(args)` | Typed write and lifecycle operations (notes, experiment evidence, native manuscript records, checkpoints, reports, maintenance, etc.) |
 | `rka_describe(operation)` | Authoritative schema lookup + worked example; `rka_describe('')` returns the compact operation index |
 | `rka_load_tools(names)` | Escape hatch — brings deferred legacy tools online when you specifically need backwards-compat access |
-| `rka_help(name)` | Deprecated alias for `rka_describe` |
+| `rka_help(name)` | Documentation for one legacy TOOL by name, for use with `rka_load_tools`. Not an alias of `rka_describe`, which documents typed operations |
 | `rka_list_skills()` | Read the packaged skill inventory (available at startup) |
 | `rka_read_skill(name, reference=None)` | Read packaged guidance directly; no backend request or project hook |
 
@@ -140,7 +140,7 @@ When a mission's context names a Hypothesis & Test note, read it first and recor
 
 Before starting or resuming any direction, recover its negative history with three reads, not one: `mission_guard`, a `search` for `rwf stop pivot <topic>` scoped to journal entries, and `decision_tree` with `active_only: false` read for `abandoned` / `revisit` / `superseded` nodes. `mission_guard` does not list stopped decisions.
 
-Templates: `../brain/templates/` (`README.md`, `gap-note.md`, `hypothesis-test.md`, `stop-pivot-note.md`); over MCP alone, `rka_load_tools(["rka_read_skill"])` then `rka_read_skill("brain", "templates/stop-pivot-note.md")`. Full procedure and write discipline: `workflows.md` § "Evidence-led research workflow (RWF v0)".
+Templates: `../brain/templates/` (`README.md`, `gap-note.md`, `hypothesis-test.md`, `stop-pivot-note.md`); over MCP alone, `rka_read_skill("brain", "templates/stop-pivot-note.md")` (a startup tool; no loading step). Full procedure and write discipline: `workflows.md` § "Evidence-led research workflow (RWF v0)".
 
 ## Backbrief — Confirm Your Plan
 

@@ -167,7 +167,7 @@ Find the Confirmation Brief via `rka_search(query="confirmation-brief", filters=
 
 ## Evidence-led research workflow (RWF v0)
 
-Templates and shared conventions: `../brain/templates/README.md` and the three template files beside it. Over MCP without a file system: `rka_load_tools(["rka_read_skill"])`, then `rka_read_skill("brain", "templates/stop-pivot-note.md")`. The Brain-side sequence (Gap Note, contract, decisions) is `../brain/workflows.md` § "Evidence-led research workflow (RWF v0)". This section is what the Executor does.
+Templates and shared conventions: `../brain/templates/README.md` and the three template files beside it. Over MCP without a file system: `rka_read_skill("brain", "templates/stop-pivot-note.md")`, which is a startup tool and needs no loading step. The Brain-side sequence (Gap Note, contract, decisions) is `../brain/workflows.md` § "Evidence-led research workflow (RWF v0)". This section is what the Executor does.
 
 ### Recovering negative history at pickup
 

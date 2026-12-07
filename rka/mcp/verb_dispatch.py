@@ -3288,6 +3288,11 @@ async def dispatch_query_typed(args: "BaseModel") -> str:  # type: ignore[name-d
         for key in ("claim_ids", "cluster_ids", "research_question_ids", "angle_queries"):
             if key in kw_all:
                 typed_filters[key] = kw_all[key]
+    if op == "workspace_scan":
+        # Declared top-level on the typed model; the handler reads filters.
+        for key in ("ignore_patterns", "max_file_size_mb", "use_llm"):
+            if key in kw_all:
+                typed_filters.setdefault(key, kw_all[key])
     if op == "semantic_patch_proposals" and "status" in kw_all:
         typed_filters["status"] = kw_all["status"]
 

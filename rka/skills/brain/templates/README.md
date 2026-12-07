@@ -96,10 +96,11 @@ The protocol is one set of files; only the way a client reaches them differs.
 - **Any stdio MCP client (Claude Desktop, Codex, others).** Nothing is
   installed on disk for the client. Where the client exposes MCP prompts,
   `brain_skill`, `executor_skill` and `pi_skill` return the role `SKILL.md`.
-  Everywhere, `rka_load_tools(["rka_read_skill", "rka_start_session"])` brings
-  the two adapter tools online; `rka_start_session("executor")` returns the
-  role guide, and `rka_read_skill("brain", "templates/gap-note.md")` returns a
-  template. References must stay inside the `brain` skill directory, which is
+  Everywhere, `rka_read_skill` is a startup tool and needs no loading step:
+  `rka_read_skill("executor")` returns the role guide, and
+  `rka_read_skill("brain", "templates/gap-note.md")` returns a template. The
+  optional `rka_start_session` helper is loaded with
+  `rka_load_tools(["rka_start_session"])` or `RKA_SKILL_TOOLS=1`. References must stay inside the `brain` skill directory, which is
   why the templates live there.
 - **Codex native skill folders are not shipped.** Codex documents repo-level
   `.agents/skills` directories and `$HOME/.agents/skills` for personal skills,

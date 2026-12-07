@@ -1259,9 +1259,9 @@ class QueryChangelogArgs(ProjectScopedArgs):
 
 
 class QueryBootstrapReviewArgs(ProjectScopedArgs):
-    """[ANY] Review the proposed bootstrap result for a workspace scan.
+    """[ANY] Read the bootstrap log for a scan_id (scn_...).
 
-    ``id`` is the scan_id (scn_...).
+    Read side of ``bootstrap_workspace``.
     """
 
     operation: Literal["bootstrap_review"] = "bootstrap_review"
@@ -1306,10 +1306,11 @@ class QueryWorkspaceTreeArgs(ProjectScopedArgs):
 
 
 class QueryWorkspaceScanArgs(ProjectScopedArgs):
-    """[ANY] Deep workspace scan (full file contents for ingestion).
+    """[ANY] Scan a folder and classify its files; nothing is stored.
 
-    The ``folder_path`` lives in ``filters``; ``ignore_patterns``,
-    ``max_file_size_mb``, and ``use_llm`` are top-level optional kwargs.
+    Same call as execute ``scan_workspace``. ``folder_path`` lives in
+    ``filters``; ``ignore_patterns``, ``max_file_size_mb`` and ``use_llm``
+    are top-level (or in ``filters``).
     """
 
     operation: Literal["workspace_scan"] = "workspace_scan"
@@ -3842,9 +3843,7 @@ class BootstrapWorkspaceArgs(ProjectScopedArgs):
 
     Walks ``folder_path``, extracts metadata, mints knowledge entries.
     ``dry_run=True`` simulates the bootstrap without writing.
-    ``use_llm`` toggles LLM-driven categorisation; defaults True per the
-    v2.7.0a3 schema (service falls back to deterministic rules when no
-    LLM is configured).
+    ``use_llm`` is accepted and ignored on this host-side path.
 
     The ``folder_path`` MUST be an absolute path; tilde-prefixed paths
     (``~/...``) are rejected (mirror of the Phase D2.1 orchestrator
@@ -3913,13 +3912,10 @@ class BootstrapWorkspaceArgs(ProjectScopedArgs):
 
 
 class ScanWorkspaceArgs(ProjectScopedArgs):
-    """[ANY] Execute a workspace scan (writes a ``scn_...`` row).
+    """[ANY] Scan a folder and classify its files; nothing is stored.
 
-    Distinct from ``bootstrap_workspace`` — scan records a snapshot of
-    files + hashes (used by drift detection) WITHOUT inferring
-    knowledge entries from contents.
-
-    Related: ``workspace_scan`` (query), ``bootstrap_workspace``.
+    Same call as query ``workspace_scan``: the manifest is ephemeral.
+    To ingest, use ``bootstrap_workspace``.
     """
 
     operation: Literal["scan_workspace"] = "scan_workspace"
