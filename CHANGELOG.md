@@ -135,6 +135,13 @@ All notable changes to RKA are documented here. Format loosely follows
 
 ### Changed
 
+- The default MCP profile advertises Core-owned operations only. The 49 frozen
+  Writer, shelved Agentic and Core-legacy branches are no longer sent in the
+  `rka_query` / `rka_execute` schemas; start the MCP server with
+  `RKA_COMPAT_OPERATIONS=1` to restore them. Calling one without the switch
+  returns a short tool error that names it. Generated schema titles are
+  dropped. The startup `tools/list` payload falls from 239 KB to 145 KB and is
+  now held under a 150 KB budget by test. No stable Core operation changes.
 - HTTP embedding backends (`openai_compat`, including LM Studio, and `ollama`)
   now default to a 16 KiB prepared-input limit instead of 8 KiB. Explicit smaller
   input limits and older tightened batch/padding budgets remain respected.

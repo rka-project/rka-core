@@ -6776,7 +6776,6 @@
             "properties": {
               "content": {
                 "description": "Markdown document body (PRIMARY field).",
-                "title": "Content",
                 "type": "string"
               },
               "default_type": {
@@ -7453,7 +7452,6 @@
               },
               "content": {
                 "description": "Journal entry body (PRIMARY field).",
-                "title": "Content",
                 "type": "string"
               },
               "importance": {
@@ -8263,8 +8261,7 @@
                   }
                 ],
                 "default": null,
-                "description": "Phase-X²' alias for `description`. If both are supplied, `description` wins (canonical) and `content` is silently nulled. Common Brain hallucination class — alias provided for back-compat.",
-                "title": "Content"
+                "description": "Phase-X²' alias for `description`. If both are supplied, `description` wins (canonical) and `content` is silently nulled. Common Brain hallucination class — alias provided for back-compat."
               },
               "context": {
                 "anyOf": [
@@ -8391,8 +8388,7 @@
                   }
                 ],
                 "default": null,
-                "description": "Phase-X²' alias for `summary`. If both are supplied, `summary` wins (canonical).",
-                "title": "Content"
+                "description": "Phase-X²' alias for `summary`. If both are supplied, `summary` wins (canonical)."
               },
               "findings": {
                 "anyOf": [
@@ -9174,8 +9170,7 @@
                   }
                 ],
                 "default": null,
-                "description": "New content body.",
-                "title": "Content"
+                "description": "New content body."
               },
               "id": {
                 "type": "string"

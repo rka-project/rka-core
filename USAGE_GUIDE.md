@@ -6,9 +6,11 @@ This guide walks PIs (researchers) through the full setup and research workflow,
 >
 > | Tool | Purpose |
 > |---|---|
-> | `rka_query` | Dispatcher for **68 read operations** (`status`, `list_projects`, `search`, `research_map`, `semantic_patch_proposals`, `manuscript_spine`, `changes_since`, …). Call with `args={"operation": "…", ...}`. |
-> | `rka_execute` | Dispatcher for typed write/lifecycle operations (`record_note`, `record_decision`, `create_mission`, `create_semantic_patch_proposal`, `apply_semantic_patch_proposal`, `submit_report`, `submit_checkpoint`, …). Call with `args={"operation": "…", ...}`. |
+> | `rka_query` | Dispatcher for the Core read operations (`status`, `list_projects`, `search`, `research_map`, `changes_since`, …). Call with `args={"operation": "…", ...}`. |
+> | `rka_execute` | Dispatcher for typed write/lifecycle operations (`record_note`, `record_decision`, `create_mission`, `submit_report`, `submit_checkpoint`, …). Call with `args={"operation": "…", ...}`. |
 > | `rka_describe` | Introspect operation schemas. `rka_describe("")` returns the operation index (<250 tokens); `rka_describe("record_decision")` returns the full typed schema with required fields, enums, and provenance constraints. |
+>
+> The frozen Writer, shelved Agentic and Core-legacy operations are not exposed by the default MCP profile; start the MCP server with `RKA_COMPAT_OPERATIONS=1` to call them (see `docs/PUBLIC_CONTRACT.md`).
 > | `rka_load_tools` | Escape hatch — surface deferred legacy tools (the v2.6.x 91-tool surface and the v2.7.0a2 verb surface live at `tier=deferred`). |
 > | `rka_help` | Escape hatch — list available operations or describe a single one (alias for `rka_describe`). |
 > | `rka_list_skills` | List packaged role guides; available at startup without dynamic loading. |

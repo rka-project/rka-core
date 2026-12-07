@@ -28,6 +28,7 @@ if str(ROOT) not in sys.path:
 # enabled optional local tool surfaces in their shell.
 os.environ["RKA_LEGACY_TOOLS"] = "0"
 os.environ["RKA_SKILL_TOOLS"] = "0"
+os.environ["RKA_COMPAT_OPERATIONS"] = "0"
 
 from rka.api.app import create_app  # noqa: E402
 from rka.contracts import (  # noqa: E402
