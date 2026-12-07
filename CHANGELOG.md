@@ -79,6 +79,10 @@ All notable changes to RKA are documented here. Format loosely follows
   which removes its tool tree from the production frontend audit; the built
   stylesheet is unchanged. Dependabot groups minor and patch updates per
   ecosystem.
+- The dashboard no longer replaces every page with the project selector when a
+  background refresh of the project list fails, for example while the backend
+  restarts. The confirmed project and unsaved input are kept and a notice
+  reports the failed refresh.
 - MCP `resolve_contradiction` accepts `claim_actions` as documented. The typed
   schema, its example and the handler disagreed on shape and vocabulary, so any
   value failed; the action is now the enum `reject` / `keep` / `reframe`, and
