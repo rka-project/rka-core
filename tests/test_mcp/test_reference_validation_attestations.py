@@ -10,6 +10,7 @@ import pytest
 from rka.mcp import operation_args, server as mcp_server
 from rka.mcp.operations_schema import OPERATIONS_SCHEMA
 from rka.mcp.verb_dispatch import EXECUTE_OPERATIONS
+from tests.test_mcp.shared_patch import patch_shared
 
 
 def test_reference_validation_write_surface_is_removed() -> None:
@@ -43,7 +44,7 @@ async def test_historical_status_proxy_remains_available(monkeypatch) -> None:
     def client(project_id=None):
         return httpx.AsyncClient(transport=transport, base_url="http://testserver")
 
-    monkeypatch.setattr(mcp_server, "_client", client)
+    patch_shared(monkeypatch, "_client", client)
     result = json.loads(
         await mcp_server.rka_get_reference_validation_status(
             manuscript_id="man_old",

@@ -11,8 +11,9 @@ from pydantic import TypeAdapter
 
 from rka.api.app import create_app
 from rka.config import RKAConfig
-from rka.mcp import server, verb_dispatch
+from rka.mcp import verb_dispatch
 from rka.mcp.operation_args import ExecuteArgsUnion
+from tests.test_mcp.shared_patch import patch_shared
 
 
 @pytest_asyncio.fixture
@@ -35,7 +36,7 @@ async def boundary_client(db, tmp_path, monkeypatch):
             headers={"X-RKA-Project": project_id or "proj_default"},
         )
 
-    monkeypatch.setattr(server, "_client", client)
+    patch_shared(monkeypatch, "_client", client)
     async with client() as api:
         yield api
 

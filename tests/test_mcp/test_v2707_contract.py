@@ -20,6 +20,7 @@ from pydantic import ValidationError
 
 from rka.mcp import server as mcp_server
 from rka.mcp.operation_args import RecordDecisionArgs
+from tests.test_mcp.shared_patch import patch_shared
 
 
 # ---------------------------------------------------------------------------
@@ -91,7 +92,7 @@ def captured(monkeypatch) -> list[dict[str, Any]]:
             headers={"X-RKA-Project": project_id} if project_id else {},
         )
 
-    monkeypatch.setattr(mcp_server, "_client", _client)
+    patch_shared(monkeypatch, "_client", _client)
     return calls
 
 

@@ -278,6 +278,19 @@ All notable changes to RKA are documented here. Format loosely follows
 
 ### Changed
 
+- Internal: `rka/mcp/server.py` (8,730 lines) is split by domain (#182).
+  The FastMCP instance, the `tool()` decorator, `_TOOL_REGISTRY`, session
+  state and the shared helpers are in `rka/mcp/core.py`; the internal
+  handlers are in `rka/mcp/handlers/`, one module per section of the old
+  file, imported in the old definition order; the prompts are in
+  `rka/mcp/prompts.py`. `server.py` keeps the startup tools and re-exports
+  every name it used to define, so `rka.mcp.server` remains the import path.
+  Function bodies moved verbatim. The tools/list payloads (default,
+  `RKA_COMPAT_OPERATIONS=1`, `RKA_SKILL_TOOLS=1`), handler registry, prompts,
+  server instructions and version, and both contract snapshots are
+  unchanged. Tests that replaced a shared helper such as `_client` on the
+  `server` module now patch it where it is looked up
+  (`tests/test_mcp/shared_patch.py`).
 - Python sources are formatted with `ruff format`, and CI checks it
   (`ruff format --check`). One mechanical pass over `rka`, `tests`, `scripts`
   and `plugin`; no behaviour changes. Markdown is excluded, so the skill

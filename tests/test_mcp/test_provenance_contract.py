@@ -11,6 +11,7 @@ from pydantic import TypeAdapter
 
 from rka.mcp import server
 from rka.mcp.operation_args import QueryArgsUnion
+from tests.test_mcp.shared_patch import patch_shared
 
 
 @pytest.fixture
@@ -81,7 +82,7 @@ def captured_requests(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
             base_url="http://testserver",
         )
 
-    monkeypatch.setattr(server, "_client", client)
+    patch_shared(monkeypatch, "_client", client)
     return captured
 
 
@@ -352,7 +353,7 @@ async def test_contradictions_render_only_as_non_causal_context(
             base_url="http://testserver",
         )
 
-    monkeypatch.setattr(server, "_client", client)
+    patch_shared(monkeypatch, "_client", client)
     result = await server.rka_trace_provenance(
         entity_id="clm_center",
         direction="both",

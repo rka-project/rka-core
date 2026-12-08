@@ -13,6 +13,7 @@ from rka.mcp.operation_args import ExecuteArgsUnion, QueryArgsUnion
 from rka.mcp.operations_schema import OPERATIONS_SCHEMA
 from rka.mcp.verb_dispatch import EXECUTE_OPERATIONS, _QUERY_DISPATCH
 from tests.test_mcp.tool_errors import tool_error_body
+from tests.test_mcp.shared_patch import patch_shared
 
 
 QUERY_OPERATIONS = {
@@ -99,8 +100,8 @@ class _CaptureClient:
 @pytest.fixture
 def requests(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
     captured: list[dict[str, Any]] = []
-    monkeypatch.setattr(
-        server,
+    patch_shared(
+        monkeypatch,
         "_client",
         lambda _project_id=None: _CaptureClient(captured),
     )

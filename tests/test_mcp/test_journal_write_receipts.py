@@ -13,12 +13,11 @@ from rka.api.app import create_app
 from rka.config import RKAConfig
 from rka.mcp.operation_args import QueryNoteWriteReceiptArgs, RecordNoteArgs
 from rka.mcp.verb_dispatch import dispatch_execute, dispatch_execute_typed, dispatch_query_typed
+from tests.test_mcp.shared_patch import patch_shared
 
 
 @pytest_asyncio.fixture
 async def receipt_api(tmp_path, monkeypatch):
-    from rka.mcp import server
-
     app = create_app(
         RKAConfig(
             project_dir=tmp_path,
@@ -37,7 +36,7 @@ async def receipt_api(tmp_path, monkeypatch):
                 headers={"X-RKA-Project": project_id} if project_id else {},
             )
 
-        monkeypatch.setattr(server, "_client", client)
+        patch_shared(monkeypatch, "_client", client)
         async with client("proj_default") as rest:
             yield rest
 
@@ -148,10 +147,10 @@ async def test_transport_timeout_after_commit_recovers_without_a_second_note(
     args = RecordNoteArgs(
         project_id="proj_default", content="Network recovery", request_id="network-1"
     )
-    monkeypatch.setattr(server, "_client", lossy_client)
+    patch_shared(monkeypatch, "_client", lossy_client)
     with pytest.raises(httpx.ReadTimeout):
         await dispatch_execute_typed(args)
-    monkeypatch.setattr(server, "_client", original_client)
+    patch_shared(monkeypatch, "_client", original_client)
     receipt = json.loads(
         await dispatch_query_typed(
             QueryNoteWriteReceiptArgs(
@@ -166,16 +165,14 @@ async def test_transport_timeout_after_commit_recovers_without_a_second_note(
 
 @pytest.mark.asyncio
 async def test_old_backend_key_rejection_never_retries_without_key(monkeypatch):
-    from rka.mcp import server
-
     sent = []
 
     async def old_backend(request):
         sent.append(json.loads(request.content))
         return httpx.Response(422, json={"detail": "request_id: extra field not permitted"})
 
-    monkeypatch.setattr(
-        server,
+    patch_shared(
+        monkeypatch,
         "_client",
         lambda project_id: httpx.AsyncClient(
             transport=httpx.MockTransport(old_backend),

@@ -18,6 +18,7 @@ import pytest
 
 import rka.mcp.server as server
 from tests.test_mcp.tool_errors import tool_error_body, tool_error_body_sync  # noqa: F401
+from tests.test_mcp.shared_patch import patch_shared
 
 _SURFACE_SNIPPET = (
     "import asyncio, json, rka.mcp.server as s;"
@@ -122,7 +123,7 @@ async def test_package_reads_never_contact_api_or_fire_project_hooks(monkeypatch
     def no_client(*args, **kwargs):
         pytest.fail("packaged skill read attempted an API call")
 
-    monkeypatch.setattr(server, "_client", no_client)
+    patch_shared(monkeypatch, "_client", no_client)
     before = set(server._session.session_start_fired_for)
     assert json.loads(await server.rka_list_skills())["skills"]
     for role in ("brain", "executor", "pi", "mcp-credentials"):
@@ -148,7 +149,7 @@ async def test_startup_read_rejects_symlink_escape(tmp_path, monkeypatch) -> Non
         (root / "brain" / "outside.md").symlink_to(outside)
     except OSError:
         pytest.skip("symlink creation unavailable")
-    monkeypatch.setattr(server, "_SKILLS_DIR", root)
+    patch_shared(monkeypatch, "_SKILLS_DIR", root)
     result = await tool_error_body(server.rka_read_skill("brain", "outside.md"))
     assert result["error"] == "skill_file_unavailable"
     assert "must not be returned" not in json.dumps(result)

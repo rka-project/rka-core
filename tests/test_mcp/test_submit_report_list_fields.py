@@ -31,6 +31,7 @@ from rka.models.mission import MissionReportCreate
 
 
 from rka.mcp.server import _report_lines
+from tests.test_mcp.shared_patch import patch_shared
 
 
 class TestNormaliser:
@@ -130,7 +131,7 @@ async def test_typed_submit_report_returns_mission_consistency_readback(
             base_url="http://testserver",
         )
 
-    monkeypatch.setattr(server, "_client", client)
+    patch_shared(monkeypatch, "_client", client)
     result = await server.rka_execute(
         SubmitReportArgs(
             operation="submit_report",

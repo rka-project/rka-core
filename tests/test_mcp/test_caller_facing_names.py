@@ -8,7 +8,8 @@ rka_flag_stale" sends it to a tool that does not exist; the typed form is
 
 Scope, deliberately narrow so the test is precise:
 
-- Python string literals (f-string parts included) in ``rka/mcp/*.py``,
+- Python string literals (f-string parts included) in ``rka/mcp/**/*.py``
+  (the handler modules are under ``rka/mcp/handlers/``),
   ``rka/services/*.py`` and ``rka/api/**/*.py``.
 - A literal fails when it contains an ``rka_<name>`` token that is a
   registry handler which is not a startup tool, or one of the tools removed
@@ -58,7 +59,7 @@ _TOKEN = re.compile(r"\brka_[a-z][a-z0-9_]*\b")
 
 def _sources() -> list[Path]:
     return (
-        sorted((REPO / "rka/mcp").glob("*.py"))
+        sorted((REPO / "rka/mcp").rglob("*.py"))
         + sorted((REPO / "rka/services").glob("*.py"))
         + sorted((REPO / "rka/api").rglob("*.py"))
     )
@@ -118,5 +119,13 @@ def test_the_guard_sees_an_offending_literal(tmp_path, monkeypatch) -> None:
     monkeypatch.setattr("tests.test_mcp.test_caller_facing_names.REPO", tmp_path, raising=True)
     (tmp_path / "rka" / "mcp").mkdir()
     (tmp_path / "rka" / "api").mkdir()
+    # Handlers live in a subpackage since #182; a flat rka/mcp/*.py glob
+    # would miss them.
+    (tmp_path / "rka" / "mcp" / "handlers").mkdir()
+    (tmp_path / "rka" / "mcp" / "handlers" / "planted.py").write_text(
+        'HINT = "call rka_flag_stale instead"\n'
+    )
     offenders = _offenders()
-    assert len(offenders) == 1 and "sample.py:2" in offenders[0]
+    assert len(offenders) == 2
+    assert any("rka/mcp/handlers/planted.py:1" in o for o in offenders)
+    assert any("sample.py:2" in o for o in offenders)

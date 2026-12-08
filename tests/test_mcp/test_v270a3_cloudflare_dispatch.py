@@ -42,6 +42,7 @@ import httpx
 import pytest
 
 import rka.mcp.server as server
+from tests.test_mcp.shared_patch import patch_shared
 from tests.test_mcp.tool_errors import tool_error_body, tool_error_body_sync  # noqa: F401
 
 
@@ -191,7 +192,8 @@ def _install_capture(
     *,
     response_factory=None,
 ) -> _Capture:
-    """Patch server._client (and the session-start hook) so calls go to
+    """Patch _client (and the session-start hook) wherever they are looked
+    up (``patch_shared``; ``server_mod`` is kept for the callers) so calls go to
     an in-process MockTransport whose requests we capture. Returns the
     capture object."""
     cap = _Capture()
@@ -204,12 +206,12 @@ def _install_capture(
             headers={"X-RKA-Project": project_id} if project_id else {},
         )
 
-    monkeypatch.setattr(server_mod, "_client", fake_client)
+    patch_shared(monkeypatch, "_client", fake_client)
 
     async def _noop_fire(_pid):
         return None
 
-    monkeypatch.setattr(server_mod, "_maybe_fire_session_start", _noop_fire)
+    patch_shared(monkeypatch, "_maybe_fire_session_start", _noop_fire)
     return cap
 
 

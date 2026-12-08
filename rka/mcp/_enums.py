@@ -10,7 +10,7 @@ invariant forbids the orchestrator from importing from ``rka``.
 Each name here is a **plain** ``typing.Literal[...]`` alias — NOT
 ``Annotated``. Wrappers like
 ``Annotated[ConfidenceLit, Field(description="...")]`` live at the call
-site (in ``server.py`` verbs) per FastMCP norms; the description belongs
+site (``rka/mcp/core.py``, used by the handlers) per FastMCP norms; the description belongs
 with the parameter, not with the type.
 
 Source of truth (reconcile drift against these files):
