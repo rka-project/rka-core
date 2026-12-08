@@ -3,7 +3,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
 import { Toaster } from "@/components/ui/sonner"
 import { AppLayout } from "@/components/layout/AppLayout"
 import { ProjectSelectionProvider } from "@/components/providers/ProjectSelectionProvider"
-import { ThemeProvider } from "@/hooks/useTheme"
+import { ThemeProvider } from "@/hooks/ThemeProvider"
 
 // Pages
 import Dashboard from "@/pages/Dashboard"
