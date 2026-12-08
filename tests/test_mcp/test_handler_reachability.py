@@ -23,6 +23,7 @@ import rka.mcp.server as server
 from rka.mcp import verb_dispatch
 from rka.mcp.operation_args import ExecuteArgsUnion, QueryArgsUnion
 from rka.mcp.operations_schema import OPERATIONS_SCHEMA
+from tests.test_mcp.shared_patch import patch_shared
 
 _QUERY = TypeAdapter(QueryArgsUnion)
 _EXECUTE = TypeAdapter(ExecuteArgsUnion)
@@ -66,7 +67,7 @@ def reached(monkeypatch) -> dict[str, set[str]]:
             return record
 
         monkeypatch.setitem(record, "fn", recorder())
-    monkeypatch.setattr(server, "_client", lambda *a, **k: _Client())
+    patch_shared(monkeypatch, "_client", lambda *a, **k: _Client())
 
     async def run() -> None:
         for operation, entry in OPERATIONS_SCHEMA.items():

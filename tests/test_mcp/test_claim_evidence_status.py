@@ -11,6 +11,7 @@ from pydantic import ValidationError
 from rka.mcp import server as mcp_server
 from rka.mcp import verb_dispatch
 from rka.mcp.operation_args import ReviewClaimsArgs
+from tests.test_mcp.shared_patch import patch_shared
 
 
 def test_review_args_use_numeric_confidence_and_closed_evidence_status() -> None:
@@ -67,7 +68,7 @@ def captured_requests(monkeypatch) -> list[dict]:
     def client(project_id: str | None = None) -> httpx.AsyncClient:
         return httpx.AsyncClient(transport=transport, base_url="http://testserver")
 
-    monkeypatch.setattr(mcp_server, "_client", client)
+    patch_shared(monkeypatch, "_client", client)
     return calls
 
 

@@ -15,6 +15,7 @@ import pytest_asyncio
 
 from rka.api.app import create_app
 from rka.config import RKAConfig
+from tests.test_mcp.shared_patch import patch_shared
 
 
 HEADERS = {"X-RKA-Project": "proj_default"}
@@ -73,12 +74,12 @@ async def present_env(tmp_path: Path, monkeypatch):
                     timeout=30.0,
                 )
 
-            monkeypatch.setattr(mcp_mod, "_client", fake_client)
+            patch_shared(monkeypatch, "_client", fake_client)
 
             async def _noop_fire(_pid):
                 pass
 
-            monkeypatch.setattr(mcp_mod, "_maybe_fire_session_start", _noop_fire)
+            patch_shared(monkeypatch, "_maybe_fire_session_start", _noop_fire)
 
             r = await client.post(
                 "/api/decisions",

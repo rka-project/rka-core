@@ -9,12 +9,11 @@ from pydantic import TypeAdapter
 from rka.api.app import create_app
 from rka.config import RKAConfig
 from rka.mcp.operation_args import ExecuteArgsUnion
+from tests.test_mcp.shared_patch import patch_shared
 
 
 @pytest_asyncio.fixture
 async def import_api(db, tmp_path, monkeypatch):
-    from rka.mcp import server
-
     config = RKAConfig(data_dir=tmp_path / "data", embeddings_enabled=False, llm_enabled=False)
     app = create_app(config)
     app.state.db = db
@@ -29,7 +28,7 @@ async def import_api(db, tmp_path, monkeypatch):
             headers={"X-RKA-Project": project_id or "proj_default"},
         )
 
-    monkeypatch.setattr(server, "_client", client)
+    patch_shared(monkeypatch, "_client", client)
     return client
 
 

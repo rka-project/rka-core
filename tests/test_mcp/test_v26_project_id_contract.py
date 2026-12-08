@@ -25,7 +25,7 @@ These tests close that gap so the next regression fails loudly:
 1. Per-tool signature contracts — pin the kwarg-only-with-no-default
    shape for the two empirically-affected tools.
 2. AST contract scan — walks every `@tool()`-decorated function in
-   `rka/mcp/server.py`, finds calls to `_client(...)`, and asserts the
+   `rka/mcp/` (server.py and the handler modules), finds calls to `_client(...)`, and asserts the
    call either passes a non-empty argument OR the tool is on the
    explicit `_UNSCOPED_TOOLS_ALLOWLIST`. Catches the regression shape
    automatically for any future tool addition.
@@ -111,8 +111,13 @@ _UNSCOPED_TOOLS_ALLOWLIST: frozenset[str] = frozenset(
 
 def _walk_at_tool_functions():
     """Yield (name, ast_node) for every @tool()-decorated function in
-    rka/mcp/server.py."""
-    src = Path(mcp_server.__file__).read_text()
+    rka/mcp/ (server.py, and the handler modules split out of it in #182)."""
+    for path in sorted(Path(mcp_server.__file__).parent.rglob("*.py")):
+        yield from _tool_functions_in(path)
+
+
+def _tool_functions_in(path: Path):
+    src = path.read_text()
     tree = ast.parse(src)
     for node in ast.walk(tree):
         if not isinstance(node, (ast.AsyncFunctionDef, ast.FunctionDef)):
@@ -138,7 +143,7 @@ def _client_calls(node: ast.AST):
 
 def test_every_scoped_tool_threads_project_id_to_client():
     """Contract scan: every @tool()-decorated function in
-    rka/mcp/server.py that calls _client(...) MUST pass a non-empty
+    rka/mcp/ that calls _client(...) MUST pass a non-empty
     argument (the v2.6 project-scoping contract) UNLESS the function
     name is on the _UNSCOPED_TOOLS_ALLOWLIST. This is the test the
     workflow recommended as the primary recurrence-prevention surface:
@@ -203,7 +208,7 @@ def test_every_scoped_tool_declares_project_id_kwarg():
 
 def test_unscoped_allowlist_only_contains_real_tools():
     """Sanity: every name in _UNSCOPED_TOOLS_ALLOWLIST must correspond
-    to a real @tool()-decorated function in rka/mcp/server.py. If
+    to a real @tool()-decorated function in rka/mcp/. If
     someone renames or removes one of these tools without updating
     the allowlist, the next regression scan would silently exempt a
     non-existent tool."""

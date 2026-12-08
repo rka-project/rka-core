@@ -20,6 +20,7 @@ import rka.mcp.server as server
 from rka.api.app import create_app
 from rka.config import RKAConfig
 from rka.mcp.operations_schema import OPERATIONS_SCHEMA, operation_maturity
+from tests.test_mcp.shared_patch import patch_shared
 
 
 @pytest_asyncio.fixture
@@ -41,8 +42,8 @@ async def backend(tmp_path: Path, monkeypatch):
                 headers["X-RKA-Project"] = project_id
             return httpx.AsyncClient(transport=transport, base_url="http://core", headers=headers)
 
-        monkeypatch.setattr(server, "_client", client)
-        monkeypatch.setattr(server, "_record_entity", lambda *args, **kwargs: None)
+        patch_shared(monkeypatch, "_client", client)
+        patch_shared(monkeypatch, "_record_entity", lambda *args, **kwargs: None)
         async with client() as unscoped:
             project = await unscoped.post("/api/projects", json={"name": "Evidence loop"})
             assert project.status_code == 200, project.text

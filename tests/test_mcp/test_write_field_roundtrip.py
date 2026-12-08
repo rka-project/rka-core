@@ -11,12 +11,11 @@ from pydantic import TypeAdapter
 from rka.api.app import create_app
 from rka.config import RKAConfig
 from rka.mcp.operation_args import ExecuteArgsUnion
+from tests.test_mcp.shared_patch import patch_shared
 
 
 @pytest_asyncio.fixture
 async def field_api(db, tmp_path, monkeypatch):
-    from rka.mcp import server
-
     config = RKAConfig(data_dir=tmp_path / "data", llm_enabled=False, embeddings_enabled=False)
     app = create_app(config)
     app.state.db = db
@@ -31,7 +30,7 @@ async def field_api(db, tmp_path, monkeypatch):
             headers={"X-RKA-Project": project_id or "proj_default"},
         )
 
-    monkeypatch.setattr(server, "_client", client)
+    patch_shared(monkeypatch, "_client", client)
     async with client() as api:
         note = await api.post(
             "/api/notes", json={"content": "Synthetic supporting evidence", "source": "executor"}

@@ -15,8 +15,24 @@ from mcp import types
 
 from rka.mcp.operations_schema import OPERATIONS_SCHEMA
 from tests.test_mcp.test_hidden_failures import error_payload, rpc
+from tests.test_mcp.shared_patch import patch_shared
 
-SERVER_SOURCE = Path(__file__).resolve().parents[2] / "rka" / "mcp" / "server.py"
+MCP_DIR = Path(__file__).resolve().parents[2] / "rka" / "mcp"
+# The code of rka/mcp/server.py now lives in server.py, core.py, prompts.py and
+# handlers/*.py (#182); the guard scans all of them.
+SERVER_SOURCES = [
+    MCP_DIR / "server.py",
+    MCP_DIR / "core.py",
+    MCP_DIR / "prompts.py",
+    *sorted((MCP_DIR / "handlers").glob("*.py")),
+]
+
+
+def _server_tree() -> ast.Module:
+    body = []
+    for path in SERVER_SOURCES:
+        body += ast.parse(path.read_text(encoding="utf-8")).body
+    return ast.Module(body=body, type_ignores=[])
 
 
 def backend(monkeypatch, *, fail=(), queue=(), queue_status=200, timeout_on=None):
@@ -43,14 +59,14 @@ def backend(monkeypatch, *, fail=(), queue=(), queue_status=200, timeout_on=None
             return httpx.Response(200, json=list(queue)[start : start + int(params["limit"])])
         return httpx.Response(200, json={"id": path.rsplit("/", 1)[-1]})
 
-    monkeypatch.setattr(
-        server,
+    patch_shared(
+        monkeypatch,
         "_client",
         lambda project_id=None: httpx.AsyncClient(
             transport=httpx.MockTransport(handle), base_url="http://synthetic"
         ),
     )
-    monkeypatch.setattr(server, "_record_entity", lambda *args, **kwargs: None)
+    patch_shared(monkeypatch, "_record_entity", lambda *args, **kwargs: None)
     return server, requests
 
 
@@ -288,7 +304,7 @@ HTTP_WRITES = {"post", "put", "patch", "delete"}
 
 def test_no_mcp_tool_discards_a_write_response():
     """An awaited write whose response is thrown away cannot report failure."""
-    tree = ast.parse(SERVER_SOURCE.read_text(encoding="utf-8"))
+    tree = _server_tree()
     offenders = []
     for function in ast.walk(tree):
         if not isinstance(function, (ast.AsyncFunctionDef, ast.FunctionDef)):

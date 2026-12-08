@@ -31,6 +31,7 @@ from pydantic import TypeAdapter
 from rka.mcp import server as mcp_server
 from rka.mcp.operation_args import ExecuteArgsUnion
 from rka.models.decision import DecisionCreate
+from tests.test_mcp.shared_patch import patch_shared
 
 
 async def _record_decision(**fields: Any) -> str:
@@ -78,7 +79,7 @@ def captured_requests(monkeypatch) -> list[dict[str, Any]]:
             headers=headers,
         )
 
-    monkeypatch.setattr(mcp_server, "_client", _stub_client)
+    patch_shared(monkeypatch, "_client", _stub_client)
     return captured
 
 

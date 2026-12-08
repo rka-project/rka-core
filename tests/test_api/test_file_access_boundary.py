@@ -11,6 +11,7 @@ from rka.api.app import create_app
 from rka.config import RKAConfig
 from rka.mcp.operation_args import ExecuteArgsUnion, QueryArgsUnion
 from pydantic import TypeAdapter
+from tests.test_mcp.shared_patch import patch_shared
 
 
 @pytest.fixture
@@ -50,7 +51,7 @@ async def file_boundary(db, tmp_path, monkeypatch, server):
             headers={"X-RKA-Project": "proj_default"},
         )
 
-    monkeypatch.setattr(server, "_client", lambda project_id=None: client())
+    patch_shared(monkeypatch, "_client", lambda project_id=None: client())
     return client, inbox, sentinel
 
 
@@ -313,8 +314,8 @@ async def test_server_manifest_cannot_nominate_host_files(
             ingest_calls.append(body)
         return httpx.Response(200, json={})
 
-    monkeypatch.setattr(
-        server,
+    patch_shared(
+        monkeypatch,
         "_client",
         lambda project_id=None: httpx.AsyncClient(
             transport=httpx.MockTransport(respond),

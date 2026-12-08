@@ -21,6 +21,7 @@ from rka.mcp import verb_dispatch
 from rka.mcp.operation_args import ExecuteArgsUnion
 from rka.mcp.operations_schema import OPERATIONS_SCHEMA, operation_maturity
 from rka.mcp.server import _arxiv_search_query
+from tests.test_mcp.shared_patch import patch_shared
 
 _EXECUTE = TypeAdapter(ExecuteArgsUnion)
 
@@ -379,7 +380,7 @@ async def test_an_import_exception_is_reported(network, monkeypatch):
     async def boom(project_id, body):
         return None, "ConnectError: backend down"
 
-    monkeypatch.setattr(server, "_add_search_result", boom)
+    patch_shared(monkeypatch, "_add_search_result", boom)
     result = await call(
         operation="search_arxiv", project_id="prj_x", query="needle", add_to_library=True
     )

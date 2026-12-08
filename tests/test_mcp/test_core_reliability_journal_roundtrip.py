@@ -23,6 +23,7 @@ from rka.mcp.operation_args import (
 )
 from rka.mcp.verb_dispatch import dispatch_execute, dispatch_execute_typed, dispatch_query_typed
 from tests.test_mcp.tool_errors import tool_error_body, tool_error_body_sync  # noqa: F401
+from tests.test_mcp.shared_patch import patch_shared
 
 
 @pytest.mark.asyncio
@@ -140,8 +141,6 @@ async def test_raw_update_dispatch_does_not_silently_drop_capture_mode(mcp_env):
 
 @pytest_asyncio.fixture
 async def mcp_env(tmp_path: Path, monkeypatch):
-    import rka.mcp.server as mcp_server
-
     app = create_app(
         RKAConfig(
             project_dir=tmp_path,
@@ -161,7 +160,7 @@ async def mcp_env(tmp_path: Path, monkeypatch):
                 headers=headers,
             )
 
-        monkeypatch.setattr(mcp_server, "_client", client)
+        patch_shared(monkeypatch, "_client", client)
         async with httpx.AsyncClient(
             transport=transport,
             base_url="http://testserver",
@@ -898,8 +897,8 @@ async def test_bulk_update_does_not_report_success_on_readback_mismatch(
     async def no_session_hook(_project_id):
         return None
 
-    monkeypatch.setattr(mcp_server, "_client", lambda _project_id: MismatchClient())
-    monkeypatch.setattr(mcp_server, "_maybe_fire_session_start", no_session_hook)
+    patch_shared(monkeypatch, "_client", lambda _project_id: MismatchClient())
+    patch_shared(monkeypatch, "_maybe_fire_session_start", no_session_hook)
 
     result = await mcp_server.rka_bulk_update(
         updates=[

@@ -10,8 +10,8 @@ were removed in Core 3.1 (ADR 0019); the "verb" side of each comparison
 now goes through the typed dispatch, which is the only MCP path to the
 handlers.
 
-Strategy: monkeypatch `_client(...)` in `rka.mcp.server` to return an
-in-process httpx.AsyncClient with a MockTransport that records every
+Strategy: patch `_client(...)` wherever it is looked up (``patch_shared``)
+to return an in-process httpx.AsyncClient with a MockTransport that records every
 request. After a handler call and the equivalent typed call, compare the
 captured (method, url, body) triples.
 
@@ -37,6 +37,7 @@ from pydantic import TypeAdapter
 
 from rka.mcp import server as mcp_mod
 from rka.mcp.operation_args import ExecuteArgsUnion
+from tests.test_mcp.shared_patch import patch_shared
 
 _EXECUTE = TypeAdapter(ExecuteArgsUnion)
 
@@ -108,12 +109,12 @@ def captured_calls(monkeypatch):
             headers={"X-RKA-Project": project_id} if project_id else {},
         )
 
-    monkeypatch.setattr(mcp_mod, "_client", fake_client)
+    patch_shared(monkeypatch, "_client", fake_client)
 
     async def _noop_fire(_pid):
         pass
 
-    monkeypatch.setattr(mcp_mod, "_maybe_fire_session_start", _noop_fire)
+    patch_shared(monkeypatch, "_maybe_fire_session_start", _noop_fire)
 
     def set_factory(response_factory) -> None:
         state["factory"] = response_factory

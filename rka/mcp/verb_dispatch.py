@@ -2,7 +2,7 @@
 
 ``dispatch_query_typed`` and ``dispatch_execute_typed`` (bottom of this
 module) route each typed operation to the sub-dispatchers below, which call
-the handler functions defined in rka/mcp/server.py. We never duplicate
+the handler functions defined in rka/mcp/handlers/. We never duplicate
 REST-call code here — we look up the handler in ``_TOOL_REGISTRY`` (the
 internal registry the @tool decorator populates) and invoke it with
 normalized kwargs. Handlers are not MCP tools a client can see.
@@ -55,7 +55,9 @@ def _registry() -> dict:
     """Late-import the registry to avoid circular import at module load.
 
     rka/mcp/server.py imports from this module; this module needs the
-    registry that server.py populates. Late binding sidesteps the cycle.
+    registry that importing server.py populates (the registry lives in
+    rka/mcp/core.py, the handlers in rka/mcp/handlers/). Late binding
+    sidesteps the cycle.
     """
     from rka.mcp.server import _TOOL_REGISTRY
 

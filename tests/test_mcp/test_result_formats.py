@@ -398,7 +398,7 @@ async def test_a_rejected_decision_step_is_a_tool_error(backend):  # noqa: F811
 def test_no_handler_returns_an_error_object_as_a_result():
     """`return json.dumps({"error": ...})` is a failure reported as success."""
     offenders = []
-    for path in sorted((Path(server.__file__).parent).glob("*.py")):
+    for path in sorted((Path(server.__file__).parent).rglob("*.py")):
         for node in ast.walk(ast.parse(path.read_text())):
             if not (isinstance(node, ast.Return) and isinstance(node.value, ast.Call)):
                 continue

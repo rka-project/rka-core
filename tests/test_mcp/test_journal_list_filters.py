@@ -15,6 +15,7 @@ import pytest
 
 from rka.mcp import server
 from rka.mcp.verb_dispatch import dispatch_query
+from tests.test_mcp.shared_patch import patch_shared
 
 PROJECT = "prj_filters"
 
@@ -26,8 +27,8 @@ def _capture(monkeypatch) -> list[httpx.Request]:
         requests.append(request)
         return httpx.Response(200, json=[])
 
-    monkeypatch.setattr(
-        server,
+    patch_shared(
+        monkeypatch,
         "_client",
         lambda project_id=None: httpx.AsyncClient(
             transport=httpx.MockTransport(handler),

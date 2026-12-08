@@ -32,6 +32,7 @@ import pytest
 # underneath. Import via the rka.mcp.server module so we exercise the same
 # code path the MCP harness would.
 from rka.mcp import server as mcp_server
+from tests.test_mcp.shared_patch import patch_shared
 
 
 @pytest.fixture
@@ -77,7 +78,7 @@ def captured_requests(monkeypatch) -> list[dict[str, Any]]:
             headers=headers,
         )
 
-    monkeypatch.setattr(mcp_server, "_client", _stub_client)
+    patch_shared(monkeypatch, "_client", _stub_client)
     return captured
 
 

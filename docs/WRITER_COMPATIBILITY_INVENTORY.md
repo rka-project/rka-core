@@ -17,7 +17,7 @@ Counts were taken on `main` at Core 3.0.1 and will drift.
 | REST | Routes under the four prefixes in `WRITER_REST_PATH_PREFIXES` (`rka/contracts.py`) | 53 operations, marked deprecated in OpenAPI |
 | Services | `manuscript_native.py`, `planning.py`, `manuscript_source.py`, `semantic_patch.py`, `legacy_writer_export.py`, `manuscript.py` | about 10,200 lines |
 | Routes and models | `api/routes/manuscripts.py`, `planning.py`, `semantic_patches.py`, `manuscript_sources.py` and their models | about 2,900 lines |
-| MCP handlers | In `rka/mcp/server.py` | 39 handlers, about 580 lines |
+| MCP handlers | In `rka/mcp/handlers/manuscript.py`, `manuscript_planning.py` and `semantic_patches.py` (in `rka/mcp/server.py` before #182) | 39 handlers, about 580 lines |
 | Tables | 23 `manuscript*` tables and 4 `semantic_patch*` tables, created across 15 migrations | 27 tables |
 | Dashboard | Manuscript Workbench page, three panels, five hooks | about 1,800 lines |
 | Tests | Test files that mention these modules. Tests carrying the `writer` marker are deselected from the Core gate. | 55 files |

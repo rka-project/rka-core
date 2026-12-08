@@ -15,6 +15,7 @@ from rka.api.app import create_app
 from rka.config import RKAConfig
 from rka.models.mission import MissionCreate
 from rka.services.missions import MissionService
+from tests.test_mcp.shared_patch import patch_shared
 
 
 @pytest_asyncio.fixture
@@ -115,8 +116,8 @@ def mock_backend(monkeypatch, *, assignment_status=500, update_status=200, timeo
             base_url="http://synthetic",
         )
 
-    monkeypatch.setattr(server, "_client", client)
-    monkeypatch.setattr(server, "_record_entity", lambda *args, **kwargs: None)
+    patch_shared(monkeypatch, "_client", client)
+    patch_shared(monkeypatch, "_record_entity", lambda *args, **kwargs: None)
     return server, requests
 
 

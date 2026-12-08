@@ -15,6 +15,7 @@ from rka.config import RKAConfig
 from mcp.server.fastmcp.exceptions import ToolError
 
 from rka.mcp.operation_args import QueryCapabilitiesArgs
+from tests.test_mcp.shared_patch import patch_shared
 
 
 async def error_body(awaitable) -> dict:
@@ -83,7 +84,7 @@ async def capability_backend(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
                 base_url="http://testserver",
             )
 
-        monkeypatch.setattr(mcp_server, "_client", fake_client)
+        patch_shared(monkeypatch, "_client", fake_client)
         yield mcp_server
     finally:
         await lifespan.__aexit__(None, None, None)
@@ -153,7 +154,7 @@ async def test_pre_e2_backend_returns_incompatible_backend(monkeypatch: pytest.M
             base_url="http://legacy",
         )
 
-    monkeypatch.setattr(mcp_server, "_client", fake_client)
+    patch_shared(monkeypatch, "_client", fake_client)
     body = await error_body(mcp_server.rka_query(QueryCapabilitiesArgs()))
     assert body["error"] == "incompatible_backend"
     assert body["connector"]["version"] == __version__
@@ -177,7 +178,7 @@ async def test_version_skew_is_visible_but_contract_compatible(
             base_url="http://skewed",
         )
 
-    monkeypatch.setattr(mcp_server, "_client", fake_client)
+    patch_shared(monkeypatch, "_client", fake_client)
     body = json.loads(await mcp_server.rka_query(QueryCapabilitiesArgs()))
     assert body["connector"]["backend_version"] == "2.9.0"
     assert body["connector"]["version_match"] is False
@@ -203,7 +204,7 @@ async def test_valid_manifest_without_required_contract_uses_uniform_error_shape
             base_url="http://future",
         )
 
-    monkeypatch.setattr(mcp_server, "_client", fake_client)
+    patch_shared(monkeypatch, "_client", fake_client)
     body = await error_body(mcp_server.rka_query(QueryCapabilitiesArgs()))
     assert body["error"] == "incompatible_backend"
     assert body["required_contract"] == "rka-core/v1"
@@ -229,7 +230,7 @@ async def test_missing_capability_endpoint_is_actionable_incompatibility(
             base_url="http://legacy",
         )
 
-    monkeypatch.setattr(mcp_server, "_client", fake_client)
+    patch_shared(monkeypatch, "_client", fake_client)
     body = await error_body(mcp_server.rka_query(QueryCapabilitiesArgs()))
     assert body["error"] == "incompatible_backend"
     assert body["rest_status_code"] == status_code
@@ -249,7 +250,7 @@ async def test_unreachable_backend_returns_recovery_hint(monkeypatch: pytest.Mon
             base_url="http://offline",
         )
 
-    monkeypatch.setattr(mcp_server, "_client", fake_client)
+    patch_shared(monkeypatch, "_client", fake_client)
     body = await error_body(mcp_server.rka_query(QueryCapabilitiesArgs()))
     assert body["error"] == "backend_unavailable"
     assert body["connector_version"] == __version__

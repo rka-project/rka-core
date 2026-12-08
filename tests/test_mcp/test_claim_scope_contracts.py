@@ -9,9 +9,9 @@ import httpx
 import pytest
 from pydantic import TypeAdapter, ValidationError
 
-from rka.mcp import server
 from rka.mcp.operation_args import ExecuteArgsUnion, QueryArgsUnion
 from rka.mcp.verb_dispatch import dispatch_execute_typed, dispatch_query_typed
+from tests.test_mcp.shared_patch import patch_shared
 
 
 @pytest.fixture
@@ -48,7 +48,7 @@ def captured_requests(
             base_url="http://testserver",
         )
 
-    monkeypatch.setattr(server, "_client", client)
+    patch_shared(monkeypatch, "_client", client)
     return captured
 
 

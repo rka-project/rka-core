@@ -7,6 +7,7 @@ from pydantic import TypeAdapter, ValidationError
 from rka.mcp import server
 from rka.mcp.operation_args import QueryArgsUnion
 from rka.mcp.operations_schema import OPERATIONS_SCHEMA
+from tests.test_mcp.shared_patch import patch_shared
 
 
 def _install(monkeypatch, embedding, *, status=200, manifest=None, issues=None):
@@ -38,8 +39,8 @@ def _install(monkeypatch, embedding, *, status=200, manifest=None, issues=None):
         }
         return httpx.Response(200, json=data[path])
 
-    monkeypatch.setattr(
-        server,
+    patch_shared(
+        monkeypatch,
         "_client",
         lambda project_id=None: httpx.AsyncClient(
             transport=httpx.MockTransport(handler),
