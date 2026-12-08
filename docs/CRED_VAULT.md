@@ -49,10 +49,10 @@ Default `versions.toml`:
 
 ```toml
 [host.binaries]
-rka = "3.0.0"
+rka = "3.1.0"
 
 [containers]
-"rka-server" = "3.0.0"
+"rka-server" = "3.1.0"
 ```
 
 New defaults track the installed Core package version and do not require Zotero

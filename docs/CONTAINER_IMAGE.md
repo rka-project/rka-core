@@ -92,7 +92,7 @@ Core CI builds the production Dockerfile and invokes:
 ```bash
 python scripts/container_image_smoke.py \
   --image rka-core:ci \
-  --expected-version 3.0.0
+  --expected-version "$(python -c 'from pathlib import Path; from scripts.validate_container_release import project_version; print(project_version(Path("pyproject.toml")))')"
 ```
 
 The smoke test creates one uniquely named, labelled container, publishes no
