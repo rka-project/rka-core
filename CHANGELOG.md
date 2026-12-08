@@ -223,6 +223,14 @@ All notable changes to RKA are documented here. Format loosely follows
 
 ### Changed
 
+- CI lints the frontend (`npm run lint`); the existing findings were cleared.
+- Dashboard, Journal: a card opened because a link pointed at it now follows
+  the focus until you toggle it yourself. It used to stay open after the focus
+  moved to another entry.
+- Dashboard, Research Map: an unsaved cluster review is no longer discarded
+  when the same cluster is refetched in the background. Opening another
+  cluster still starts from that cluster's saved review. A change saved
+  elsewhere shows after the panel is reopened.
 - CI lints Python with `ruff check` (`rka`, `tests`, `scripts`, `plugin`).
   The rule set is named in `pyproject.toml` (`E4`, `E7`, `E9`, `F`), so a ruff
   upgrade no longer changes what is reported. The existing findings were

@@ -1,4 +1,11 @@
-import { useEffect, useMemo, useState } from "react"
+import { useState } from "react"
+import {
+  clusterUpdatePayload,
+  hasClusterDraftChanges,
+  initialClusterDraft,
+  normalizeText,
+  type ClusterDraft,
+} from "@/lib/clusterDraft"
 import type { ReactNode } from "react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
@@ -77,8 +84,6 @@ export default function ResearchMap() {
   const [selectedRQ, setSelectedRQ] = useState<string | null>(null)
   const [selectedCluster, setSelectedCluster] = useState<string | null>(null)
   const [statFilter, setStatFilter] = useState<StatFilter>(null)
-  const [draftConfidence, setDraftConfidence] = useState<ClusterConfidence>("emerging")
-  const [draftSynthesis, setDraftSynthesis] = useState("")
 
   const { data: clusters } = useRQClusters(selectedRQ)
   const {
@@ -86,21 +91,6 @@ export default function ResearchMap() {
     isLoading: isClusterLoading,
     error: clusterError,
   } = useClusterDetail(selectedCluster)
-  const updateCluster = useUpdateCluster()
-
-  useEffect(() => {
-    if (!clusterDetail) return
-    setDraftConfidence(clusterDetail.confidence as ClusterConfidence)
-    setDraftSynthesis(clusterDetail.synthesis ?? "")
-  }, [clusterDetail?.id, clusterDetail?.confidence, clusterDetail?.synthesis])
-
-  const hasDraftChanges = useMemo(() => {
-    if (!clusterDetail) return false
-    return (
-      normalizeText(draftSynthesis) !== normalizeText(clusterDetail.synthesis) ||
-      draftConfidence !== clusterDetail.confidence
-    )
-  }, [clusterDetail, draftConfidence, draftSynthesis])
 
   if (isLoading) {
     return (
@@ -119,29 +109,6 @@ export default function ResearchMap() {
       : allRQs
 
   const selectedRQData = map?.research_questions?.find((rq) => rq.id === selectedRQ) ?? null
-
-  const handleClusterSave = () => {
-    if (!selectedCluster) return
-    const synthesis = normalizeText(draftSynthesis) || null
-    updateCluster.mutate(
-      {
-        clusterId: selectedCluster,
-        data: {
-          confidence: draftConfidence,
-          synthesis,
-          synthesized_by: "brain",
-        },
-      },
-      {
-        onSuccess: () => {
-          toast.success("Cluster review updated")
-        },
-        onError: (error: Error) => {
-          toast.error(error.message)
-        },
-      },
-    )
-  }
 
   return (
     <>
@@ -192,19 +159,10 @@ export default function ResearchMap() {
               </p>
             </div>
           ) : clusterDetail ? (
-            <ClusterDetailPanel
-              cluster={clusterDetail}
-              draftConfidence={draftConfidence}
-              draftSynthesis={draftSynthesis}
-              hasDraftChanges={hasDraftChanges}
-              isSaving={updateCluster.isPending}
-              onConfidenceChange={(value) => {
-                if (!value) return
-                setDraftConfidence(value as ClusterConfidence)
-              }}
-              onSave={handleClusterSave}
-              onSynthesisChange={setDraftSynthesis}
-            />
+            // Keyed by cluster: opening another cluster mounts a fresh editor
+            // with that cluster's saved review. A background refetch of the
+            // same cluster does not remount, so it cannot discard an unsaved edit.
+            <ClusterEditor key={clusterDetail.id} cluster={clusterDetail} />
           ) : null}
         </SheetContent>
       </Sheet>
@@ -489,6 +447,41 @@ function ResearchMapOverview({
         </div>
       )}
     </div>
+  )
+}
+
+function ClusterEditor({ cluster }: { cluster: ResearchMapClusterDetail }) {
+  const [draft, setDraft] = useState<ClusterDraft>(() => initialClusterDraft(cluster))
+  const updateCluster = useUpdateCluster()
+
+  const handleSave = () => {
+    updateCluster.mutate(
+      { clusterId: cluster.id, data: clusterUpdatePayload(draft) },
+      {
+        onSuccess: () => {
+          toast.success("Cluster review updated")
+        },
+        onError: (error: Error) => {
+          toast.error(error.message)
+        },
+      },
+    )
+  }
+
+  return (
+    <ClusterDetailPanel
+      cluster={cluster}
+      draftConfidence={draft.confidence}
+      draftSynthesis={draft.synthesis}
+      hasDraftChanges={hasClusterDraftChanges(draft, cluster)}
+      isSaving={updateCluster.isPending}
+      onConfidenceChange={(value) => {
+        if (!value) return
+        setDraft((current) => ({ ...current, confidence: value as ClusterConfidence }))
+      }}
+      onSave={handleSave}
+      onSynthesisChange={(synthesis) => setDraft((current) => ({ ...current, synthesis }))}
+    />
   )
 }
 
@@ -852,10 +845,6 @@ function ClaimSourceLink({ entryId }: { entryId: string }) {
 
 function EmptyState({ text }: { text: string }) {
   return <p className="text-sm text-muted-foreground">{text}</p>
-}
-
-function normalizeText(value: string | null | undefined) {
-  return value?.trim() ?? ""
 }
 
 function formatReviewContext(context: unknown): string[] {

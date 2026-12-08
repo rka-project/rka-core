@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react"
+import { resolveExpanded, toggledChoice } from "@/lib/expansion"
 import { useSearchParams } from "react-router-dom"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
@@ -159,14 +160,11 @@ function JournalCard({
   highlighted?: boolean
   forceExpanded?: boolean
 }) {
-  const [expanded, setExpanded] = useState(forceExpanded)
+  // Null until the user toggles this card; until then it follows the focus.
+  const [userExpanded, setUserExpanded] = useState<boolean | null>(null)
+  const expanded = resolveExpanded(userExpanded, forceExpanded)
   const isLong = entry.content.length > 200
   const cardRef = useRef<HTMLDivElement | null>(null)
-
-  useEffect(() => {
-    if (!forceExpanded) return
-    setExpanded(true)
-  }, [forceExpanded])
 
   useEffect(() => {
     if (!highlighted) return
@@ -179,7 +177,7 @@ function JournalCard({
         className={`relative cursor-pointer transition-colors hover:bg-muted/50 ${
           highlighted ? "ring-2 ring-primary/30 bg-primary/5" : expanded ? "ring-1 ring-primary/20" : ""
         }`}
-        onClick={() => setExpanded(!expanded)}
+        onClick={() => setUserExpanded(toggledChoice(expanded))}
       >
         {/* Timeline dot */}
         <div className="absolute -left-[25px] top-4 h-2.5 w-2.5 rounded-full border-2 border-primary bg-background" />

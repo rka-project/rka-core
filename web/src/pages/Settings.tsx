@@ -416,6 +416,12 @@ function EmbeddingsConfigCard() {
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [activeJobId, setActiveJobId] = useState<string | null>(null)
 
+  // Kept as an effect on purpose. Six fields are seeded together from the
+  // loaded config, and the API key is deliberately blanked. Remounting the form
+  // by key instead would also reset the re-embed progress held in this
+  // component. react-hooks/set-state-in-effect would flag this; it is not
+  // reported because the suppression further down makes the compiler-based
+  // rules skip this component. The extra render is harmless here.
   useEffect(() => {
     if (!config) return
     setBackend(config.backend)
@@ -448,6 +454,9 @@ function EmbeddingsConfigCard() {
       if (backfill.state === "complete") toast.success("Re-embed complete")
       else toast.error(`Re-embed failed: ${backfill.error ?? "unknown"}`)
     }
+    // Only the state transition matters. Depending on the whole `backfill`
+    // object would repeat the toast on every poll that returns the same state.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [backfill?.state])
 
   const buildPayload = (): EmbeddingConfigT => {
