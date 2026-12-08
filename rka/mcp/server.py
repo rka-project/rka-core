@@ -48,10 +48,10 @@ from datetime import (  # noqa: E402, F401
 from functools import (  # noqa: E402, F401
     wraps,
 )
-from mcp.server.fastmcp import (  # noqa: E402, F401
+from mcp.server.mcpserver import (  # noqa: E402, F401
     Context as _MCPContext,
 )
-from mcp.server.fastmcp.exceptions import (  # noqa: E402, F401
+from mcp.server.mcpserver.exceptions import (  # noqa: E402, F401
     ToolError,
 )
 from mcp.types import (  # noqa: E402, F401
@@ -89,6 +89,7 @@ from rka.mcp.embedding_status import (  # noqa: E402, F401
 )
 from rka.mcp.local_transport import (  # noqa: E402, F401
     LocalOnlyFastMCP,
+    LocalOnlyMCPServer,
 )
 from rka.mcp.result import (  # noqa: E402, F401
     error_result,
@@ -100,11 +101,11 @@ from rka.models.mission import (  # noqa: E402, F401
 )
 from rka.mcp.core import (  # noqa: E402, F401
     _client,
-    _compact_registered_schema,
     _format_validation_detail,
     _live_prompt_banner,
     _maybe_fire_session_start,
     _parse_skill_frontmatter,
+    _published,
     _raise_with_detail,
     _read_skill,
     _record_entity,
@@ -130,6 +131,7 @@ from rka.mcp.core import (  # noqa: E402, F401
     MCPSessionState,
     MissionStatusLiteral,
     RKA_INSTRUCTIONS,
+    RKAMCPServer,
     SkillNameLiteral,
     SourceLiteral,
     tool,

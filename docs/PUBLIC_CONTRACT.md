@@ -146,7 +146,8 @@ hold for every tool.
   gains a `notices` array, and prose gets a final line
   `notices: <json array>`. A JSON array result is returned unchanged, so
   existing callers that parse it keep working; for those the notice is only
-  the MCP log message, which most clients do not show to the model.
+  the MCP log message, which most clients do not show to the model, and
+  which a connection negotiated at protocol 2026-07-28 does not carry.
 
 ## Project scope
 

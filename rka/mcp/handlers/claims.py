@@ -10,7 +10,7 @@ from __future__ import annotations
 import httpx
 import json
 
-from mcp.server.fastmcp.exceptions import (
+from mcp.server.mcpserver.exceptions import (
     ToolError,
 )
 from typing import (

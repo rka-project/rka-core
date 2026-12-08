@@ -9,7 +9,7 @@ When working here you are modifying the tool itself, not using it for research.
 
 | Layer | Technology |
 |---|---|
-| MCP server | `rka/mcp/server.py` — FastMCP, stdio, thin HTTP proxy to REST; startup tools and the stable import path. Shared runtime (`mcp` instance, `tool()`, `_TOOL_REGISTRY`, `_client`, helpers) in `rka/mcp/core.py`; internal handlers in `rka/mcp/handlers/` (one module per domain); prompts in `rka/mcp/prompts.py` |
+| MCP server | `rka/mcp/server.py` — MCP SDK 2.x `MCPServer` (formerly FastMCP), stdio, thin HTTP proxy to REST; startup tools and the stable import path. Shared runtime (`mcp` instance, `tool()`, `_TOOL_REGISTRY`, `_client`, helpers) in `rka/mcp/core.py`; internal handlers in `rka/mcp/handlers/` (one module per domain); prompts in `rka/mcp/prompts.py` |
 | REST API | `rka/api/` — FastAPI, mounted under `/api/` |
 | Services | `rka/services/` — all business logic, shared by MCP + REST |
 | DB | SQLite + FTS5 + sqlite-vec, schema in `rka/db/schema.sql` |

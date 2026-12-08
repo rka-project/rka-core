@@ -79,7 +79,7 @@ async def _startup_text() -> dict[str, str]:
     texts = {"RKA_INSTRUCTIONS": server.RKA_INSTRUCTIONS}
     for tool in await server.mcp.list_tools():
         texts[tool.name] = tool.description or ""
-        texts[f"{tool.name}.inputSchema"] = json.dumps(tool.inputSchema)
+        texts[f"{tool.name}.input_schema"] = json.dumps(tool.input_schema)
     for prompt in await server.mcp.list_prompts():
         if prompt.arguments:
             continue
@@ -130,7 +130,7 @@ async def test_startup_text_names_only_tools_that_exist() -> None:
     for name, text in texts.items():
         # Prompts and schemas also carry rka_-prefixed words that are not tool
         # names (tags, field values), so only instructions and descriptions.
-        if name.startswith("prompt:") or name.endswith(".inputSchema"):
+        if name.startswith("prompt:") or name.endswith(".input_schema"):
             continue
         for mentioned in set(re.findall(r"\brka_[a-z_]+\b", text)):
             assert mentioned in known, f"{name} mentions unknown tool {mentioned}"

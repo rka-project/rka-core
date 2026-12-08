@@ -6,7 +6,6 @@ import json
 from typing import get_args
 
 import pytest
-from mcp import types
 from pydantic import TypeAdapter, ValidationError
 
 import rka.mcp.server as server
@@ -14,6 +13,7 @@ from rka.contracts import CORE
 from rka.mcp.dispatch_profile import active_union, compat_operations_enabled, hidden_operations
 from rka.mcp.operation_args import ExecuteArgsUnion, QueryArgsUnion
 from rka.mcp.operations_schema import OPERATIONS_SCHEMA, operation_contract_disposition
+from tests.test_mcp.protocol_call import call_tool
 
 # Compact JSON bytes of tools/list for the startup tools (five since 3.1). Raise the
 # ceiling only with a measured reason; every byte here is paid at the start of
@@ -115,21 +115,19 @@ def test_hidden_operation_is_rejected_with_the_way_back(operation):
 
 
 async def test_hidden_operation_call_is_a_short_tool_error():
-    request = types.CallToolRequest(
-        params=types.CallToolRequestParams(
-            name="rka_execute",
-            arguments={
-                "args": {
-                    "operation": "create_manuscript",
-                    "project_id": "prj_x",
-                    "title": "synthetic",
-                }
-            },
-        )
+    result = await call_tool(
+        server.mcp,
+        "rka_execute",
+        {
+            "args": {
+                "operation": "create_manuscript",
+                "project_id": "prj_x",
+                "title": "synthetic",
+            }
+        },
     )
-    result = (await server.mcp._mcp_server.request_handlers[types.CallToolRequest](request)).root
     text = "\n".join(block.text for block in result.content)
-    assert result.isError
+    assert result.is_error
     assert "frozen Writer compatibility operation" in text
     assert "RKA_COMPAT_OPERATIONS=1" in text
     assert len(text) < 700

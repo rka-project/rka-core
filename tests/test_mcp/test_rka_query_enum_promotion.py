@@ -30,7 +30,7 @@ def _tool(name: str):
 def _params(name: str) -> dict[str, Any]:
     t = _tool(name)
     assert t is not None, f"{name!r} not on tools/list"
-    return t.inputSchema
+    return t.input_schema
 
 
 def _enum_for(name: str, param: str) -> list[str]:

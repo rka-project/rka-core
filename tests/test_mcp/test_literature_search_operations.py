@@ -21,6 +21,7 @@ from rka.mcp import verb_dispatch
 from rka.mcp.operation_args import ExecuteArgsUnion
 from rka.mcp.operations_schema import OPERATIONS_SCHEMA, operation_maturity
 from rka.mcp.server import _arxiv_search_query
+from tests.test_mcp.protocol_call import call_tool
 from tests.test_mcp.shared_patch import patch_shared
 
 _EXECUTE = TypeAdapter(ExecuteArgsUnion)
@@ -225,11 +226,7 @@ def network(monkeypatch):
 
 
 async def call(**arguments) -> types.CallToolResult:
-    request = types.CallToolRequest(
-        params=types.CallToolRequestParams(name="rka_execute", arguments={"args": arguments})
-    )
-    handler = server.mcp._mcp_server.request_handlers[types.CallToolRequest]
-    return (await handler(request)).root
+    return await call_tool(server.mcp, "rka_execute", {"args": arguments})
 
 
 def text_of(result: types.CallToolResult) -> str:
@@ -250,7 +247,7 @@ async def test_semantic_scholar_lists_without_writing(network):
         year_min=2023,
         fields_of_study=["Computer Science", "Physics"],
     )
-    assert not result.isError, text_of(result)
+    assert not result.is_error, text_of(result)
     assert "Found 3 papers" in text_of(result)
     (search,) = [r for r in requests if r.url.host == "api.semanticscholar.org"]
     params = search.url.params
@@ -270,7 +267,7 @@ async def test_semantic_scholar_imports_only_the_first_n(network):
         add_to_library=True,
         import_top_n=2,
     )
-    assert not result.isError, text_of(result)
+    assert not result.is_error, text_of(result)
     posts = literature_posts(requests)
     assert [json.loads(p.content)["title"] for p in posts] == ["Paper 0", "Paper 1"]
     assert all(p.headers["X-RKA-Project"] == "prj_x" for p in posts)
@@ -288,7 +285,7 @@ async def test_arxiv_passes_sort_and_year_and_imports(network):
         sort_by="submittedDate",
         add_to_library=True,
     )
-    assert not result.isError, text_of(result)
+    assert not result.is_error, text_of(result)
     (search,) = [r for r in requests if r.url.host == "export.arxiv.org"]
     params = search.url.params
     assert params["sortBy"] == "submittedDate"
@@ -306,7 +303,7 @@ async def test_a_failed_search_is_a_tool_error(network, operation, source):
     requests, state = network
     state["fail"] = True
     result = await call(operation=operation, project_id="prj_x", query="needle")
-    assert result.isError
+    assert result.is_error
     text = text_of(result)
     body = json.loads(text[text.index("{") :])
     assert body["error"] == "literature_search_failed"
@@ -326,7 +323,7 @@ async def test_all_imports_failing_is_a_tool_error(network, operation):
     result = await call(
         operation=operation, project_id="prj_x", query="needle", add_to_library=True
     )
-    assert result.isError
+    assert result.is_error
     text = text_of(result)
     body = json.loads(text[text.index("{") :])
     assert body["error"] == "literature_import_failed"
@@ -343,7 +340,7 @@ async def test_partial_import_names_each_failure(network, operation):
     result = await call(
         operation=operation, project_id="prj_x", query="needle", add_to_library=True
     )
-    assert not result.isError, text_of(result)
+    assert not result.is_error, text_of(result)
     text = text_of(result)
     assert "Added 2 of 3 papers to library" in text
     assert "HTTP 422: synthetic 422" in text
@@ -355,7 +352,7 @@ async def test_all_imports_succeeding_reads_as_before(network, operation):
     result = await call(
         operation=operation, project_id="prj_x", query="needle", add_to_library=True
     )
-    assert not result.isError
+    assert not result.is_error
     text = text_of(result)
     assert "✅ Added 3 papers to library" in text
     assert "Not added" not in text
@@ -370,7 +367,7 @@ async def test_arxiv_imports_only_the_first_n(network):
         add_to_library=True,
         import_top_n=2,
     )
-    assert not result.isError, text_of(result)
+    assert not result.is_error, text_of(result)
     posts = literature_posts(requests)
     assert [json.loads(p.content)["title"] for p in posts] == ["Preprint 0", "Preprint 1"]
     assert "Added 2 papers to library" in text_of(result)
@@ -384,7 +381,7 @@ async def test_an_import_exception_is_reported(network, monkeypatch):
     result = await call(
         operation="search_arxiv", project_id="prj_x", query="needle", add_to_library=True
     )
-    assert result.isError
+    assert result.is_error
     assert "ConnectError: backend down" in text_of(result)
 
 
