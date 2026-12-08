@@ -37,7 +37,6 @@ import ast
 import inspect
 from pathlib import Path
 
-import pytest
 
 from rka.mcp import server as mcp_server
 

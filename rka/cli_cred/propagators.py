@@ -314,7 +314,7 @@ def propagate_rka_server(
     if not apply:
         result.status = "would_change"
         result.changes = changes
-        result.summary = f"would PUT /api/config/zotero (probes Zotero before persist)"
+        result.summary = "would PUT /api/config/zotero (probes Zotero before persist)"
         return result
 
     try:

@@ -92,6 +92,18 @@ rka = [
 line-length = 100
 target-version = "py311"
 
+[tool.ruff.lint]
+# Named explicitly. Without a selection, the default set is whatever the
+# installed ruff ships, so the same command reported 62 findings on one
+# release and 1630 on a later one.
+select = ["E4", "E7", "E9", "F"]
+
+[tool.ruff.lint.per-file-ignores]
+# A test that imports a pytest fixture and takes it as a parameter is flagged
+# as redefining the import. That is how fixtures are shared between modules.
+"tests/**" = ["F811"]
+"plugin/tests/**" = ["F811"]
+
 # Security floors for packages already present in a selected profile. These
 # constraints do not install optional document/embedding packages into base Core.
 # The locked supported profiles are audited in CI; see docs/DEPENDENCY_SECURITY.md.

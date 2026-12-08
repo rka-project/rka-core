@@ -752,7 +752,7 @@ class LLMClient:
         if existing_claims:
             limit = 50 if self.ctx >= 128_000 else 20 if self.ctx >= 32_000 else 10
             dedup_hint = (
-                f"\n\nAlready extracted claims (do NOT duplicate these):\n"
+                "\n\nAlready extracted claims (do NOT duplicate these):\n"
                 + "\n".join(f"- {c}" for c in existing_claims[:limit])
             )
         return await self.extract(

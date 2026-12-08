@@ -2536,7 +2536,6 @@ async def rka_search(
         entity_types: Filter by type — decision | literature | journal | mission
         limit: Max results
     """
-    session = _session
     async with _client(project_id) as c:
         body = {"query": query, "entity_types": entity_types, "limit": limit}
         r = await c.post("/api/search", json=body)
@@ -7896,7 +7895,7 @@ async def rka_get_reference_validation_status(
 # block, which threads NotificationOptions(tools_changed=True) into
 # create_initialization_options().
 
-from mcp.server.fastmcp import Context as _MCPContext
+from mcp.server.fastmcp import Context as _MCPContext  # noqa: E402
 
 
 @tool(tier=_TIER_ALWAYS_ON, category="navigator")
@@ -8079,8 +8078,8 @@ async def rka_help(name: str) -> str:
 # patch is at module load so importing tests that use the FastMCP
 # instance see the same behavior as the production stdio entry point.
 
-from mcp.server.lowlevel.server import NotificationOptions as _NotificationOptions
-from mcp.server.stdio import stdio_server as _stdio_server
+from mcp.server.lowlevel.server import NotificationOptions as _NotificationOptions  # noqa: E402
+from mcp.server.stdio import stdio_server as _stdio_server  # noqa: E402
 
 
 async def _run_stdio_async_with_list_changed(self) -> None:
@@ -8155,7 +8154,7 @@ mcp._mcp_server.create_initialization_options = _create_init_with_list_changed
 #     TOP-LEVEL kwargs so the Annotated[Literal] promotion survives
 #     and FastMCP can render them into inputSchema.
 
-from typing import Literal as _Literal
+from typing import Literal as _Literal  # noqa: E402
 
 # Discriminator literals — kept inline (vs an _enums.py addition) so the
 # verb-surface is self-contained and reviewable in one place.
@@ -9184,7 +9183,7 @@ async def rka_session(
 #   * rka_record_literature with action='process_paper' uses lit_id
 #     so the journal entry has derived_from links to the source paper.
 
-from rka.mcp.verb_dispatch import (
+from rka.mcp.verb_dispatch import (  # noqa: E402
     _OMITTED_VERBATIM,
     dispatch_record_literature as _dispatch_record_literature,
     dispatch_mission as _dispatch_mission,
@@ -9194,7 +9193,7 @@ from rka.mcp.verb_dispatch import (
     EXECUTE_OPERATIONS as _EXECUTE_OPERATIONS,
 )
 
-from rka.mcp._enums import LitStatusLit as _LitStatusLit
+from rka.mcp._enums import LitStatusLit as _LitStatusLit  # noqa: E402
 
 
 # Action discriminator literals — kept inline alongside the verb so the
@@ -9608,9 +9607,8 @@ async def rka_review(
 # enum values, required/optional fields, and any provenance
 # requirements. Schema sourced from rka/mcp/operations_schema.py.
 
-from rka.mcp.operations_schema import (
+from rka.mcp.operations_schema import (  # noqa: E402
     dispatch_describe as _dispatch_describe,
-    OPERATIONS_SCHEMA as _OPERATIONS_SCHEMA,
 )
 
 

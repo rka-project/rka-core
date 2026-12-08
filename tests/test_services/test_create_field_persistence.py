@@ -46,7 +46,7 @@ from rka.models.claim import (
 from rka.models.decision import DecisionCreate
 from rka.models.journal import JournalEntryCreate
 from rka.models.literature import LiteratureCreate
-from rka.models.mission import MissionCreate, MissionReportCreate, MissionTask
+from rka.models.mission import MissionCreate, MissionReportCreate
 from rka.models.project import ProjectCreate
 from rka.models.review_queue import ReviewItemCreate
 from rka.models.topic import TopicCreate

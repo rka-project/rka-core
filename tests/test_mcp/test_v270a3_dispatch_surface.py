@@ -376,7 +376,6 @@ def test_describe_returns_useful_schema_for_read_op() -> None:
 def test_describe_unknown_operation_returns_structured_error() -> None:
     """Unknown operations don't crash — they return a structured
     {error, hint} JSON so the LLM caller can self-correct."""
-    import asyncio
     server = _reimport_server("0")
     data = tool_error_body_sync(server.rka_describe(operation="not_a_real_op"))
     assert data.get("error") == "unknown_operation", (
@@ -474,7 +473,7 @@ def test_execute_operation_enum_includes_load_bearing_ops() -> None:
     write operation that callers (CLAUDE.md, orchestrator, skills)
     reference. Drift here means a write surface was silently
     dropped from the dispatch table."""
-    server = _reimport_server("0")
+    _reimport_server("0")
     # Pull the canonical write-ops tuple from verb_dispatch (single
     # source of truth, declared at rka/mcp/verb_dispatch.py:1679).
     from rka.mcp.verb_dispatch import EXECUTE_OPERATIONS

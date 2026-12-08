@@ -27,23 +27,20 @@ from pydantic import ValidationError
 
 from rka.infra.database import Database
 from rka.models.claim import (
-    ClaimCreate, ClaimUpdate,
-    EvidenceClusterCreate, EvidenceClusterUpdate,
+    ClaimUpdate,
+    EvidenceClusterUpdate,
 )
 from rka.models.decision import DecisionCreate, DecisionUpdate
 from rka.models.journal import JournalEntryCreate, JournalEntryUpdate
 from rka.models.literature import LiteratureCreate, LiteratureUpdate
 from rka.models.mission import MissionCreate, MissionUpdate, MissionTask
 from rka.models.project import ProjectCreate
-from rka.models.topic import TopicCreate, TopicUpdate
-from rka.services.claims import ClaimService
-from rka.services.clusters import ClusterService
+from rka.models.topic import TopicUpdate
 from rka.services.decisions import DecisionService
 from rka.services.literature import LiteratureService
 from rka.services.missions import MissionService
 from rka.services.notes import NoteService
 from rka.services.project import ProjectService
-from rka.services.topics import TopicService
 
 
 PROJECT_ID = "proj_test_persistence"

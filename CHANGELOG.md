@@ -223,6 +223,11 @@ All notable changes to RKA are documented here. Format loosely follows
 
 ### Changed
 
+- CI lints Python with `ruff check` (`rka`, `tests`, `scripts`, `plugin`).
+  The rule set is named in `pyproject.toml` (`E4`, `E7`, `E9`, `F`), so a ruff
+  upgrade no longer changes what is reported. The existing findings were
+  cleared: unused imports and variables, and f-strings without placeholders.
+  No behaviour changes.
 - **MCP failures are tool errors.** A handler-level failure used to come back
   as a successful result whose text was `{"error": ...}`, with `isError`
   false. It is now an MCP tool error (`isError: true`) with the same JSON

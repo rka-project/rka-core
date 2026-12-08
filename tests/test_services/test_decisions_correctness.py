@@ -20,7 +20,6 @@ from __future__ import annotations
 
 import asyncio
 
-import pytest
 import pytest_asyncio
 
 from rka.infra.database import Database

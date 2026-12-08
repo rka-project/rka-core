@@ -196,6 +196,7 @@ def test_save_validates_config_is_pydantic_model_instance(tmp_path: Path):
     svc = EmbeddingConfigService(config_dir=tmp_path)
     with pytest.raises(Exception):  # Pydantic ValidationError or similar
         EmbeddingConfig.model_validate({"backend": "magic-unknown", "config": {}})
+    assert not svc.config_path.exists()
 
 
 # ---------------------------------------------------------------------------

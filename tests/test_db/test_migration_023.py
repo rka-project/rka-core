@@ -18,7 +18,6 @@ from pathlib import Path
 
 import aiosqlite
 import pytest
-import pytest_asyncio
 
 from rka.infra.database import Database
 

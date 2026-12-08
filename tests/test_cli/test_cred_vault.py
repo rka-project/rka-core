@@ -7,8 +7,6 @@ via monkeypatch.setenv to a tmp_path-anchored directory.
 from __future__ import annotations
 
 import json
-import os
-import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -17,17 +15,13 @@ from click.testing import CliRunner
 
 from rka.cli import main
 from rka.cli_cred import probes as probes_mod
-from rka.cli_cred import propagators as propagators_mod
 from rka.cli_cred.manifest import (
     DEFAULT_MANIFEST,
     Manifest,
     Versions,
     load_manifest,
-    load_versions,
     render_manifest,
     render_versions,
-    write_default_manifest,
-    write_default_versions,
 )
 from rka.cli_cred.probes import (
     PROBE_FAIL,
@@ -48,13 +42,10 @@ from rka.cli_cred.propagators import (
     propagate_rka_server,
 )
 from rka.cli_cred.vault import (
-    Dotenv,
-    DotenvLine,
     atomic_write_text,
     creds_path,
     ensure_vault_dir,
     file_mode,
-    load_dotenv,
     manifest_path,
     parse_dotenv,
     save_dotenv,
