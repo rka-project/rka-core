@@ -174,7 +174,7 @@ def test_role_skill_points_at_templates(role: str) -> None:
     assert "templates/README.md" in text, f"{role}/SKILL.md does not point at the templates"
 
 
-def test_executor_procedure_documents_recovery_and_tag_filter_caveat() -> None:
+def test_executor_procedure_documents_recovery_and_tag_filter() -> None:
     text = _read(SKILLS / "executor" / "workflows.md")
     section = text.split("## Evidence-led research workflow (RWF v0)", 1)[1]
     for needle in (
