@@ -32,19 +32,29 @@ def _failure_reason(response: httpx.Response) -> str:
     except Exception:
         detail = None
     text = detail if isinstance(detail, str) and detail else response.text[:200]
-    reason = f"HTTP {response.status_code}: {text or 'no detail'}"
-    if response.status_code == 500:
-        # The literature route answers a DOI already in the project with an
-        # unexplained 500 (the per-project unique DOI index).
-        reason += " (a DOI already in this project's library also answers 500)"
-    return reason
+    return f"HTTP {response.status_code}: {text or 'no detail'}"
 
 
-async def _add_search_result(project_id: str, body: dict) -> tuple[str | None, str | None]:
+def _doi_conflict_holder(response: httpx.Response) -> str | None:
+    """The id of the entry holding the DOI, when the create answered that 409."""
+    if response.status_code != 409:
+        return None
+    try:
+        body = response.json()
+    except Exception:
+        return None
+    if not isinstance(body, dict) or body.get("error") != "literature_doi_conflict":
+        return None
+    existing_id = body.get("existing_id")
+    return existing_id if isinstance(existing_id, str) and existing_id else None
+
+
+async def _add_search_result(project_id: str, body: dict) -> tuple[str, str]:
     """Create one literature entry from a search result.
 
-    Returns ``(lit_id, None)`` on success and ``(None, reason)`` otherwise, so
-    the caller can report every paper that was not added.
+    Returns ``("added", lit_id)``, ``("present", existing_id)`` when the DOI is
+    already in this project's library, or ``("failed", reason)``, so the
+    caller can report every paper that was not added.
     """
     try:
         async with _client(project_id) as c:
@@ -52,13 +62,38 @@ async def _add_search_result(project_id: str, body: dict) -> tuple[str | None, s
                 "/api/literature", json={k: v for k, v in body.items() if v is not None}
             )
     except Exception as exc:
-        return None, f"{type(exc).__name__}: {exc}" if str(exc) else type(exc).__name__
+        return "failed", f"{type(exc).__name__}: {exc}" if str(exc) else type(exc).__name__
     if resp.status_code == 201:
         try:
-            return resp.json()["id"], None
+            return "added", resp.json()["id"]
         except Exception:
-            return None, "HTTP 201 without an entry id"
-    return None, _failure_reason(resp)
+            return "failed", "HTTP 201 without an entry id"
+    existing_id = _doi_conflict_holder(resp)
+    if existing_id:
+        return "present", existing_id
+    return "failed", _failure_reason(resp)
+
+
+def _record_import(
+    lines: list[str],
+    outcome: tuple[str, str],
+    *,
+    title: str,
+    added: list[str],
+    present: list[str],
+    failures: list[dict[str, str]],
+) -> None:
+    """Add one paper's import outcome to the listing and the tallies."""
+    status, value = outcome
+    if status == "added":
+        added.append(value)
+        lines.append(f"   → Added as {value}")
+    elif status == "present":
+        present.append(value)
+        lines.append(f"   → Already in library: {value}")
+    else:
+        failures.append({"title": title, "reason": value or "unknown"})
+        lines.append(f"   → Not added: {value}")
 
 
 def _import_outcome(
@@ -67,11 +102,16 @@ def _import_outcome(
     source: str,
     results: int,
     added: list[str],
+    present: list[str],
     failures: list[dict[str, str]],
 ) -> str:
-    """Finish a search result: report the import, or fail if nothing was added."""
-    attempted = len(added) + len(failures)
-    if attempted and not added:
+    """Finish a search result: report the import, or fail if nothing reached the library.
+
+    A paper whose DOI is already in the library is not a failure: it is
+    counted apart from both the papers added and the papers not added.
+    """
+    attempted = len(added) + len(present) + len(failures)
+    if attempted and not added and not present:
         # Every attempted import failed: report it as a tool error (#183),
         # never as a listing that reads like success.
         return error_result(
@@ -84,11 +124,19 @@ def _import_outcome(
                 "failures": failures,
             }
         )
-    if failures:
-        lines.append(f"\n⚠️ Added {len(added)} of {attempted} papers to library. Not added:")
-        lines.extend(f"  - {f['title']}: {f['reason']}" for f in failures)
-    elif added:
+    if not attempted:
+        return "\n".join(lines)
+    if not present and not failures:
         lines.append(f"\n✅ Added {len(added)} papers to library")
+        return "\n".join(lines)
+    summary = f"Added {len(added)} of {attempted} papers to library"
+    if present:
+        summary += f"; {len(present)} already in library"
+    if failures:
+        lines.append(f"\n⚠️ {summary}. Not added:")
+        lines.extend(f"  - {f['title']}: {f['reason']}" for f in failures)
+    else:
+        lines.append(f"\n✅ {summary}")
     return "\n".join(lines)
 
 
@@ -179,6 +227,7 @@ async def rka_search_semantic_scholar(
 
     lines = [f"Found {data.get('total', len(papers))} papers (showing {len(papers)}):"]
     added_ids: list[str] = []
+    present_ids: list[str] = []
     failures: list[dict[str, str]] = []
 
     # v2.7.0a2 Decision 2 (Option C): import_top_n caps the slice of
@@ -204,7 +253,7 @@ async def rka_search_semantic_scholar(
 
         if add_to_library and id(p) in import_set:
             title = p.get("title", "Untitled")
-            lit_id, reason = await _add_search_result(
+            outcome = await _add_search_result(
                 project_id,
                 {
                     "title": title,
@@ -217,18 +266,21 @@ async def rka_search_semantic_scholar(
                     "added_by": "import",
                 },
             )
-            if lit_id:
-                added_ids.append(lit_id)
-                lines.append(f"   → Added as {lit_id}")
-            else:
-                failures.append({"title": title, "reason": reason or "unknown"})
-                lines.append(f"   → Not added: {reason}")
+            _record_import(
+                lines,
+                outcome,
+                title=title,
+                added=added_ids,
+                present=present_ids,
+                failures=failures,
+            )
 
     return _import_outcome(
         lines,
         source="semantic_scholar",
         results=len(papers),
         added=added_ids,
+        present=present_ids,
         failures=failures,
     )
 
@@ -292,6 +344,7 @@ async def rka_search_arxiv(
 
     lines = [f"Found {len(entries)} arXiv papers:"]
     added_ids: list[str] = []
+    present_ids: list[str] = []
     failures: list[dict[str, str]] = []
 
     # v2.7.0a2 Decision 2 (Option C): import_top_n caps the slice of
@@ -328,7 +381,7 @@ async def rka_search_arxiv(
             lines.append(f"   {summary[:200]}...")
 
         if add_to_library and entry_xml in import_xml_set:
-            lit_id, reason = await _add_search_result(
+            outcome = await _add_search_result(
                 project_id,
                 {
                     "title": title,
@@ -339,18 +392,21 @@ async def rka_search_arxiv(
                     "added_by": "import",
                 },
             )
-            if lit_id:
-                added_ids.append(lit_id)
-                lines.append(f"   → Added as {lit_id}")
-            else:
-                failures.append({"title": title, "reason": reason or "unknown"})
-                lines.append(f"   → Not added: {reason}")
+            _record_import(
+                lines,
+                outcome,
+                title=title,
+                added=added_ids,
+                present=present_ids,
+                failures=failures,
+            )
 
     return _import_outcome(
         lines,
         source="arxiv",
         results=len(entries),
         added=added_ids,
+        present=present_ids,
         failures=failures,
     )
 

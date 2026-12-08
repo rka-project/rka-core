@@ -102,8 +102,10 @@ All notable changes to RKA are documented here. Format loosely follows
   `literature`): search Semantic Scholar or arXiv from the MCP server and,
   with `add_to_library` (optionally `import_top_n`), submit the results as
   literature entries. Every paper that was not added is named with its
-  reason and the result says "Added k of n"; when none was added the call is
-  a tool error (`literature_import_failed`). The old tools skipped a failed
+  reason and the result says "Added k of n"; a paper whose DOI is already in
+  the library is shown with its id and not counted as a failure (#263); when
+  none was added or already present the call is a tool error
+  (`literature_import_failed`). The old tools skipped a failed
   import silently. They call the existing search handlers, which before
   3.1 were reachable only by loading them with `rka_load_tools`; removing
   that path (ADR 0019) would otherwise have left literature search without
@@ -204,6 +206,27 @@ All notable changes to RKA are documented here. Format loosely follows
 
 ### Fixed
 
+- **A DOI already in the project's library is a 409, not a 500 (#263).**
+  `POST /api/literature` with a DOI another entry in the project holds, and
+  `PUT /api/literature/{lit_id}` changing `doi` to one, answered a bare 500
+  from the per-project unique DOI index. Both now answer 409 with a
+  `LiteratureDoiConflict` body (`error: literature_doi_conflict`, `detail`,
+  `existing_id`, `doi`), declared in OpenAPI and recorded additively in the
+  `rka-rest/v1` snapshot; nothing is written. The conflict is caught from the
+  INSERT/UPDATE itself, so two concurrent creates give one 201 and one 409;
+  any other integrity error keeps its previous behaviour. Matching is exact
+  (no DOI normalisation; #269). MCP `record_literature` and
+  `update_literature` report it as the tool error `literature_doi_conflict`
+  with `existing_id` and `doi`. `search_semantic_scholar` / `search_arxiv`
+  with `add_to_library` show such a paper as `Already in library: <lit id>`,
+  count it apart from added and not-added papers
+  (`Added k of n papers to library; m already in library`), and are no
+  longer a `literature_import_failed` error when every paper was added or
+  already present. BibTeX import reports a DOI taken between its duplicate
+  preflight and its insert as skipped (as an error with
+  `skip_duplicates=false`), and `batch_import` reports the conflict per
+  entry; both name `existing_id`. The web UI's Add Paper dialog now shows a
+  failed create (it showed nothing) instead of silently staying open.
 - `process_paper` could not be called through the typed MCP tools with the
   documented shape: the typed model required a `text` key on each annotation,
   while the service requires `passage` and `claim_type`. The typed model now
