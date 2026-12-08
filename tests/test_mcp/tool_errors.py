@@ -6,7 +6,7 @@ import asyncio
 import json
 
 import pytest
-from mcp.server.fastmcp.exceptions import ToolError
+from mcp.server.mcpserver.exceptions import ToolError
 
 
 async def tool_error_body(awaitable) -> dict:

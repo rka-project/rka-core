@@ -5,7 +5,6 @@ from __future__ import annotations
 import json
 import os
 import sys
-from datetime import timedelta
 from pathlib import Path
 
 from mcp import ClientSession, StdioServerParameters
@@ -31,27 +30,27 @@ async def test_cold_client_reads_skills_from_the_startup_surface(tmp_path):
     with (tmp_path / "mcp.stderr").open("w", encoding="utf-8") as err:
         async with (
             stdio_client(params, errlog=err) as (read, write),
-            ClientSession(read, write, read_timeout_seconds=timedelta(seconds=20)) as session,
+            ClientSession(read, write, read_timeout_seconds=20.0) as session,
         ):
             initialized = await session.initialize()
             # The tool list is fixed for the life of the server since Core 3.1
             # (ADR 0019), so the server does not advertise list_changed.
-            assert not initialized.capabilities.tools.listChanged
+            assert not initialized.capabilities.tools.list_changed
             listed = {tool.name: tool for tool in (await session.list_tools()).tools}
             original = {"rka_query", "rka_execute", "rka_describe"}
             added = {"rka_list_skills", "rka_read_skill"}
             assert set(listed) == original | added
             for name in added:
-                assert listed[name].annotations.readOnlyHint is True
-                assert listed[name].annotations.destructiveHint is False
-                assert listed[name].annotations.openWorldHint is False
+                assert listed[name].annotations.read_only_hint is True
+                assert listed[name].annotations.destructive_hint is False
+                assert listed[name].annotations.open_world_hint is False
             # Neither a new write tool nor the project-hook helper is advertised.
             assert "rka_start_session" not in listed
             assert "rka_add_note" not in listed
             assert listed["rka_execute"].annotations is None
 
             inventory = await session.call_tool("rka_list_skills", {})
-            assert not inventory.isError
+            assert not inventory.is_error
             value = json.loads(inventory.content[0].text)
             assert {s["name"] for s in value["skills"]} == {
                 "brain",
@@ -68,7 +67,7 @@ async def test_cold_client_reads_skills_from_the_startup_surface(tmp_path):
                 if reference:
                     args["reference"] = reference
                 result = await session.call_tool("rka_read_skill", args)
-                assert not result.isError
+                assert not result.is_error
                 expected = root / "rka/skills" / name / (reference or "SKILL.md")
                 assert result.content[0].text.endswith(expected.read_text(encoding="utf-8"))
 
@@ -76,5 +75,5 @@ async def test_cold_client_reads_skills_from_the_startup_surface(tmp_path):
             # silent success.
             for removed in ("rka_load_tools", "rka_help"):
                 stale = await session.call_tool(removed, {"names": sorted(added)})
-                assert stale.isError, removed
+                assert stale.is_error, removed
     assert not (tmp_path / "unused-data").exists()

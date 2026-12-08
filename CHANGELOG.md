@@ -5,6 +5,35 @@ All notable changes to RKA are documented here. Format loosely follows
 
 ## [Unreleased]
 
+### Changed
+
+- **MCP SDK 2.x (#242).** Core now requires `mcp>=2.3.0,<3` (was
+  `>=1.30.0,<2`); `uv.lock` moves `mcp` 1.30.0 to 2.3.0, adds `mcp-types`
+  2.3.0 and drops `httpx-sse`. The server is the SDK's `MCPServer` (formerly
+  `FastMCP`); `rka.mcp.local_transport.LocalOnlyMCPServer` replaces
+  `LocalOnlyFastMCP`, which remains as an alias. Core no longer touches any
+  private SDK attribute: the connector version is passed to the constructor,
+  the compact (title-free) input schemas are produced by overriding
+  `list_tools()`, and `tests/test_mcp/test_sdk_private_access.py` fails on any
+  new private SDK access outside `rka/mcp/sdk_compat.py`.
+  The startup tools, their schemas (154,486 bytes) and the `rka-mcp/v1`
+  snapshot are unchanged, and tool errors keep the text
+  `Error executing tool <name>: <message>`, including for unexpected failures
+  such as an unreachable backend, whose message SDK 2.x would otherwise drop.
+  Wire differences on a 2025-era (`initialize`) connection:
+  - `initialize` no longer carries `capabilities.experimental: {}`;
+  - an unknown JSON-RPC method is answered with `-32601 Method not found`
+    (data: the method name) instead of `-32602 Invalid request parameters`;
+  - JSON object keys are serialized in a different order (same content).
+
+  New: the server also serves the 2026-07-28 protocol (`server/discover` and
+  per-request `_meta` envelopes) to clients that ask for it. It advertises
+  the same `listChanged: false` capabilities there. On such a connection the
+  MCP log message for a deprecated compatibility operation is not delivered;
+  the notice in the result still is. Calling a deprecated compatibility
+  operation now also writes an `MCPDeprecationWarning` (the SDK deprecates
+  server logging) to the server's stderr.
+
 ### Removed
 
 - **Breaking (MCP): the legacy MCP tool surface is removed**

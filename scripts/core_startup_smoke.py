@@ -15,7 +15,6 @@ import sys
 import tempfile
 import time
 import zipfile
-from datetime import timedelta
 from pathlib import Path
 from typing import TextIO
 
@@ -295,7 +294,7 @@ async def _probe_mcp(python: str, cwd: Path, env: dict[str, str], errlog: TextIO
         async with ClientSession(
             read,
             write,
-            read_timeout_seconds=timedelta(seconds=15),
+            read_timeout_seconds=15.0,
         ) as session:
             await session.initialize()
             tools = await session.list_tools()
@@ -317,7 +316,7 @@ async def _probe_mcp(python: str, cwd: Path, env: dict[str, str], errlog: TextIO
             # Exercise packaged guidance. This also checks the installed
             # wheel, not only source-checkout tests.
             inventory = await session.call_tool("rka_list_skills", {})
-            if inventory.isError:
+            if inventory.is_error:
                 raise RuntimeError(f"MCP skill inventory failed: {inventory.content}")
             skills = json.loads(
                 "\n".join(block.text for block in inventory.content if hasattr(block, "text"))
@@ -326,14 +325,14 @@ async def _probe_mcp(python: str, cwd: Path, env: dict[str, str], errlog: TextIO
                 raise RuntimeError("MCP skill inventory omitted the Executor guide")
             guide = await session.call_tool("rka_read_skill", {"name": "executor"})
             guide_text = "\n".join(block.text for block in guide.content if hasattr(block, "text"))
-            if guide.isError or "# Executor Skill" not in guide_text:
+            if guide.is_error or "# Executor Skill" not in guide_text:
                 raise RuntimeError("MCP startup could not read the packaged Executor guide")
 
             result = await session.call_tool(
                 "rka_query",
                 {"args": {"operation": "health"}},
             )
-            if result.isError:
+            if result.is_error:
                 raise RuntimeError(f"MCP health call failed: {result.content}")
             rendered = "\n".join(block.text for block in result.content if hasattr(block, "text"))
             payload = json.loads(rendered)
@@ -351,7 +350,7 @@ async def _probe_mcp(python: str, cwd: Path, env: dict[str, str], errlog: TextIO
                     }
                 },
             )
-            if receipt_result.isError:
+            if receipt_result.is_error:
                 raise RuntimeError(f"MCP receipt read failed: {receipt_result.content}")
             receipt = json.loads(
                 "\n".join(block.text for block in receipt_result.content if hasattr(block, "text"))

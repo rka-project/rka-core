@@ -87,12 +87,12 @@ async def test_core_query_does_not_warn(monkeypatch) -> None:
     assert result == '{"phase": "execution"}'  # no notice on a Core operation
 
 
-def test_context_injection_does_not_expand_public_tool_schema() -> None:
+async def test_context_injection_does_not_expand_public_tool_schema() -> None:
     import rka.mcp.server as mcp_server
 
-    tools = {tool.name: tool for tool in mcp_server.mcp._tool_manager.list_tools()}
+    tools = {tool.name: tool for tool in await mcp_server.mcp.list_tools()}
 
     for name in ("rka_query", "rka_execute"):
-        properties = tools[name].parameters["properties"]
+        properties = tools[name].input_schema["properties"]
         assert set(properties) == {"args"}
         assert "ctx" not in properties
