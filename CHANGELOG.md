@@ -5,96 +5,173 @@ All notable changes to RKA are documented here. Format loosely follows
 
 ## [Unreleased]
 
-### Changed
+## [3.1.0] — 2026-12-08 (one MCP tool surface, execution provenance)
 
-- **MCP SDK 2.x (#242).** Core now requires `mcp>=2.3.0,<3` (was
-  `>=1.30.0,<2`); `uv.lock` moves `mcp` 1.30.0 to 2.3.0, adds `mcp-types`
-  2.3.0 and drops `httpx-sse`. The server is the SDK's `MCPServer` (formerly
-  `FastMCP`); `rka.mcp.local_transport.LocalOnlyMCPServer` replaces
-  `LocalOnlyFastMCP`, which remains as an alias. Core no longer touches any
-  private SDK attribute: the connector version is passed to the constructor,
-  the compact (title-free) input schemas are produced by overriding
-  `list_tools()`, and `tests/test_mcp/test_sdk_private_access.py` fails on any
-  new private SDK access outside `rka/mcp/sdk_compat.py`.
-  The startup tools, their schemas and the `rka-mcp/v1` snapshot are
-  unchanged (startup schema: 154,486 compact bytes on Python 3.13, 154,978
-  on 3.11/3.12, where docstrings are not dedented by the compiler; the same
-  before and after on each). Tool errors keep the text
-  `Error executing tool <name>: <message>`, including for unexpected failures
-  such as an unreachable backend, whose message SDK 2.x would otherwise drop.
-  The compatibility notice of a deprecated operation is still sent as an MCP
-  log message, now best effort: the SDK's deprecation warning for server
-  logging is suppressed around that call, so it neither reaches stderr nor,
-  under `-W error`, fails the operation; the `notices` entry in the result is
-  unaffected. SDK 2.x logs each failed tool call at INFO on stderr with its
-  full message; Core raises that logger (`mcp.server.mcpserver.server`) to
-  WARNING. SDK 1.x's per-request INFO line ("Processing request of type ...")
-  is gone in 2.x.
+See [release notes, upgrade and rollback](docs/RELEASE_3_1.md). Breaking for
+MCP clients: the legacy tool surface is removed, the default profile
+advertises Core-owned operations only, handler failures are tool errors, and
+the server runs on MCP SDK 2.x; each is marked **Breaking** below. REST and the
+stable typed operations are unchanged except where an entry says so.
 
-  Wire differences on a 2025-era (`initialize`) connection:
-  - `initialize` no longer carries `capabilities.experimental: {}`;
-  - an unknown JSON-RPC method is answered with `-32601 Method not found`
-    and the method name in `data`, instead of
-    `-32602 Invalid request parameters` with empty `data`;
-  - `prompts/get` with an unexpected argument still fails with code 0, but
-    the message is only `Error rendering prompt <name>`, without the
-    validation detail;
-  - `resources/read` of an unknown URI fails with `-32602` and
-    `data: {"uri": ...}` instead of code 0 (message unchanged,
-    `Unknown resource: <uri>`);
-  - a request cancelled with `notifications/cancelled` gets no response
-    (1.x answered `{"code": 0, "message": "Request cancelled"}`);
-  - a malformed JSON line or a JSON-RPC batch array no longer produces a
-    `notifications/message` error log (neither version answers it);
-  - when stdin closes with a request in flight, the server answers it with
-    `-32000 Connection closed` (1.x wrote nothing);
-  - JSON object keys are serialized in a different order (same content).
+### Fixed
 
-  New: the server also serves the 2026-07-28 protocol (`server/discover` and
-  per-request `_meta` envelopes) to clients that ask for it. It advertises
-  the same `listChanged: false` capabilities there, and the startup tools
-  list and answer the same as on the `initialize` era. On such a connection
-  `ping` answers `-32601 Method not found` (it was removed from that
-  protocol), and the MCP log message for a deprecated compatibility
-  operation is not delivered; the notice in the result still is.
+- **A DOI already in the project's library is a 409, not a 500 (#263).**
+  `POST /api/literature` with a DOI another entry in the project holds, and
+  `PUT /api/literature/{lit_id}` changing `doi` to one, answered a bare 500
+  from the per-project unique DOI index. Both now answer 409 with a
+  `LiteratureDoiConflict` body (`error: literature_doi_conflict`, `detail`,
+  `existing_id`, `doi`), declared in OpenAPI and recorded additively in the
+  `rka-rest/v1` snapshot; nothing is written. The conflict is caught from the
+  INSERT/UPDATE itself, so two concurrent creates give one 201 and one 409;
+  any other integrity error keeps its previous behaviour. Matching is exact
+  (no DOI normalisation; #269). MCP `record_literature` and
+  `update_literature` report it as the tool error `literature_doi_conflict`
+  with `existing_id` and `doi`; a 409 without a usable `existing_id` is
+  reported as an ordinary error, as the search import already did.
+  `search_semantic_scholar` / `search_arxiv`
+  with `add_to_library` show such a paper as `Already in library: <lit id>`,
+  count it apart from added and not-added papers
+  (`Added k of n papers to library; m already in library`), and are no
+  longer a `literature_import_failed` error when every paper was added or
+  already present. BibTeX import reports a DOI taken between its duplicate
+  preflight and its insert as skipped (as an error with
+  `skip_duplicates=false`), and `batch_import` reports the conflict per
+  entry; both name `existing_id`. The web UI's Add Paper dialog now shows a
+  failed create (it showed nothing) instead of silently staying open.
+- `process_paper` could not be called through the typed MCP tools with the
+  documented shape: the typed model required a `text` key on each annotation,
+  while the service requires `passage` and `claim_type`. The typed model now
+  requires what the service requires; `text` is still read as the passage.
+  An unknown `claim_type` is rejected as a validation error (REST 422); it
+  used to reach the database and answer 500.
+- `POST /api/clusters/merge` answered 500 when the service rejected the merge
+  (duplicate ids, a cluster outside the project, sources under different
+  research questions). It answers 422 with the reason.
+- Published examples for `batch_import`, `update_literature`, `flag_stale` and
+  `process_paper` did not validate against their own schemas or services.
+- A bootstrap run through MCP is now recorded in the bootstrap log. Before,
+  `bootstrap_review` returned no entries for it and a second
+  `bootstrap_workspace` over the same folder ingested every file again
+  (#253). The host ingest route (`POST /api/workspace/ingest/with-content`)
+  takes two optional fields, `file_hash` and `category`, writes the log, and
+  skips a file whose content was already ingested into the project, so a
+  retried request creates nothing. Two files with identical content in one
+  folder are therefore ingested once. An older MCP client that sends neither
+  field is served as before, without a log. Bootstraps made before this fix
+  have no log and cannot be backfilled: the first rerun over such a folder
+  ingests its files once more, and later reruns skip them.
+- The dashboard requires explicit project selection or creation before scoped
+  reads and writes. Legacy browser selections require one confirmation; missing
+  or deleted selections never silently switch projects. Existing projects and
+  historical migrations remain unchanged.
+- The dashboard no longer replaces every page with the project selector when a
+  background refresh of the project list fails, for example while the backend
+  restarts. The confirmed project and unsaved input are kept and a notice
+  reports the failed refresh.
+- Dashboard, Journal: a card opened because a link pointed at it now follows
+  the focus until you toggle it yourself. It used to stay open after the focus
+  moved to another entry.
+- Dashboard, Research Map: an unsaved cluster review is no longer discarded
+  when the same cluster is refetched in the background. A form you have not
+  edited still follows the loaded review. If the saved review changes while
+  you are editing, the panel says so before you save over it.
+- MCP `resolve_contradiction` accepts `claim_actions` as documented. The typed
+  schema, its example and the handler disagreed on shape and vocabulary, so any
+  value failed; the action is now the enum `reject` / `keep` / `reframe`, and
+  the never-implemented `retire` / `demote` are removed from the description.
+  `review_cluster`, `review_claims` and `resolve_contradiction` report every
+  unacknowledged write as a tool error with per-request outcomes instead of a
+  success message. `review_claims` and `resolve_contradiction` validate input
+  before the first write; `resolve_contradiction` leaves the contradiction flag
+  pending when a claim action fails and resolves matching review items beyond
+  the first page. `GET /api/missions/{id}/report` returns
+  409 with a diagnostic for an unreadable stored report instead of 500.
+- Recording a typed link with a type outside the link table's allowed set now
+  fails. It used to be dropped without an error, because the insert ignores
+  constraint violations to stay idempotent.
+- Claim-edge scope errors now return explicit validation failures. MCP cluster
+  workflows report partial writes as tool errors with acknowledged IDs and
+  per-request outcomes; corrupt mission reports remain readable with a visible
+  diagnostic instead of silently appearing absent. No stored report is rewritten.
+- Query `workspace_scan` now passes its top-level `ignore_patterns`,
+  `max_file_size_mb` and `use_llm` to the scan. They were declared on the
+  typed model and silently dropped unless repeated inside `filters`.
+- Local MCP clients receive the two package-only read tools `rka_list_skills`
+  and `rka_read_skill` on the initial tool list, without dynamic discovery.
+  Project scoping and remote-access boundaries are unchanged. These two tools
+  carry explicit read-only annotations and do not contact the backend or fire
+  project hooks. `RKA_SKILL_TOOLS=1` retains the optional session helper.
+- `INSTALL.md` §8.2 now documents the Dockerless backend path next to Docker:
+  `rka start-all` / `rka stop-all`, the `~/.rka` data directory and
+  `RKA_DATA_DIR`, the `embeddings` extra, and the limits that path has today
+  (no bundled dashboard, extension-capable Python required for semantic
+  search, no automatic restart after reboot). The commands already existed;
+  only the manual-install guide omitted them. Regression check in
+  `tests/test_infra/test_installation_docs.py`.
+- The Claude Code plugin launches its MCP bridge with `uv run --no-project
+  --isolated`. Claude Code starts MCP servers in the session's project
+  directory. Without `--isolated`, uv adopted a `.venv` found there, put it
+  first on `PATH` and exported `VIRTUAL_ENV`, so the wrapper ran that
+  venv's `rka` instead of the uv-tool install. A stale script failed with
+  `[Errno 2] No such file or directory` and `Connection closed` in the MCP
+  log. A healthy worktree venv silently ran a different build. The wrapper's
+  PATH fallback now prefers `~/.local/bin/rka`, tries entries under
+  `VIRTUAL_ENV` last, probes each candidate (shebang interpreter present,
+  `--version` exits 0 within 5 seconds) and names every rejected candidate
+  in a stderr `NOTICE`. `integration.json` precedence and the Windows launch
+  path are unchanged. The Claude Desktop setup helper writes the same flag.
+  Resolution order is documented in `plugin/README.md` and INSTALL.md §9.
+- A terminal backfill failure no longer necessarily disables valid semantic
+  retrieval. Migration 060 adds a distinct `partial` state, admitted only after
+  bounded, transactional space/schema/pairing/source-hash verification. Failed
+  jobs and missing coverage remain explicit in capabilities, UI and MCP search.
+  Original text, valid vectors, limits and model identity are unchanged; no
+  truncation, chunking, automatic retry reset or forced readiness is introduced.
+  See [verification and downgrade requirements](docs/embedding_backends.md#upgrade-backfill-oom--issue-158).
+- The MCP `journal` operation's advertised `filters.tags` and `filters.source`
+  are now applied. `GET /api/notes` gains a repeatable `tags` query parameter
+  (every listed tag must be present; project-scoped); the typed
+  `journal` dispatch forwards both filters
+  instead of dropping them. Through Core 3.0.1 these filters were accepted by
+  the schema and ignored, returning the unfiltered listing (#170). Contract
+  snapshots are regenerated for the new parameter; no schema change.
+- MCP status, search and context consistently surface partial/unavailable or
+  unknown embedding-index coverage, including empty search results. Older
+  backends without index metadata remain readable but do not imply a ready
+  index. No provider configuration or index data is changed.
+- Maintenance manifests use the same count source as the status summary,
+  separating total issue occurrences from returned page counts. Per-category
+  pagination is available through REST/MCP (`limit` 1–200, `offset` >= 0),
+  with deterministic ordering, explicit existing advisory caps, and complete
+  page ID output. Lifecycle dependency pairs are not collapsed to unique
+  directive counts. See [read diagnostics](docs/PUBLIC_CONTRACT.md#read-diagnostics-and-pagination).
+- Integrity findings distinguish project checks from database-wide bounded
+  index/orphan diagnostics. Journal listings mark truncated content with a
+  scoped full-record lookup; discovery and typed journal/changelog inputs
+  expose REST's existing maximum limit of 200.
+- Offline embedding inspect/dry-run/rebuild/resume/rollback share runtime's
+  backend-specific resource validation. Valid HTTP 16 KiB budgets no longer
+  fail the old generic 8 KiB validator; FastEmbed limits remain unchanged.
+  Invalid budgets report a stable, credential-safe error category.
+- The worker CLI handles SIGTERM/Ctrl-C with a bounded in-flight drain (20s by
+  default), followed by lease-fenced cancellation and database cleanup. Idle
+  polling wakes immediately; `--once` and startup stops are covered. Existing
+  retry limits and failure states are preserved. Compose leaves a 30s outer
+  stop grace; see [shutdown settings and limitations](docs/embedding-inspection.md#worker-shutdown-unreleased-fix).
 
-### Removed
+### Security
 
-- **Breaking (MCP): the legacy MCP tool surface is removed**
-  ([ADR 0019](docs/adr/0019-retire-the-legacy-mcp-tool-surface-in-3.1.md)).
-  The startup surface goes from seven tools to five: `rka_query`,
-  `rka_execute`, `rka_describe`, `rka_list_skills`, `rka_read_skill` (six with
-  `RKA_SKILL_TOOLS=1`, which still adds `rka_start_session`). The tool list no
-  longer changes during a session and the server no longer advertises
-  `tools.listChanged`. Removed:
-  - the `rka_load_tools` and `rka_help` startup tools, which leave
-    `transport_tools` in the `rka-mcp/v1` snapshot;
-  - the `RKA_LEGACY_TOOLS` switch; setting it now has no effect;
-  - the v2.7.0a2 verb tools `rka_record_note`, `rka_record_decision`,
-    `rka_record_literature`, `rka_mission`, `rka_checkpoint`, `rka_review`
-    and `rka_session`, and `rka_ask` and `rka_list_tools`;
-  - the untyped bodies of `rka_query` and `rka_execute` kept for
-    `RKA_LEGACY_TOOLS=1`;
-  - the handlers `rka_export`, `rka_generate_claude_md` and the no-op
-    `rka_set_project`, which no typed operation reached, with their
-    `dispatch_session` branches. `rka_export` only reformatted the
-    `status`, `decision_tree`, `graph_mermaid` and `literature` reads; a
-    whole project exports as a knowledge pack over REST
-    (`GET /api/projects/export`), and CLAUDE.md generation remains on REST
-    (`GET /api/generate-claude-md`).
-
-  A caller that loads per-operation tools with `rka_load_tools`, calls a
-  removed tool, or starts the server with `RKA_LEGACY_TOOLS=1` must move to
-  `rka_query` / `rka_execute`; the old names are mapped to operations in
-  `docs/USER_MANUAL.md`. No typed operation is removed, renamed or changed;
-  Semantic Scholar and arXiv search, which had no typed operation, gain one
-  (see Added). The frozen Writer and shelved Agentic operations remain
-  reachable over MCP with `RKA_COMPAT_OPERATIONS=1`; REST is unchanged. Every
-  remaining handler is a startup tool or reached by a typed operation, and
-  `tests/test_mcp/test_handler_reachability.py` keeps it so. The earlier removal criterion, a
-  call rate measured by the shelved orchestrator, could not be met; the
-  criterion is now this version. Frozen Writer code is inventoried in
-  `docs/WRITER_COMPATIBILITY_INVENTORY.md` and is not affected.
+- Supported Core runtime dependencies receive targeted security updates and
+  fail-closed Python/frontend audit gates. Dependabot covers uv, npm, Actions
+  and Docker. Lockfile validation is source evidence, not a production rollout.
+- The dependency audit now also runs daily against `main`, so a newly published
+  advisory is seen there instead of first failing an unrelated pull request.
+  The locks are refreshed for the advisories published since the last audit
+  (`filelock` floor 4.3.0; `react-router` 7.18.7 and the frontend build
+  toolchain). The `shadcn` CLI is declared as the build-time dependency it is,
+  which removes its tool tree from the production frontend audit; the built
+  stylesheet is unchanged. Dependabot groups minor and patch updates per
+  ecosystem.
 
 ### Added
 
@@ -144,8 +221,7 @@ All notable changes to RKA are documented here. Format loosely follows
   accepted in all three cases. It is derived on every read with loose name
   matching, so a doubtful case reads as not independent. Audits are carried in
   knowledge packs. Preview, like the other evidence operations.
-  Migration 063. The startup schema budget moves from 150 KB to 160 KB for
-  these operations and the execution provenance fields.
+  Migration 063.
 - Missions and reports record execution provenance. All fields are optional.
   A mission can state `executor_target` (free text, for example `codex`,
   `claude_code`, `antigravity`, `human`), `executor_model`, `workspace_ref`,
@@ -190,9 +266,6 @@ All notable changes to RKA are documented here. Format loosely follows
   reports, independently of scientific Support / Refute / Inconclusive.
   Offline shape and isolated lifecycle tests live in
   `tests/skills/test_rwf_templates.py` and `test_rwf_lifecycle_contract.py`.
-  Documents, but does not fix, that the
-  MCP `journal` operation's advertised `tags` / `source` filters are not
-  applied at this version.
 - Single journal/note/directive creation accepts an optional project-scoped
   `request_id` through REST and MCP. Matching retries return the original
   creation snapshot; different intent returns 409 without another write.
@@ -203,159 +276,88 @@ All notable changes to RKA are documented here. Format loosely follows
   knowledge packs, and removed by explicit project deletion. Unkeyed clients
   retain existing behavior. No client outbox, production backfill, or
   deployment is included. See [creation recovery](docs/PUBLIC_CONTRACT.md#journal-creation-recovery).
-
-### Fixed
-
-- **A DOI already in the project's library is a 409, not a 500 (#263).**
-  `POST /api/literature` with a DOI another entry in the project holds, and
-  `PUT /api/literature/{lit_id}` changing `doi` to one, answered a bare 500
-  from the per-project unique DOI index. Both now answer 409 with a
-  `LiteratureDoiConflict` body (`error: literature_doi_conflict`, `detail`,
-  `existing_id`, `doi`), declared in OpenAPI and recorded additively in the
-  `rka-rest/v1` snapshot; nothing is written. The conflict is caught from the
-  INSERT/UPDATE itself, so two concurrent creates give one 201 and one 409;
-  any other integrity error keeps its previous behaviour. Matching is exact
-  (no DOI normalisation; #269). MCP `record_literature` and
-  `update_literature` report it as the tool error `literature_doi_conflict`
-  with `existing_id` and `doi`. `search_semantic_scholar` / `search_arxiv`
-  with `add_to_library` show such a paper as `Already in library: <lit id>`,
-  count it apart from added and not-added papers
-  (`Added k of n papers to library; m already in library`), and are no
-  longer a `literature_import_failed` error when every paper was added or
-  already present. BibTeX import reports a DOI taken between its duplicate
-  preflight and its insert as skipped (as an error with
-  `skip_duplicates=false`), and `batch_import` reports the conflict per
-  entry; both name `existing_id`. The web UI's Add Paper dialog now shows a
-  failed create (it showed nothing) instead of silently staying open.
-- `process_paper` could not be called through the typed MCP tools with the
-  documented shape: the typed model required a `text` key on each annotation,
-  while the service requires `passage` and `claim_type`. The typed model now
-  requires what the service requires; `text` is still read as the passage.
-  An unknown `claim_type` is rejected as a validation error (REST 422); it
-  used to reach the database and answer 500.
-- `POST /api/clusters/merge` answered 500 when the service rejected the merge
-  (duplicate ids, a cluster outside the project, sources under different
-  research questions). It answers 422 with the reason.
-- Published examples for `batch_import`, `update_literature`, `flag_stale` and
-  `process_paper` did not validate against their own schemas or services.
-- A bootstrap run through MCP is now recorded in the bootstrap log. Before,
-  `bootstrap_review` returned no entries for it and a second
-  `bootstrap_workspace` over the same folder ingested every file again
-  (#253). The host ingest route (`POST /api/workspace/ingest/with-content`)
-  takes two optional fields, `file_hash` and `category`, writes the log, and
-  skips a file whose content was already ingested into the project, so a
-  retried request creates nothing. Two files with identical content in one
-  folder are therefore ingested once. An older MCP client that sends neither
-  field is served as before, without a log. Bootstraps made before this fix
-  have no log and cannot be backfilled: the first rerun over such a folder
-  ingests its files once more, and later reruns skip them.
-- The dashboard requires explicit project selection or creation before scoped
-  reads and writes. Legacy browser selections require one confirmation; missing
-  or deleted selections never silently switch projects. Existing projects and
-  historical migrations remain unchanged.
-- Supported Core runtime dependencies receive targeted security updates and
-  fail-closed Python/frontend audit gates. Dependabot covers uv, npm, Actions
-  and Docker. Lockfile validation is source evidence, not a production rollout.
-- The dependency audit now also runs daily against `main`, so a newly published
-  advisory is seen there instead of first failing an unrelated pull request.
-  The locks are refreshed for the advisories published since the last audit
-  (`filelock` floor 4.3.0; `react-router` 7.18.7 and the frontend build
-  toolchain). The `shadcn` CLI is declared as the build-time dependency it is,
-  which removes its tool tree from the production frontend audit; the built
-  stylesheet is unchanged. Dependabot groups minor and patch updates per
-  ecosystem.
-- The dashboard no longer replaces every page with the project selector when a
-  background refresh of the project list fails, for example while the backend
-  restarts. The confirmed project and unsaved input are kept and a notice
-  reports the failed refresh.
-- MCP `resolve_contradiction` accepts `claim_actions` as documented. The typed
-  schema, its example and the handler disagreed on shape and vocabulary, so any
-  value failed; the action is now the enum `reject` / `keep` / `reframe`, and
-  the never-implemented `retire` / `demote` are removed from the description.
-  `review_cluster`, `review_claims` and `resolve_contradiction` report every
-  unacknowledged write as a tool error with per-request outcomes instead of a
-  success message. `review_claims` and `resolve_contradiction` validate input
-  before the first write; `resolve_contradiction` leaves the contradiction flag
-  pending when a claim action fails and resolves matching review items beyond
-  the first page. `GET /api/missions/{id}/report` returns
-  409 with a diagnostic for an unreadable stored report instead of 500.
-- Recording a typed link with a type outside the link table's allowed set now
-  fails. It used to be dropped without an error, because the insert ignores
-  constraint violations to stay idempotent.
-- Claim-edge scope errors now return explicit validation failures. MCP cluster
-  workflows report partial writes as tool errors with acknowledged IDs and
-  per-request outcomes; corrupt mission reports remain readable with a visible
-  diagnostic instead of silently appearing absent. No stored report is rewritten.
-
-- Local MCP clients receive the two package-only read tools `rka_list_skills`
-  and `rka_read_skill` on the initial tool list, without dynamic discovery.
-  The default surface is seven tools; write dispatch, deferred write tools,
-  project scoping and remote-access boundaries are unchanged. These two tools
-  carry explicit read-only annotations and do not contact the backend or fire
-  project hooks. `RKA_SKILL_TOOLS=1` retains the optional session helper;
-  client handling of later `tools/list_changed` notifications is not assumed.
-- `INSTALL.md` §8.2 now documents the Dockerless backend path next to Docker:
-  `rka start-all` / `rka stop-all`, the `~/.rka` data directory and
-  `RKA_DATA_DIR`, the `embeddings` extra, and the limits that path has today
-  (no bundled dashboard, extension-capable Python required for semantic
-  search, no automatic restart after reboot). The commands already existed;
-  only the manual-install guide omitted them. Regression check in
-  `tests/test_infra/test_installation_docs.py`.
-- The Claude Code plugin launches its MCP bridge with `uv run --no-project
-  --isolated`. Claude Code starts MCP servers in the session's project
-  directory. Without `--isolated`, uv adopted a `.venv` found there, put it
-  first on `PATH` and exported `VIRTUAL_ENV`, so the wrapper ran that
-  venv's `rka` instead of the uv-tool install. A stale script failed with
-  `[Errno 2] No such file or directory` and `Connection closed` in the MCP
-  log. A healthy worktree venv silently ran a different build. The wrapper's
-  PATH fallback now prefers `~/.local/bin/rka`, tries entries under
-  `VIRTUAL_ENV` last, probes each candidate (shebang interpreter present,
-  `--version` exits 0 within 5 seconds) and names every rejected candidate
-  in a stderr `NOTICE`. `integration.json` precedence and the Windows launch
-  path are unchanged. The Claude Desktop setup helper writes the same flag.
-  Resolution order is documented in `plugin/README.md` and INSTALL.md §9.
-- A terminal backfill failure no longer necessarily disables valid semantic
-  retrieval. Migration 060 adds a distinct `partial` state, admitted only after
-  bounded, transactional space/schema/pairing/source-hash verification. Failed
-  jobs and missing coverage remain explicit in capabilities, UI and MCP search.
-  Original text, valid vectors, limits and model identity are unchanged; no
-  truncation, chunking, automatic retry reset or forced readiness is introduced.
-  See [verification and downgrade requirements](docs/embedding_backends.md#upgrade-backfill-oom--issue-158).
-- The MCP `journal` operation's advertised `filters.tags` and `filters.source`
-  are now applied. `GET /api/notes` gains a repeatable `tags` query parameter
-  (every listed tag must be present; project-scoped); the legacy
-  `rka_get_journal` tool and the typed `journal` dispatch forward both filters
-  instead of dropping them. Through Core 3.0.1 these filters were accepted by
-  the schema and ignored, returning the unfiltered listing (#170). Contract
-  snapshots are regenerated for the new parameter; no schema change.
-- MCP status, search and context consistently surface partial/unavailable or
-  unknown embedding-index coverage, including empty search results. Older
-  backends without index metadata remain readable but do not imply a ready
-  index. No provider configuration or index data is changed.
-- Maintenance manifests use the same count source as the status summary,
-  separating total issue occurrences from returned page counts. Per-category
-  pagination is available through REST/MCP (`limit` 1–200, `offset` >= 0),
-  with deterministic ordering, explicit existing advisory caps, and complete
-  page ID output. Lifecycle dependency pairs are not collapsed to unique
-  directive counts. See [read diagnostics](docs/PUBLIC_CONTRACT.md#read-diagnostics-and-pagination).
-- Integrity findings distinguish project checks from database-wide bounded
-  index/orphan diagnostics. Journal listings mark truncated content with a
-  scoped full-record lookup; discovery and typed journal/changelog inputs
-  expose REST's existing maximum limit of 200.
-- Offline embedding inspect/dry-run/rebuild/resume/rollback share runtime's
-  backend-specific resource validation. Valid HTTP 16 KiB budgets no longer
-  fail the old generic 8 KiB validator; FastEmbed limits remain unchanged.
-  Invalid budgets report a stable, credential-safe error category.
-- The worker CLI handles SIGTERM/Ctrl-C with a bounded in-flight drain (20s by
-  default), followed by lease-fenced cancellation and database cleanup. Idle
-  polling wakes immediately; `--once` and startup stops are covered. Existing
-  retry limits and failure states are preserved. Compose leaves a 30s outer
-  stop grace; see [shutdown settings and limitations](docs/embedding-inspection.md#worker-shutdown-unreleased-fix).
+- The historical-upgrade CI gate (`scripts/historical_upgrade_smoke.py`) adds a
+  3.0.1 baseline (tag `v3.0.1`) next to 2.8.1 and 2.9.0. Its fixture also holds
+  missions with an accepted report and a failed embedding-index generation,
+  so the upgrade through migrations 060-063 is checked for preserved rows,
+  NULL new columns, the new append-only ledgers, fresh/upgraded DDL, repeated
+  startup, a knowledge-pack round trip and old-runtime reopening of the
+  restored backup. See [Core 3.1.0](docs/RELEASE_3_1.md).
 
 ### Changed
 
+- **Breaking (MCP wire): MCP SDK 2.x (#242).** Core now requires `mcp>=2.3.0,<3` (3.0.1:
+  `>=1.26.0,<2`); `uv.lock` moves `mcp` from 1.26.0 to 2.3.0, adds `mcp-types`
+  2.3.0 and drops `httpx-sse`. The server is the SDK's `MCPServer` (formerly
+  `FastMCP`); `rka.mcp.local_transport.LocalOnlyMCPServer` replaces
+  `LocalOnlyFastMCP`, which remains as an alias. Core no longer touches any
+  private SDK attribute: the connector version is passed to the constructor,
+  the compact (title-free) input schemas are produced by overriding
+  `list_tools()`, and `tests/test_mcp/test_sdk_private_access.py` fails on any
+  new private SDK access outside `rka/mcp/sdk_compat.py`.
+  The startup tools, their schemas and the `rka-mcp/v1` snapshot are
+  unchanged (startup schema: 154,486 compact bytes on Python 3.13, 154,978
+  on 3.11/3.12, where docstrings are not dedented by the compiler; the same
+  before and after on each). Tool errors keep the text
+  `Error executing tool <name>: <message>`, including for unexpected failures
+  such as an unreachable backend, whose message SDK 2.x would otherwise drop.
+  The compatibility notice of a deprecated operation is still sent as an MCP
+  log message, now best effort: the SDK's deprecation warning for server
+  logging is suppressed around that call, so it neither reaches stderr nor,
+  under `-W error`, fails the operation; the `notices` entry in the result is
+  unaffected. SDK 2.x logs each failed tool call at INFO on stderr with its
+  full message; Core raises that logger (`mcp.server.mcpserver.server`) to
+  WARNING. SDK 1.x's per-request INFO line ("Processing request of type ...")
+  is gone in 2.x.
+
+  Wire differences on a 2025-era (`initialize`) connection:
+  - `initialize` no longer carries `capabilities.experimental: {}`;
+  - an unknown JSON-RPC method is answered with `-32601 Method not found`
+    and the method name in `data`, instead of
+    `-32602 Invalid request parameters` with empty `data`;
+  - `prompts/get` with an unexpected argument still fails with code 0, but
+    the message is only `Error rendering prompt <name>`, without the
+    validation detail;
+  - `resources/read` of an unknown URI fails with `-32602` and
+    `data: {"uri": ...}` instead of code 0 (message unchanged,
+    `Unknown resource: <uri>`);
+  - a request cancelled with `notifications/cancelled` gets no response
+    (1.x answered `{"code": 0, "message": "Request cancelled"}`);
+  - a malformed JSON line or a JSON-RPC batch array no longer produces a
+    `notifications/message` error log (neither version answers it);
+  - when stdin closes with a request in flight, the server answers it with
+    `-32000 Connection closed` (1.x wrote nothing);
+  - JSON object keys are serialized in a different order (same content).
+
+  New: the server also serves the 2026-07-28 protocol (`server/discover` and
+  per-request `_meta` envelopes) to clients that ask for it. It advertises
+  the same `listChanged: false` capabilities there, and the startup tools
+  list and answer the same as on the `initialize` era. On such a connection
+  `ping` answers `-32601 Method not found` (it was removed from that
+  protocol), and the MCP log message for a deprecated compatibility
+  operation is not delivered; the notice in the result still is.
+- **Breaking (MCP): MCP failures are tool errors.** A handler-level failure used to come back
+  as a successful result whose text was `{"error": ...}`, with `isError`
+  false. It is now an MCP tool error (`isError: true`) with the same JSON
+  body. This covers missing or conflicting arguments found by the dispatcher,
+  an unknown operation in `rka_describe`, a
+  missing skill file in `rka_read_skill`, an unknown id prefix in `entity`, a
+  rejected decision step (`present_decision`, `record_outcome`), a failed
+  capability negotiation, and a client timeout (`api_timeout`). A caller that
+  parsed these out of a successful result must check `isError` instead.
+  Per-item failures inside one batch (`import_bibtex`, `batch_import`,
+  `bulk_update`, `bootstrap_workspace`) are still listed in a successful
+  result.
+- **Breaking (MCP): the default MCP profile advertises Core-owned operations only.** The 49 frozen
+  Writer, shelved Agentic and Core-legacy branches are no longer sent in the
+  `rka_query` / `rka_execute` schemas; start the MCP server with
+  `RKA_COMPAT_OPERATIONS=1` to restore them. Calling one without the switch
+  returns a short tool error that names it. Generated schema titles are
+  dropped. The startup `tools/list` payload falls from 239 KB to 145 KB; with the
+  operations added in this release it is 154 KB at release (Python 3.13) and
+  is held under a 160 KB budget by test. No stable Core operation changes.
 - Internal: `rka/mcp/server.py` (8,730 lines) is split by domain (#182).
-  The FastMCP instance, the `tool()` decorator, `_TOOL_REGISTRY`, session
+  The MCP server instance, the `tool()` decorator, `_TOOL_REGISTRY`, session
   state and the shared helpers are in `rka/mcp/core.py`; the internal
   handlers are in `rka/mcp/handlers/`, one module per section of the old
   file, imported in the old definition order; the prompts are in
@@ -374,30 +376,11 @@ All notable changes to RKA are documented here. Format loosely follows
   and `plugin`; no behaviour changes. Markdown is excluded, so the skill
   guides are untouched.
 - CI lints the frontend (`npm run lint`); the existing findings were cleared.
-- Dashboard, Journal: a card opened because a link pointed at it now follows
-  the focus until you toggle it yourself. It used to stay open after the focus
-  moved to another entry.
-- Dashboard, Research Map: an unsaved cluster review is no longer discarded
-  when the same cluster is refetched in the background. A form you have not
-  edited still follows the loaded review. If the saved review changes while
-  you are editing, the panel says so before you save over it.
 - CI lints Python with `ruff check` (`rka`, `tests`, `scripts`, `plugin`).
   The rule set is named in `pyproject.toml` (`E4`, `E7`, `E9`, `F`), so a ruff
   upgrade no longer changes what is reported. The existing findings were
   cleared: unused imports and variables, and f-strings without placeholders.
   No behaviour changes.
-- **MCP failures are tool errors.** A handler-level failure used to come back
-  as a successful result whose text was `{"error": ...}`, with `isError`
-  false. It is now an MCP tool error (`isError: true`) with the same JSON
-  body. This covers missing or conflicting arguments found by the dispatcher,
-  an unknown tool in `rka_help`, an unknown operation in `rka_describe`, a
-  missing skill file in `rka_read_skill`, an unknown id prefix in `entity`, a
-  rejected decision step (`present_decision`, `record_outcome`), a failed
-  capability negotiation, and a client timeout (`api_timeout`). A caller that
-  parsed these out of a successful result must check `isError` instead.
-  Per-item failures inside one batch (`import_bibtex`, `batch_import`,
-  `bulk_update`, `bootstrap_workspace`) are still listed in a successful
-  result.
 - `mission` and `report` return a JSON object when there is nothing to show
   (`{"mission": null, "message": ...}`, `{"report": null, "message": ...}`)
   instead of a line of text, so their results always parse as JSON.
@@ -415,16 +398,9 @@ All notable changes to RKA are documented here. Format loosely follows
 - `scan_workspace` no longer claims to store a scan. It reaches the same
   handler as query `workspace_scan`; the manifest is ephemeral and nothing is
   written. Only the description changed.
-- Query `workspace_scan` now passes its top-level `ignore_patterns`,
-  `max_file_size_mb` and `use_llm` to the scan. They were declared on the
-  typed model and silently dropped unless repeated inside `filters`.
-- `rka_help` is described as what it is: documentation for one legacy tool by
-  name, paired with `rka_load_tools`. It is not an alias of `rka_describe`,
-  which documents typed operations. It stays a startup tool.
 - Removed hard-coded token and operation counts from the connection
-  instructions and tool descriptions, and a pointer to the deferred
-  `rka_list_tools`. Packaged skills no longer tell the reader to load
-  `rka_read_skill`, which is a startup tool.
+  instructions and tool descriptions. Packaged skills no longer tell the
+  reader to load `rka_read_skill`, which is a startup tool.
 - A fired hook now appends a `hook_triggered` event to the project's change
   ledger, read with `changes_since`, instead of a row in the
   `brain_notifications` queue. The queue's read and clear operations were
@@ -432,20 +408,59 @@ All notable changes to RKA are documented here. Format loosely follows
   pull-based on the caller's cursor and nothing is dispatched. The ledger is
   append-only: an event is not cleared, the consumer advances its cursor. Existing
   `brain_notifications` rows are untouched and the table is kept.
-- The default MCP profile advertises Core-owned operations only. The 49 frozen
-  Writer, shelved Agentic and Core-legacy branches are no longer sent in the
-  `rka_query` / `rka_execute` schemas; start the MCP server with
-  `RKA_COMPAT_OPERATIONS=1` to restore them. Calling one without the switch
-  returns a short tool error that names it. Generated schema titles are
-  dropped. The startup `tools/list` payload falls from 239 KB to 145 KB and is
-  now held under a 150 KB budget by test. No stable Core operation changes.
 - HTTP embedding backends (`openai_compat`, including LM Studio, and `ollama`)
   now default to a 16 KiB prepared-input limit instead of 8 KiB. Explicit smaller
   input limits and older tightened batch/padding budgets remain respected.
   FastEmbed keeps its 2 KiB native ceiling. Batch, padding, total-call, concurrency
   and timeout caps are unchanged; no text is truncated and compatible vectors
   are retained. This is a UTF-8 byte limit, not a 16K-token guarantee. See
-  [embedding resource limits](docs/embedding_backends.md#resource-limits-unreleased-hardening).
+  [embedding resource limits](docs/embedding_backends.md#resource-limits).
+- Dependency updates: `fastapi` 0.165.1 (its OpenAPI document marks the two
+  file-upload fields `format: binary`; the `rka-rest/v1` snapshot is
+  regenerated, no route changes), `starlette` 1.10.0, `pydantic` 2.14.4,
+  `pydantic-settings` 2.16.4, `python-ulid` 4.2.0, `pymupdf` 2.2, `litellm`
+  1.112.2, the Python, web and GitHub Actions minor/patch groups, and the
+  `astral-sh/uv` build image 0.13.13. The unused `@tailwindcss/typography`
+  web dependency is removed. The `mcp` 2.x migration is listed above;
+  advisory-driven lock refreshes are under Security.
+
+### Removed
+
+- **Breaking (MCP): the legacy MCP tool surface is removed**
+  ([ADR 0019](docs/adr/0019-retire-the-legacy-mcp-tool-surface-in-3.1.md)).
+  The startup surface goes from seven tools to five: `rka_query`,
+  `rka_execute`, `rka_describe`, `rka_list_skills`, `rka_read_skill` (six with
+  `RKA_SKILL_TOOLS=1`, which still adds `rka_start_session`). The tool list no
+  longer changes during a session and the server no longer advertises
+  `tools.listChanged`. Removed:
+  - the `rka_load_tools` and `rka_help` startup tools, which leave
+    `transport_tools` in the `rka-mcp/v1` snapshot;
+  - the `RKA_LEGACY_TOOLS` switch; setting it now has no effect;
+  - the v2.7.0a2 verb tools `rka_record_note`, `rka_record_decision`,
+    `rka_record_literature`, `rka_mission`, `rka_checkpoint`, `rka_review`
+    and `rka_session`, and `rka_ask` and `rka_list_tools`;
+  - the untyped bodies of `rka_query` and `rka_execute` kept for
+    `RKA_LEGACY_TOOLS=1`;
+  - the handlers `rka_export`, `rka_generate_claude_md` and the no-op
+    `rka_set_project`, which no typed operation reached, with their
+    `dispatch_session` branches. `rka_export` only reformatted the
+    `status`, `decision_tree`, `graph_mermaid` and `literature` reads; a
+    whole project exports as a knowledge pack over REST
+    (`GET /api/projects/export`), and CLAUDE.md generation remains on REST
+    (`GET /api/generate-claude-md`).
+
+  A caller that loads per-operation tools with `rka_load_tools`, calls a
+  removed tool, or starts the server with `RKA_LEGACY_TOOLS=1` must move to
+  `rka_query` / `rka_execute`; the old names are mapped to operations in
+  `docs/USER_MANUAL.md`. No typed operation is removed, renamed or changed;
+  Semantic Scholar and arXiv search, which had no typed operation, gain one
+  (see Added). The frozen Writer and shelved Agentic operations remain
+  reachable over MCP with `RKA_COMPAT_OPERATIONS=1`; REST is unchanged. Every
+  remaining handler is a startup tool or reached by a typed operation, and
+  `tests/test_mcp/test_handler_reachability.py` keeps it so. The earlier removal criterion, a
+  call rate measured by the shelved orchestrator, could not be met; the
+  criterion is now this version. Frozen Writer code is inventoried in
+  `docs/WRITER_COMPATIBILITY_INVENTORY.md` and is not affected.
 
 ## [3.0.1] — 2026-09-14 (runtime search status)
 
