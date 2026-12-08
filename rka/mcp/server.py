@@ -23,6 +23,7 @@ from pydantic import Field
 import httpx
 from mcp.types import ToolAnnotations
 from mcp.server.fastmcp.exceptions import ToolError
+from rka.mcp.result import ErrorResult, error_result, with_notices
 
 from rka import __version__
 from rka.models.mission import MissionTask
@@ -612,6 +613,11 @@ def tool(
         async def wrapper(*args, **kwargs):
             _tick()
             result = await func(*args, **kwargs)
+            # A handler reports failure by returning an ErrorResult. It is
+            # raised here so the MCP result carries isError=true; returned as
+            # a string it would read as a successful answer (#183).
+            if isinstance(result, ErrorResult):
+                raise ToolError(str(result))
             # Fire session_start hook AFTER the tool body. The hook is
             # keyed on project_id (kwarg-only on every project-scoped
             # tool); unscoped tools pass None and the hook no-ops.
@@ -1328,7 +1334,7 @@ async def rka_present_decision(
         # or already recorded a PI selection.
         r = await c.get(f"/api/decisions/{decision_id}")
         if r.status_code == 404:
-            return json.dumps({"error": "decision_not_found", "decision_id": decision_id})
+            return error_result({"error": "decision_not_found", "decision_id": decision_id})
         _raise_with_detail(r)
         dec = r.json()
         if dec.get("pi_selected_option_id") or dec.get("pi_override_rationale"):
@@ -1678,7 +1684,7 @@ async def rka_delete_hook(hook_id: str, *, project_id: str) -> str:
     async with _client(project_id) as c:
         r = await c.delete(f"/api/hooks/{hook_id}")
         if r.status_code == 404:
-            return json.dumps({"error": "hook_not_found", "hook_id": hook_id})
+            return error_result({"error": "hook_not_found", "hook_id": hook_id})
         _raise_with_detail(r)
         return json.dumps({"deleted": hook_id})
 
@@ -2599,7 +2605,11 @@ async def rka_get(
     }
     endpoint = endpoint_map.get(prefix)
     if not endpoint:
-        return f"Unknown ID prefix '{prefix}'. Expected: jrn_, dec_, lit_, clm_, ecl_, mis_, chk_"
+        return error_result({
+            "error": "unknown_id_prefix",
+            "message": f"Unknown ID prefix '{prefix}'.",
+            "expected": ["jrn_", "dec_", "lit_", "clm_", "ecl_", "mis_", "chk_"],
+        })
     params = {}
     if prefix == "ecl":
         params["include_claims"] = "true"
@@ -8048,7 +8058,7 @@ async def rka_help(name: str) -> str:
     """
     rec = _TOOL_REGISTRY.get((name or "").strip())
     if rec is None:
-        return json.dumps({"error": "unknown_tool", "name": name}, indent=2)
+        return error_result({"error": "unknown_tool", "name": name})
     return json.dumps(
         {
             "name": name,
@@ -8251,7 +8261,7 @@ from rka.mcp.verb_dispatch import (  # noqa: E402, F811
 )
 
 
-def _timeout_error(exc: httpx.TimeoutException) -> str:
+def _timeout_error(exc: httpx.TimeoutException) -> ErrorResult:
     """Render an httpx timeout as something a caller can act on.
 
     `str(httpx.ReadTimeout())` is the empty string, so a timed-out dispatch
@@ -8272,7 +8282,7 @@ def _timeout_error(exc: httpx.TimeoutException) -> str:
         where = f"{req.method} {req.url.path}"
     except RuntimeError:
         where = "the API"
-    return json.dumps({
+    return error_result({
         "error": "api_timeout",
         "kind": type(exc).__name__,
         "message": (
@@ -8281,27 +8291,21 @@ def _timeout_error(exc: httpx.TimeoutException) -> str:
             "the request."
         ),
         "api_url": API_URL,
-    }, indent=2)
+    })
 
 
-async def _warn_if_deprecated_operation(
-    args: object,
-    ctx: _MCPContext | None,
-) -> None:
-    """Send a compatibility notice without changing a tool result payload."""
-
-    if ctx is None:
-        return
+def _deprecation_notice(args: object) -> dict | None:
+    """The compatibility notice for a deprecated operation, or None."""
     operation = getattr(args, "operation", None)
     if not isinstance(operation, str):
-        return
+        return None
 
     from rka.mcp.operations_schema import operation_deprecation
 
     notice = operation_deprecation(operation)
     if notice is None:
-        return
-    await ctx.warning(json.dumps({
+        return None
+    return {
         "event": "rka.compatibility.deprecated_operation",
         "message": (
             f"RKA Core compatibility notice: '{operation}' is deprecated. "
@@ -8313,7 +8317,30 @@ async def _warn_if_deprecated_operation(
         "migration_target": notice.get("migration_target"),
         "removal_milestone": notice.get("removal_milestone"),
         "removal_version": notice.get("removal_version"),
-    }, sort_keys=True))
+    }
+
+
+async def _warn_if_deprecated_operation(
+    args: object,
+    ctx: _MCPContext | None,
+) -> None:
+    """Send the compatibility notice as an MCP log message.
+
+    Most clients do not show log messages to the model, so the same notice is
+    also attached to the tool result (see ``_finish_dispatch``).
+    """
+    notice = _deprecation_notice(args)
+    if ctx is None or notice is None:
+        return
+    await ctx.warning(json.dumps(notice, sort_keys=True))
+
+
+def _finish_dispatch(args: object, result: str) -> str:
+    """Attach notices to a successful dispatch result; pass errors through."""
+    if isinstance(result, ErrorResult):
+        return result
+    notice = _deprecation_notice(args)
+    return with_notices(result, [notice]) if notice else result
 
 
 @tool(tier=_TIER_ALWAYS_ON, category="dispatch", always_load=True)
@@ -8359,7 +8386,7 @@ async def rka_query(
     """
     await _warn_if_deprecated_operation(args, ctx)
     try:
-        return await _dispatch_query_typed(args)
+        return _finish_dispatch(args, await _dispatch_query_typed(args))
     except httpx.TimeoutException as exc:
         return _timeout_error(exc)
 
@@ -8521,12 +8548,12 @@ async def _rka_query_legacy_impl(
         return await _query_post(project_id, "/api/context", body)
     if s == "search":
         if not query:
-            return json.dumps({"error": "rka_query(scope='search') requires `query`"}, indent=2)
+            return error_result({"error": "rka_query(scope='search') requires `query`"})
         body = {"query": query, "entity_types": f.get("entity_types"), "limit": limit}
         return await _query_post(project_id, "/api/search", body)
     if s == "entity":
         if not id:
-            return json.dumps({"error": "rka_query(scope='entity') requires `id`"}, indent=2)
+            return error_result({"error": "rka_query(scope='entity') requires `id`"})
         prefix = id.split("_")[0] if "_" in id else ""
         endpoint_map = {
             "jrn": f"/api/notes/{id}", "dec": f"/api/decisions/{id}",
@@ -8536,7 +8563,7 @@ async def _rka_query_legacy_impl(
         }
         endpoint = endpoint_map.get(prefix)
         if not endpoint:
-            return json.dumps({"error": f"Unknown ID prefix '{prefix}'"}, indent=2)
+            return error_result({"error": f"Unknown ID prefix '{prefix}'"})
         params = {"include_claims": "true"} if prefix == "ecl" else None
         return await _query_get(project_id, endpoint, params=params)
     if s == "journal":
@@ -8566,7 +8593,7 @@ async def _rka_query_legacy_impl(
     if s == "report":
         mid = id
         if not mid:
-            return json.dumps({"error": "rka_query(scope='report') requires `id` (mission_id)"}, indent=2)
+            return error_result({"error": "rka_query(scope='report') requires `id` (mission_id)"})
         return await _query_get(project_id, f"/api/missions/{mid}/report")
     if s == "checkpoints":
         return await _query_get(project_id, "/api/checkpoints", params={"status": f.get("status", "open")})
@@ -8603,7 +8630,7 @@ async def _rka_query_legacy_impl(
         return await _query_get(project_id, "/api/claims", params=params)
     if s == "manuscript":
         if not id:
-            return json.dumps({"error": "rka_query(scope='manuscript') requires `id`"}, indent=2)
+            return error_result({"error": "rka_query(scope='manuscript') requires `id`"})
         return await _query_get(project_id, f"/api/manuscripts/{id}")
     if s == "resolve_entities":
         if not ids:
@@ -8725,7 +8752,7 @@ async def _rka_query_legacy_impl(
         return await _query_get(project_id, "/api/graph", params=params)
     if s == "ego_graph":
         if not id:
-            return json.dumps({"error": "rka_query(scope='ego_graph') requires `id`"}, indent=2)
+            return error_result({"error": "rka_query(scope='ego_graph') requires `id`"})
         return await _query_get(project_id, f"/api/graph/ego/{id}", params={"depth": f.get("depth")})
     if s == "graph_stats":
         return await _query_get(project_id, "/api/graph/stats")
@@ -8733,14 +8760,14 @@ async def _rka_query_legacy_impl(
         return await _query_get(project_id, "/api/graph/mermaid", params={"phase": f.get("phase")})
     if s == "provenance":
         if not id:
-            return json.dumps({"error": "rka_query(scope='provenance') requires `id`"}, indent=2)
+            return error_result({"error": "rka_query(scope='provenance') requires `id`"})
         return await _query_get(
             project_id, f"/api/provenance/{id}",
             params={"depth": f.get("depth"), "direction": f.get("direction")},
         )
     if s == "multi_hop":
         if not query:
-            return json.dumps({"error": "rka_query(scope='multi_hop') requires `query`"}, indent=2)
+            return error_result({"error": "rka_query(scope='multi_hop') requires `query`"})
         body = {"query": query, "hops": f.get("hops"), "limit": limit}
         return await _query_post(project_id, "/api/retrieval/multi-hop", body)
     if s == "summarize":
@@ -8748,10 +8775,10 @@ async def _rka_query_legacy_impl(
         return await _query_post(project_id, "/api/summarize", body)
     if s == "generate_summary":
         # v2.4.0 LLM-driven path removed; preserved as a scope stub.
-        return json.dumps({"error": "rka_query(scope='generate_summary') is not yet re-wired post-v2.4.0"}, indent=2)
+        return error_result({"error": "rka_query(scope='generate_summary') is not yet re-wired post-v2.4.0"})
     if s == "evidence":
         if not id:
-            return json.dumps({"error": "rka_query(scope='evidence') requires `id` (research_question_id)"}, indent=2)
+            return error_result({"error": "rka_query(scope='evidence') requires `id` (research_question_id)"})
         return await _query_get(
             project_id, "/api/assemble-evidence",
             params={"research_question_id": id, "format": f.get("format")},
@@ -8771,7 +8798,7 @@ async def _rka_query_legacy_impl(
         return await _query_get(project_id, "/api/changelog", params=params)
     if s == "bootstrap_review":
         if not id:
-            return json.dumps({"error": "rka_query(scope='bootstrap_review') requires `id` (scan_id)"}, indent=2)
+            return error_result({"error": "rka_query(scope='bootstrap_review') requires `id` (scan_id)"})
         return await _query_get(project_id, f"/api/workspace/review/{id}")
     if s == "workspace_tree":
         # Read-only filesystem probe; delegated to /api/workspace/tree if
@@ -8787,7 +8814,7 @@ async def _rka_query_legacy_impl(
             "max_files": f.get("max_files"),
         }
         return await _query_post(project_id, "/api/workspace/scan", body)
-    return json.dumps({"error": f"rka_query: unknown scope '{s}'"}, indent=2)
+    return error_result({"error": f"rka_query: unknown scope '{s}'"})
 
 
 
@@ -9039,7 +9066,7 @@ async def rka_session(
             return json.dumps(r.json(), indent=2)
     if a == "create_project":
         if not name:
-            return json.dumps({"error": "rka_session(action='create_project') requires `name`"}, indent=2)
+            return error_result({"error": "rka_session(action='create_project') requires `name`"})
         body = _strip_none({"name": name, "description": description})
         async with _client() as c:
             r = await c.post("/api/projects", json=body)
@@ -9072,7 +9099,7 @@ async def rka_session(
         return "Session state reset. Tool-call counter, entity log, and session_start fired-markers cleared."
     if a == "digest":
         if not project_id:
-            return json.dumps({"error": "rka_session(action='digest') requires `project_id`"}, indent=2)
+            return error_result({"error": "rka_session(action='digest') requires `project_id`"})
         # Local in-process digest + a remote status pull, mirrors the
         # legacy rka_session_digest body without the buggy session.project_id
         # reference (that field was removed in v2.6).
@@ -9131,7 +9158,7 @@ async def rka_session(
         if name:
             rec = _TOOL_REGISTRY.get(name.strip())
             if rec is None:
-                return json.dumps({"error": "unknown_tool", "name": name}, indent=2)
+                return error_result({"error": "unknown_tool", "name": name})
             return json.dumps({
                 "name": name, "tier": rec["tier"], "category": rec["category"],
                 "signature": rec["signature"], "summary": rec["summary"],
@@ -9148,7 +9175,7 @@ async def rka_session(
         }, indent=2)
     if a == "export":
         if not project_id:
-            return json.dumps({"error": "rka_session(action='export') requires `project_id`"}, indent=2)
+            return error_result({"error": "rka_session(action='export') requires `project_id`"})
         params = {"format": format, "scope": scope}
         async with _client(project_id) as c:
             r = await c.get("/api/export", params=params)
@@ -9159,13 +9186,13 @@ async def rka_session(
                 return r.text
     if a == "generate_claude_md":
         if not project_id:
-            return json.dumps({"error": "rka_session(action='generate_claude_md') requires `project_id`"}, indent=2)
+            return error_result({"error": "rka_session(action='generate_claude_md') requires `project_id`"})
         async with _client(project_id) as c:
             r = await c.get("/api/generate-claude-md", params={"role": role})
             _raise_with_detail(r)
             data = r.json()
             return data.get("markdown", "") or json.dumps(data, indent=2)
-    return json.dumps({"error": f"rka_session: unknown action '{a}'"}, indent=2)
+    return error_result({"error": f"rka_session: unknown action '{a}'"})
 
 
 # ============================================================
@@ -9887,7 +9914,7 @@ async def rka_execute(
     """
     await _warn_if_deprecated_operation(args, ctx)
     try:
-        return await _dispatch_execute_typed(args)
+        return _finish_dispatch(args, await _dispatch_execute_typed(args))
     except httpx.TimeoutException as exc:
         return _timeout_error(exc)
 

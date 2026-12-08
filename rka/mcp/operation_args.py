@@ -4943,8 +4943,9 @@ class LinkLiteratureToZoteroArgs(ProjectScopedArgs):
 class ProcessPaperArgs(ProjectScopedArgs):
     """Ingest paper annotations into the literature row.
 
-    Phase-X²' polish: ``annotations`` MUST be non-empty (zero annotations
-    is a no-op); each annotation dict MUST carry a ``text`` key.
+    ``annotations`` MUST be non-empty. Each annotation needs ``passage``
+    (the text read) and ``claim_type``; ``note``, ``confidence`` and
+    ``cluster_id`` are optional. This is the shape the service accepts.
     """
 
     operation: Literal["process_paper"] = "process_paper"
@@ -4958,8 +4959,9 @@ class ProcessPaperArgs(ProjectScopedArgs):
         Field(
             min_length=1,
             description=(
-                "Non-empty list of annotation dicts (each MUST include a "
-                "'text' key; typical shape {text, page, ...})."
+                "Non-empty list of {passage, claim_type, note?, confidence?, "
+                "cluster_id?}. claim_type: hypothesis | evidence | method | "
+                "result | observation | assumption."
             ),
         ),
     ]
@@ -4973,15 +4975,21 @@ class ProcessPaperArgs(ProjectScopedArgs):
     ] = None
 
     @model_validator(mode="after")
-    def _enforce_text_on_every_annotation(self) -> "ProcessPaperArgs":
+    def _enforce_annotation_shape(self) -> "ProcessPaperArgs":
+        # The service requires ``passage`` and ``claim_type``. This model used
+        # to require a ``text`` key instead, so a call that satisfied it was
+        # rejected by the service. ``text`` is still read as the passage.
         for idx, ann in enumerate(self.annotations):
             if not isinstance(ann, dict):
                 raise ValueError(f"process_paper: annotations[{idx}] is not a dict.")
-            if "text" not in ann or not ann["text"]:
-                raise ValueError(
-                    f"process_paper: annotations[{idx}] missing required "
-                    "'text' key (annotations without text are meaningless)."
-                )
+            if not ann.get("passage") and ann.get("text"):
+                ann["passage"] = ann["text"]
+            ann.pop("text", None)
+            for key in ("passage", "claim_type"):
+                if not ann.get(key):
+                    raise ValueError(
+                        f"process_paper: annotations[{idx}] needs a non-empty '{key}'."
+                    )
         return self
 
 

@@ -98,9 +98,15 @@ async def merge_clusters(
     data: MergeClustersRequest,
     svc: ResearcherToolsService = Depends(get_scoped_researcher_tools_service),
 ):
-    return await svc.merge_clusters(
-        data.source_ids, data.target_label, data.target_synthesis, data.research_question_id,
-    )
+    # A rejected merge (duplicate ids, a cluster outside the project, sources
+    # under different research questions) is the caller's error, not a 500.
+    try:
+        return await svc.merge_clusters(
+            data.source_ids, data.target_label, data.target_synthesis,
+            data.research_question_id,
+        )
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
 
 
 @router.post("/literature/process-paper")

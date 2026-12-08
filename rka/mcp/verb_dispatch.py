@@ -54,6 +54,7 @@ from __future__ import annotations
 
 import json
 import logging
+from rka.mcp.result import ErrorResult, error_result
 from typing import Any
 
 import httpx
@@ -84,11 +85,12 @@ def _legacy(name: str):
     return rec["fn"]
 
 
-def _err(error_code: str, message: str, **extra: Any) -> str:
+def _err(error_code: str, message: str, **extra: Any) -> ErrorResult:
     """Render a structured verb-level error as JSON for the LLM caller."""
     body: dict[str, Any] = {"error": error_code, "message": message}
     body.update(extra)
-    return json.dumps(body, indent=2)
+    # An ErrorResult is raised as isError=true by the tool wrapper (#183).
+    return error_result(body)
 
 
 # ---------------------------------------------------------------------------
