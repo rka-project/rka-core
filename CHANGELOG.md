@@ -47,16 +47,21 @@ All notable changes to RKA are documented here. Format loosely follows
 
 - `search_semantic_scholar` and `search_arxiv` (`rka_execute`, category
   `literature`): search Semantic Scholar or arXiv from the MCP server and,
-  with `add_to_library` (optionally `import_top_n`), add the results as
-  literature entries. They call the existing search handlers, which before
+  with `add_to_library` (optionally `import_top_n`), submit the results as
+  literature entries. Every paper that was not added is named with its
+  reason and the result says "Added k of n"; when none was added the call is
+  a tool error (`literature_import_failed`). The old tools skipped a failed
+  import silently. They call the existing search handlers, which before
   3.1 were reachable only by loading them with `rka_load_tools`; removing
   that path (ADR 0019) would otherwise have left literature search without
   an MCP path. Every field is validated by the typed model and reaches the
   handler: `fields_of_study`, accepted and ignored by the old tool, is now
   sent to Semantic Scholar, and `limit` is 1-50 (the handler capped it at 50).
   A failed search is now a tool error (`literature_search_failed`) instead of
-  a successful result reading "search failed". Both need outbound network
-  access from the MCP process. Preview.
+  a successful result reading "search failed". An arXiv query that names a
+  field (`ti:`, `au:`, ...) is sent as written instead of behind `all:`, and
+  the `year_min` range is no longer sent with encoded plus signs. Both need
+  outbound network access from the MCP process. Preview.
 - `claim_verification_pack` (`POST /api/graph/claim-verification-pack`): one
   read-only call that returns what is needed to check claims against the
   record. Select by claim, cluster, research question or short search queries.

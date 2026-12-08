@@ -20,6 +20,7 @@ import rka.mcp.server as server
 from rka.mcp import verb_dispatch
 from rka.mcp.operation_args import ExecuteArgsUnion
 from rka.mcp.operations_schema import OPERATIONS_SCHEMA, operation_maturity
+from rka.mcp.server import _arxiv_search_query
 
 _EXECUTE = TypeAdapter(ExecuteArgsUnion)
 
@@ -189,7 +190,9 @@ def test_operations_are_preview_text_literature_writes():
 def network(monkeypatch):
     """Route every httpx client to one mock transport and record requests."""
     requests: list[httpx.Request] = []
-    state: dict[str, Any] = {"fail": False, "literature_status": 201}
+    # literature_statuses: per-POST status codes, consumed in order; 201
+    # when exhausted.
+    state: dict[str, Any] = {"fail": False, "literature_statuses": []}
     original = httpx.AsyncClient
 
     def handle(request: httpx.Request) -> httpx.Response:
@@ -203,7 +206,10 @@ def network(monkeypatch):
             return httpx.Response(200, text=ARXIV_FEED)
         if request.url.path == "/api/literature" and request.method == "POST":
             n = sum(1 for r in requests if r.url.path == "/api/literature")
-            return httpx.Response(state["literature_status"], json={"id": f"lit_{n}"})
+            status = state["literature_statuses"].pop(0) if state["literature_statuses"] else 201
+            if status != 201:
+                return httpx.Response(status, json={"detail": f"synthetic {status}"})
+            return httpx.Response(201, json={"id": f"lit_{n}"})
         if request.url.path == "/api/hooks/fire":
             return httpx.Response(200, json={})
         raise AssertionError(f"unexpected request {request.method} {request.url}")
@@ -305,3 +311,126 @@ async def test_a_failed_search_is_a_tool_error(network, operation, source):
     assert body["error"] == "literature_search_failed"
     assert body["source"] == source
     assert literature_posts(requests) == []
+
+
+# ---------------------------------------------------------------------------
+# Imports report every paper that was not added
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("operation", ["search_semantic_scholar", "search_arxiv"])
+async def test_all_imports_failing_is_a_tool_error(network, operation):
+    requests, state = network
+    state["literature_statuses"] = [500, 500, 500]
+    result = await call(
+        operation=operation, project_id="prj_x", query="needle", add_to_library=True
+    )
+    assert result.isError
+    text = text_of(result)
+    body = json.loads(text[text.index("{") :])
+    assert body["error"] == "literature_import_failed"
+    assert body["results"] == 3 and body["attempted"] == 3 and body["added"] == 0
+    assert len(body["failures"]) == 3
+    assert all(f["reason"].startswith("HTTP 500: synthetic 500") for f in body["failures"])
+    assert len(literature_posts(requests)) == 3
+
+
+@pytest.mark.parametrize("operation", ["search_semantic_scholar", "search_arxiv"])
+async def test_partial_import_names_each_failure(network, operation):
+    _, state = network
+    state["literature_statuses"] = [201, 422, 201]
+    result = await call(
+        operation=operation, project_id="prj_x", query="needle", add_to_library=True
+    )
+    assert not result.isError, text_of(result)
+    text = text_of(result)
+    assert "Added 2 of 3 papers to library" in text
+    assert "HTTP 422: synthetic 422" in text
+    assert text.count("→ Added as") == 2 and text.count("→ Not added:") == 1
+
+
+@pytest.mark.parametrize("operation", ["search_semantic_scholar", "search_arxiv"])
+async def test_all_imports_succeeding_reads_as_before(network, operation):
+    result = await call(
+        operation=operation, project_id="prj_x", query="needle", add_to_library=True
+    )
+    assert not result.isError
+    text = text_of(result)
+    assert "✅ Added 3 papers to library" in text
+    assert "Not added" not in text
+
+
+async def test_arxiv_imports_only_the_first_n(network):
+    requests, _ = network
+    result = await call(
+        operation="search_arxiv",
+        project_id="prj_x",
+        query="needle",
+        add_to_library=True,
+        import_top_n=2,
+    )
+    assert not result.isError, text_of(result)
+    posts = literature_posts(requests)
+    assert [json.loads(p.content)["title"] for p in posts] == ["Preprint 0", "Preprint 1"]
+    assert "Added 2 papers to library" in text_of(result)
+
+
+async def test_an_import_exception_is_reported(network, monkeypatch):
+    async def boom(project_id, body):
+        return None, "ConnectError: backend down"
+
+    monkeypatch.setattr(server, "_add_search_result", boom)
+    result = await call(
+        operation="search_arxiv", project_id="prj_x", query="needle", add_to_library=True
+    )
+    assert result.isError
+    assert "ConnectError: backend down" in text_of(result)
+
+
+# ---------------------------------------------------------------------------
+# arXiv query building
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("query", "expected"),
+    [
+        ("transformer latency", "all:transformer latency"),
+        ("ti:transformer AND abs:latency", "ti:transformer AND abs:latency"),
+        ("au:vaswani", "au:vaswani"),
+        ("cat:cs.LG", "cat:cs.LG"),
+        ("all:attention", "all:attention"),
+        ("jr:nature OR co:appendix", "jr:nature OR co:appendix"),
+        ("rn:TR-1 id:2401.00001", "rn:TR-1 id:2401.00001"),
+        # A colon that is not an arXiv field prefix is still a free-text query.
+        ("ratio:3 results", "all:ratio:3 results"),
+        ("titanium alloys", "all:titanium alloys"),
+    ],
+)
+def test_arxiv_query_adds_all_only_without_a_field_prefix(query, expected):
+    assert _arxiv_search_query(query) == expected
+
+
+def test_arxiv_year_min_uses_spaces_not_literal_plus():
+    built = _arxiv_search_query("ti:transformer", 2024)
+    assert built == "(ti:transformer) AND submittedDate:[202401010000 TO 999912312359]"
+    assert "+" not in built
+
+
+async def test_encoded_arxiv_url_has_field_prefix_and_no_encoded_plus(network):
+    requests, _ = network
+    await call(
+        operation="search_arxiv",
+        project_id="prj_x",
+        query="ti:transformer AND abs:latency",
+        year_min=2024,
+    )
+    (search,) = [r for r in requests if r.url.host == "export.arxiv.org"]
+    raw = str(search.url)
+    assert "%2B" not in raw, raw
+    assert "all%3Ati" not in raw and "all:ti" not in raw, raw
+    assert search.url.params["search_query"] == (
+        "(ti:transformer AND abs:latency) AND submittedDate:[202401010000 TO 999912312359]"
+    )
+    # Spaces travel as '+' (form encoding), which arXiv reads as spaces.
+    assert "search_query=%28ti%3Atransformer+AND+abs%3Alatency%29+AND+" in raw, raw

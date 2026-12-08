@@ -2989,8 +2989,11 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
             "Calls the public Semantic Scholar API from the MCP process; it "
             "needs outbound network access, and `SEMANTIC_SCHOLAR_API_KEY` raises "
             "the rate limit. Without `add_to_library` nothing is written. With "
-            "it, each listed paper (or the first `import_top_n`) is added as a "
-            "literature entry with `added_by='import'`."
+            "it, each listed paper (or the first `import_top_n`) is submitted "
+            "as a literature entry with `added_by='import'`; the result says "
+            "`Added k of n` and names every paper not added with the reason "
+            "(a DOI already in the project is rejected), and the call is a "
+            "tool error (`literature_import_failed`) when none was added."
         ),
     },
     "search_arxiv": {
@@ -3034,9 +3037,12 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
         "notes": (
             "Calls the public arXiv API from the MCP process; it needs outbound "
             "network access. `query` accepts arXiv query syntax (`au:`, `ti:`, "
-            "`abs:`). Without `add_to_library` nothing is written. With it, each "
-            "listed paper (or the first `import_top_n`) is added as a literature "
-            "entry with `added_by='import'`."
+            "`abs:`); a query without a field prefix searches all fields. "
+            "Without `add_to_library` nothing is written. With it, each listed "
+            "paper (or the first `import_top_n`) is submitted as a literature "
+            "entry with `added_by='import'`; the result says `Added k of n` "
+            "and names every paper not added with the reason, and the call is "
+            "a tool error (`literature_import_failed`) when none was added."
         ),
     },
     "update_literature": {

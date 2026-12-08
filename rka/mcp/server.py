@@ -11,6 +11,7 @@ import base64
 import hashlib
 import json
 import os
+import re
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from functools import wraps
@@ -3255,6 +3256,93 @@ async def rka_eviction_sweep(dry_run: bool = True, *, project_id: str) -> str:
 # ============================================================
 
 
+def _failure_reason(response: httpx.Response) -> str:
+    """One line naming why a literature create did not succeed."""
+    try:
+        detail = response.json().get("detail")
+    except Exception:
+        detail = None
+    text = detail if isinstance(detail, str) and detail else response.text[:200]
+    reason = f"HTTP {response.status_code}: {text or 'no detail'}"
+    if response.status_code == 500:
+        # The literature route answers a DOI already in the project with an
+        # unexplained 500 (the per-project unique DOI index).
+        reason += " (a DOI already in this project's library also answers 500)"
+    return reason
+
+
+async def _add_search_result(project_id: str, body: dict) -> tuple[str | None, str | None]:
+    """Create one literature entry from a search result.
+
+    Returns ``(lit_id, None)`` on success and ``(None, reason)`` otherwise, so
+    the caller can report every paper that was not added.
+    """
+    try:
+        async with _client(project_id) as c:
+            resp = await c.post(
+                "/api/literature", json={k: v for k, v in body.items() if v is not None}
+            )
+    except Exception as exc:
+        return None, f"{type(exc).__name__}: {exc}" if str(exc) else type(exc).__name__
+    if resp.status_code == 201:
+        try:
+            return resp.json()["id"], None
+        except Exception:
+            return None, "HTTP 201 without an entry id"
+    return None, _failure_reason(resp)
+
+
+def _import_outcome(
+    lines: list[str],
+    *,
+    source: str,
+    results: int,
+    added: list[str],
+    failures: list[dict[str, str]],
+) -> str:
+    """Finish a search result: report the import, or fail if nothing was added."""
+    attempted = len(added) + len(failures)
+    if attempted and not added:
+        # Every attempted import failed: report it as a tool error (#183),
+        # never as a listing that reads like success.
+        return error_result(
+            {
+                "error": "literature_import_failed",
+                "source": source,
+                "results": results,
+                "attempted": attempted,
+                "added": 0,
+                "failures": failures,
+            }
+        )
+    if failures:
+        lines.append(f"\n⚠️ Added {len(added)} of {attempted} papers to library. Not added:")
+        lines.extend(f"  - {f['title']}: {f['reason']}" for f in failures)
+    elif added:
+        lines.append(f"\n✅ Added {len(added)} papers to library")
+    return "\n".join(lines)
+
+
+_ARXIV_FIELD_PREFIX = re.compile(r"(?<![A-Za-z0-9_])(?:ti|au|abs|co|jr|cat|rn|id|all):")
+
+
+def _arxiv_search_query(query: str, year_min: int | None = None) -> str:
+    """Build an arXiv ``search_query`` value (unencoded; httpx encodes it).
+
+    A query that already names an arXiv field (``ti:``, ``au:``, ``abs:``,
+    ``co:``, ``jr:``, ``cat:``, ``rn:``, ``id:``, ``all:``) is sent as
+    written; any other query searches all fields. Terms are joined with
+    spaces, which become ``+`` in the URL: a literal ``+`` would be encoded
+    as ``%2B`` and reach arXiv as a plus sign.
+    """
+    search = query if _ARXIV_FIELD_PREFIX.search(query) else f"all:{query}"
+    if year_min:
+        # arXiv dates are YYYYMMDDHHMM; Jan 1 00:00 covers the whole year.
+        # The documented range form names both bounds.
+        search = f"({search}) AND submittedDate:[{year_min}01010000 TO 999912312359]"
+    return search
+
+
 @tool(category="literature")
 async def rka_search_semantic_scholar(
     query: str,
@@ -3321,7 +3409,8 @@ async def rka_search_semantic_scholar(
         return f"No results for '{query}'"
 
     lines = [f"Found {data.get('total', len(papers))} papers (showing {len(papers)}):"]
-    added_ids = []
+    added_ids: list[str] = []
+    failures: list[dict[str, str]] = []
 
     # v2.7.0a2 Decision 2 (Option C): import_top_n caps the slice of
     # results that get imported when add_to_library=True. None means
@@ -3345,32 +3434,34 @@ async def rka_search_semantic_scholar(
             lines.append(f"   {p['abstract'][:200]}...")
 
         if add_to_library and id(p) in import_set:
-            try:
-                async with _client(project_id) as c:
-                    body = {
-                        "title": p.get("title", "Untitled"),
-                        "authors": [a.get("name", "") for a in (p.get("authors") or [])],
-                        "year": p.get("year"),
-                        "venue": p.get("venue"),
-                        "doi": doi or None,
-                        "url": p.get("url"),
-                        "abstract": p.get("abstract"),
-                        "added_by": "import",
-                    }
-                    resp = await c.post(
-                        "/api/literature", json={k: v for k, v in body.items() if v is not None}
-                    )
-                    if resp.status_code == 201:
-                        lit_id = resp.json()["id"]
-                        added_ids.append(lit_id)
-                        lines.append(f"   → Added as {lit_id}")
-            except Exception:
-                pass  # Skip silently if add fails (e.g. duplicate DOI)
+            title = p.get("title", "Untitled")
+            lit_id, reason = await _add_search_result(
+                project_id,
+                {
+                    "title": title,
+                    "authors": [a.get("name", "") for a in (p.get("authors") or [])],
+                    "year": p.get("year"),
+                    "venue": p.get("venue"),
+                    "doi": doi or None,
+                    "url": p.get("url"),
+                    "abstract": p.get("abstract"),
+                    "added_by": "import",
+                },
+            )
+            if lit_id:
+                added_ids.append(lit_id)
+                lines.append(f"   → Added as {lit_id}")
+            else:
+                failures.append({"title": title, "reason": reason or "unknown"})
+                lines.append(f"   → Not added: {reason}")
 
-    if added_ids:
-        lines.append(f"\n✅ Added {len(added_ids)} papers to library")
-
-    return "\n".join(lines)
+    return _import_outcome(
+        lines,
+        source="semantic_scholar",
+        results=len(papers),
+        added=added_ids,
+        failures=failures,
+    )
 
 
 @tool(category="literature")
@@ -3387,27 +3478,22 @@ async def rka_search_arxiv(
     """Search arXiv for preprints and papers.
 
     Args:
-        query: Search query (supports arXiv query syntax like au:surname, ti:keyword)
+        query: Search query. A query that names an arXiv field (au:surname,
+            ti:keyword, ...) is sent as written; otherwise all fields are searched.
         limit: Max results (default: 10)
         sort_by: relevance | lastUpdatedDate | submittedDate
         add_to_library: If true, automatically add results to RKA literature
         import_top_n: When add_to_library=True, import only the first N
             results. None = import all returned. Ignored when
             add_to_library=False.
-        year_min: Minimum submission year. Translates to arXiv
-            `submittedDate:[YYYY0101 TO *]` filter; applied via boolean
-            AND with the user query.
+        year_min: Minimum submission year. Translates to an arXiv
+            `submittedDate:[YYYY01010000 TO 999912312359]` range joined to
+            the query with AND.
     """
     import httpx as hx
 
-    search_query = f"all:{query}"
-    if year_min:
-        # arXiv search uses YYYYMMDDHHMM format; year-floor of Jan 1 covers
-        # the whole year. Boolean AND joins to the free-text query.
-        search_query = f"({search_query})+AND+submittedDate:[{year_min}01010000+TO+*]"
-
     params = {
-        "search_query": search_query,
+        "search_query": _arxiv_search_query(query, year_min),
         "max_results": min(limit, 50),
         "sortBy": sort_by,
         "sortOrder": "descending",
@@ -3436,7 +3522,8 @@ async def rka_search_arxiv(
         return f"No arXiv results for '{query}'"
 
     lines = [f"Found {len(entries)} arXiv papers:"]
-    added_ids = []
+    added_ids: list[str] = []
+    failures: list[dict[str, str]] = []
 
     # v2.7.0a2 Decision 2 (Option C): import_top_n caps the slice of
     # results that get imported when add_to_library=True. None = import
@@ -3472,30 +3559,31 @@ async def rka_search_arxiv(
             lines.append(f"   {summary[:200]}...")
 
         if add_to_library and entry_xml in import_xml_set:
-            try:
-                async with _client(project_id) as c:
-                    body = {
-                        "title": title,
-                        "authors": authors,
-                        "year": year,
-                        "url": arxiv_id,
-                        "abstract": summary,
-                        "added_by": "import",
-                    }
-                    resp = await c.post(
-                        "/api/literature", json={k: v for k, v in body.items() if v is not None}
-                    )
-                    if resp.status_code == 201:
-                        lit_id = resp.json()["id"]
-                        added_ids.append(lit_id)
-                        lines.append(f"   → Added as {lit_id}")
-            except Exception:
-                pass
+            lit_id, reason = await _add_search_result(
+                project_id,
+                {
+                    "title": title,
+                    "authors": authors,
+                    "year": year,
+                    "url": arxiv_id,
+                    "abstract": summary,
+                    "added_by": "import",
+                },
+            )
+            if lit_id:
+                added_ids.append(lit_id)
+                lines.append(f"   → Added as {lit_id}")
+            else:
+                failures.append({"title": title, "reason": reason or "unknown"})
+                lines.append(f"   → Not added: {reason}")
 
-    if added_ids:
-        lines.append(f"\n✅ Added {len(added_ids)} papers to library")
-
-    return "\n".join(lines)
+    return _import_outcome(
+        lines,
+        source="arxiv",
+        results=len(entries),
+        added=added_ids,
+        failures=failures,
+    )
 
 
 def _xml_text(xml: str, tag: str) -> str:
