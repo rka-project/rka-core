@@ -15,6 +15,7 @@ from rka.api.app import create_app
 from rka.config import RKAConfig
 from rka.models.mission import MissionCreate
 from rka.services.missions import MissionService
+from tests.test_mcp.protocol_call import call_tool
 from tests.test_mcp.shared_patch import patch_shared
 
 
@@ -129,30 +130,23 @@ async def rpc(server, operation, *, surface="typed", **kwargs):
     routes to (``rka_<operation>`` in ``_TOOL_REGISTRY``) with untyped
     arguments, so handler-level validation stays covered. Since Core 3.1
     (ADR 0019) handlers are not MCP tools; an exception is rendered as the
-    isError result FastMCP produces for a tool that raises.
+    isError result the SDK server produces for a tool that raises.
     """
     args = {"project_id": "proj_default", **kwargs}
     if surface == "handler":
         handler = server._TOOL_REGISTRY["rka_" + operation]["fn"]
         try:
             text = await handler(**args)
-        except Exception as exc:  # FastMCP turns any tool exception into isError
+        except Exception as exc:  # the SDK turns a tool exception into isError
             return types.CallToolResult(
-                content=[types.TextContent(type="text", text=str(exc))], isError=True
+                content=[types.TextContent(type="text", text=str(exc))], is_error=True
             )
         return types.CallToolResult(content=[types.TextContent(type="text", text=text)])
-    request = types.CallToolRequest(
-        params=types.CallToolRequestParams(
-            name="rka_execute",
-            arguments={"args": {"operation": operation, **args}},
-        )
-    )
-    response = await server.mcp._mcp_server.request_handlers[types.CallToolRequest](request)
-    return response.root
+    return await call_tool(server.mcp, "rka_execute", {"args": {"operation": operation, **args}})
 
 
 def error_payload(result):
-    assert result.isError, result
+    assert result.is_error, result
     text = "\n".join(block.text for block in result.content if isinstance(block, types.TextContent))
     # FastMCP may prefix a ToolError with the tool name.
     return json.loads(text[text.index("{") :])
@@ -215,7 +209,7 @@ async def test_successful_cluster_calls_keep_success_text(monkeypatch):
     assigned = await rpc(
         server, "assign_claims_to_cluster", cluster_id="ecl_target", claim_ids=["clm_ok"]
     )
-    assert not created.isError and not assigned.isError
+    assert not created.is_error and not assigned.is_error
     assert "Created cluster ecl_created" in created.content[0].text
     assert "Assigned 1/1 claims" in assigned.content[0].text
 

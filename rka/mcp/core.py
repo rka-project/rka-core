@@ -10,6 +10,7 @@ from ``rka.mcp.server``.
 from __future__ import annotations
 
 import httpx
+import logging
 import os
 
 from dataclasses import (
@@ -23,10 +24,14 @@ from datetime import (
 from functools import (
     wraps,
 )
-from mcp.server.fastmcp.exceptions import (
+from mcp.server.mcpserver.exceptions import (
     ToolError,
 )
+from mcp.shared.exceptions import (
+    MCPError,
+)
 from mcp.types import (
+    Tool as MCPTool,
     ToolAnnotations,
 )
 from pathlib import (
@@ -54,7 +59,7 @@ from rka.mcp._enums import (
     SourceLit,
 )
 from rka.mcp.local_transport import (
-    LocalOnlyFastMCP,
+    LocalOnlyMCPServer,
 )
 from rka.mcp.result import (
     ErrorResult,
@@ -365,12 +370,42 @@ Then follow the returned guide. Also available:
   reference="workflows.md").
 """
 
-mcp = LocalOnlyFastMCP("Research Knowledge Agent", instructions=RKA_INSTRUCTIONS)
-# FastMCP otherwise leaves this unset and the initialize handshake falls back
-# to the MCP SDK version, which makes a stale connector look like the backend's
-# product version. E2 discovery reports connector/backend versions separately;
-# the handshake should identify this connector build too.
-mcp._mcp_server.version = __version__
+
+class RKAMCPServer(LocalOnlyMCPServer):
+    """The local-only server, advertising compact tool input schemas."""
+
+    async def list_tools(self) -> list[MCPTool]:
+        # tools/list calls this method; the SDK documents overriding it.
+        return [
+            tool.model_copy(update={"input_schema": _strip_schema_titles(tool.input_schema)})
+            for tool in await super().list_tools()
+        ]
+
+
+# `version` identifies this connector build in the initialize handshake.
+# Without it the SDK reports an empty serverInfo.version (SDK 1.x reported its
+# own version), which would make a stale connector impossible to tell apart.
+# E2 discovery reports connector/backend versions separately.
+#
+# `subscriptions=False` leaves `subscriptions/listen` unserved. The tool,
+# prompt and resource lists are fixed for the life of the process (ADR 0019),
+# so nothing would ever be published on it, and serving it would make a
+# 2026-07-28 client see `listChanged: true` / `resources.subscribe: true` in
+# `server/discover`, unlike the `false` advertised in `initialize`.
+mcp = RKAMCPServer(
+    "Research Knowledge Agent",
+    instructions=RKA_INSTRUCTIONS,
+    version=__version__,
+    subscriptions=False,
+)
+# SDK 2.x logs every failed tool call at INFO on stderr, message included
+# ("Tool 'rka_query' failed: '<full text>'"); SDK 1.x did not. The text can
+# echo arbitrarily large arguments and backend validation detail into the
+# client's log files. The failure already reaches the caller as a tool error,
+# so keep only WARNING and above from that logger (the SDK's own records for
+# crashes are ERROR).
+SDK_SERVER_LOGGER = "mcp.server.mcpserver.server"
+logging.getLogger(SDK_SERVER_LOGGER).setLevel(logging.WARNING)
 API_URL = os.environ.get("RKA_API_URL", "http://127.0.0.1:9712")
 API_TIMEOUT = httpx.Timeout(connect=30.0, read=120.0, write=120.0, pool=30.0)
 
@@ -498,11 +533,10 @@ def tool(
         name = func.__name__
         _TOOL_REGISTRY[name] = {"fn": wrapper, "category": category, "startup": startup}
         if startup:
-            registered = mcp.tool(meta={"anthropic/alwaysLoad": True}, annotations=annotations)(
-                wrapper
+            mcp.tool(meta={"anthropic/alwaysLoad": True}, annotations=annotations)(
+                _published(wrapper)
             )
-            _compact_registered_schema(name)
-            return registered
+            return wrapper
         # Internal handler — return the wrapped fn so module-level references
         # still work (tests sometimes import the decorated callable directly).
         return wrapper
@@ -529,10 +563,28 @@ def _strip_schema_titles(node: Any) -> Any:
     return node
 
 
-def _compact_registered_schema(name: str) -> None:
-    registered = mcp._tool_manager.get_tool(name)
-    if registered is not None:
-        registered.parameters = _strip_schema_titles(registered.parameters)
+def _published(wrapper):
+    """The callable a startup tool is registered with on the MCP server.
+
+    Every failure reaches the client as ``isError: true`` with the text
+    ``Error executing tool <name>: <message>``. The SDK keeps the message of a
+    ``ToolError`` but replaces any other exception's with nothing (since SDK
+    2.x), which would hide e.g. "All connection attempts failed" from the
+    caller. Re-raising it as a ``ToolError`` keeps the message on the wire.
+    Internal handlers keep their original exceptions: the typed dispatch
+    calls the unwrapped ``wrapper`` and handles some of them (timeouts).
+    """
+
+    @wraps(wrapper)
+    async def published(*args, **kwargs):
+        try:
+            return await wrapper(*args, **kwargs)
+        except (ToolError, MCPError):
+            raise
+        except Exception as exc:
+            raise ToolError(str(exc)) from exc
+
+    return published
 
 
 def _client(project_id: str | None = None) -> httpx.AsyncClient:
