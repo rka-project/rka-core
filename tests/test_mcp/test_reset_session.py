@@ -8,6 +8,7 @@ the session_start markers of the others untouched.
 
 from __future__ import annotations
 
+import copy
 import importlib
 import pkgutil
 
@@ -27,13 +28,14 @@ def _session_holders():
 @pytest.mark.asyncio
 async def test_reset_clears_the_state_every_module_reads():
     session = core._session
-    saved = dict(vars(session))
+    saved = copy.deepcopy(vars(session))
     try:
         session.tool_calls = 41
         session.entities_created.append({"type": "note", "id": "jrn_x"})
         session.decisions_made.append("dec_x")
         session.checkpoints_raised.append("chk_x")
         session.session_start_fired_for.add("prj_x")
+        session.stray_attribute = "dropped by a reset"
 
         result = await server.rka_reset_session()
 
@@ -47,6 +49,8 @@ async def test_reset_clears_the_state_every_module_reads():
         assert session.decisions_made == []
         assert session.checkpoints_raised == []
         assert session.session_start_fired_for == set()
+        assert not hasattr(session, "stray_attribute")
         assert core._tick() is session and session.tool_calls == 1
     finally:
+        vars(session).clear()
         vars(session).update(saved)

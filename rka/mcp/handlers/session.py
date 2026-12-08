@@ -160,5 +160,6 @@ async def rka_reset_session() -> str:
     # Reset in place. rka.mcp.core (the tool-call counter, the session_start
     # markers, _record_entity) and the other handler modules hold this same
     # object, so rebinding the name here would reset none of them.
+    vars(_session).clear()
     vars(_session).update(vars(MCPSessionState()))
     return "Session state reset. Tool-call counter, entity log, and session_start fired-markers cleared."
