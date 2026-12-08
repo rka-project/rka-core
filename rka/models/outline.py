@@ -43,12 +43,16 @@ class OutlineUnitPatch(_ClosedModel):
         if not self.model_fields_set:
             raise ValueError("outline unit edit requires at least one field")
         for field in (
-            "evidence_plan", "figure_intentions", "table_intentions", "citation_intentions"
+            "evidence_plan",
+            "figure_intentions",
+            "table_intentions",
+            "citation_intentions",
         ):
             value = getattr(self, field)
             if value is not None:
                 object.__setattr__(self, field, _clean_strings(value))
         return self
+
 
 class OutlineChildDraft(_ClosedModel):
     local_key: str = Field(min_length=1, max_length=200)
@@ -78,7 +82,10 @@ class OutlineChildDraft(_ClosedModel):
         object.__setattr__(self, "communicative_job", self.communicative_job.strip())
         object.__setattr__(self, "intended_takeaway", self.intended_takeaway.strip())
         for field in (
-            "evidence_plan", "figure_intentions", "table_intentions", "citation_intentions"
+            "evidence_plan",
+            "figure_intentions",
+            "table_intentions",
+            "citation_intentions",
         ):
             object.__setattr__(self, field, _clean_strings(getattr(self, field)))
         if self.claim_keys is not None:
@@ -112,24 +119,16 @@ class OutlineProposalRequest(_ClosedModel):
 
     @model_validator(mode="after")
     def validate_action_shape(self):
-        object.__setattr__(
-            self, "unit_key", self.unit_key.strip() if self.unit_key else None
-        )
-        object.__setattr__(
-            self, "provider", self.provider.strip() if self.provider else None
-        )
+        object.__setattr__(self, "unit_key", self.unit_key.strip() if self.unit_key else None)
+        object.__setattr__(self, "provider", self.provider.strip() if self.provider else None)
         object.__setattr__(self, "model", self.model.strip() if self.model else None)
         object.__setattr__(
             self,
             "context_manifest_id",
             self.context_manifest_id.strip() if self.context_manifest_id else None,
         )
-        object.__setattr__(
-            self, "descendant_keys", _clean_strings(self.descendant_keys)
-        )
-        object.__setattr__(
-            self, "ordered_unit_keys", _clean_strings(self.ordered_unit_keys)
-        )
+        object.__setattr__(self, "descendant_keys", _clean_strings(self.descendant_keys))
+        object.__setattr__(self, "ordered_unit_keys", _clean_strings(self.ordered_unit_keys))
         if self.origin == "human":
             if self.provider or self.model or self.boundary != "none" or self.context_manifest_id:
                 raise ValueError("human outline proposals cannot declare an AI provider boundary")

@@ -68,20 +68,14 @@ def _enum_for(name: str, param: str) -> list[str]:
             mapping = disc.get("mapping", {})
             if mapping:
                 return sorted(mapping.keys())
-        pytest.fail(
-            f"parameter {param!r} missing on verb {name!r}; "
-            f"properties: {sorted(props)}"
-        )
+        pytest.fail(f"parameter {param!r} missing on verb {name!r}; properties: {sorted(props)}")
     if "enum" in prop:
         return list(prop["enum"])
     # nullable / anyOf-wrapped
     for branch in prop.get("anyOf", []) or []:
         if "enum" in branch:
             return list(branch["enum"])
-    pytest.fail(
-        f"parameter {param!r} on verb {name!r} has no enum array; "
-        f"got schema: {prop!r}"
-    )
+    pytest.fail(f"parameter {param!r} on verb {name!r} has no enum array; got schema: {prop!r}")
 
 
 # ---------------------------------------------------------------------------
@@ -91,15 +85,38 @@ def _enum_for(name: str, param: str) -> list[str]:
 
 
 _REQUIRED_QUERY_SCOPES = (
-    "status", "context", "search", "entity", "journal", "literature",
-    "mission", "report", "checkpoints", "decision_tree",
-    "calibration_metrics", "hooks", "hook_executions",
-    "research_map", "review_queue",
-    "clusters", "claims", "graph", "ego_graph",
-    "graph_stats", "graph_mermaid", "provenance", "multi_hop",
-    "evidence", "freshness",
-    "contradictions", "integrity", "pending_maintenance",
-    "changelog", "bootstrap_review", "workspace_tree", "workspace_scan",
+    "status",
+    "context",
+    "search",
+    "entity",
+    "journal",
+    "literature",
+    "mission",
+    "report",
+    "checkpoints",
+    "decision_tree",
+    "calibration_metrics",
+    "hooks",
+    "hook_executions",
+    "research_map",
+    "review_queue",
+    "clusters",
+    "claims",
+    "graph",
+    "ego_graph",
+    "graph_stats",
+    "graph_mermaid",
+    "provenance",
+    "multi_hop",
+    "evidence",
+    "freshness",
+    "contradictions",
+    "integrity",
+    "pending_maintenance",
+    "changelog",
+    "bootstrap_review",
+    "workspace_tree",
+    "workspace_scan",
 )
 
 
@@ -125,9 +142,7 @@ def test_rka_query_scope_includes(scope: str) -> None:
     """Every documented read scope must be in the rendered enum so the
     LLM doesn't have to guess from the docstring."""
     enum_vals = _enum_for("rka_query", "operation")
-    assert scope in enum_vals, (
-        f"rka_query.operation missing {scope!r}; got {sorted(enum_vals)}"
-    )
+    assert scope in enum_vals, f"rka_query.operation missing {scope!r}; got {sorted(enum_vals)}"
 
 
 def test_rka_query_scope_has_at_least_29_entries() -> None:
@@ -135,8 +150,7 @@ def test_rka_query_scope_has_at_least_29_entries() -> None:
     aliases were added) — we floor at 29."""
     enum_vals = _enum_for("rka_query", "operation")
     assert len(enum_vals) >= 29, (
-        f"rka_query.operation has only {len(enum_vals)} entries; "
-        f"design floor is 29"
+        f"rka_query.operation has only {len(enum_vals)} entries; design floor is 29"
     )
 
 
@@ -146,24 +160,24 @@ def test_rka_query_scope_has_at_least_29_entries() -> None:
 
 
 _MISSION_ACTIONS = (
-    "create", "update", "update_status",
-    "submit_report", "get_report", "advance_rq",
+    "create",
+    "update",
+    "update_status",
+    "submit_report",
+    "get_report",
+    "advance_rq",
 )
 
 
 @pytest.mark.parametrize("action", _MISSION_ACTIONS)
 def test_rka_mission_action_enum_includes(action: str) -> None:
     vals = _enum_for("rka_mission", "action")
-    assert action in vals, (
-        f"rka_mission.action missing {action!r}; got {sorted(vals)}"
-    )
+    assert action in vals, f"rka_mission.action missing {action!r}; got {sorted(vals)}"
 
 
 def test_rka_mission_action_enum_is_exactly_six() -> None:
     vals = _enum_for("rka_mission", "action")
-    assert set(vals) == set(_MISSION_ACTIONS), (
-        f"rka_mission.action drift: {sorted(vals)}"
-    )
+    assert set(vals) == set(_MISSION_ACTIONS), f"rka_mission.action drift: {sorted(vals)}"
 
 
 # ---------------------------------------------------------------------------
@@ -173,17 +187,20 @@ def test_rka_mission_action_enum_is_exactly_six() -> None:
 
 
 _CHECKPOINT_ACTIONS = (
-    "submit", "resolve", "create_gate", "evaluate_gate",
-    "present_decision", "pi_select", "record_outcome",
+    "submit",
+    "resolve",
+    "create_gate",
+    "evaluate_gate",
+    "present_decision",
+    "pi_select",
+    "record_outcome",
 )
 
 
 @pytest.mark.parametrize("action", _CHECKPOINT_ACTIONS)
 def test_rka_checkpoint_action_enum_includes(action: str) -> None:
     vals = _enum_for("rka_checkpoint", "action")
-    assert action in vals, (
-        f"rka_checkpoint.action missing {action!r}; got {sorted(vals)}"
-    )
+    assert action in vals, f"rka_checkpoint.action missing {action!r}; got {sorted(vals)}"
 
 
 # ---------------------------------------------------------------------------
@@ -192,13 +209,27 @@ def test_rka_checkpoint_action_enum_includes(action: str) -> None:
 
 
 _REVIEW_TARGETS = (
-    "note_update", "decision_update", "literature_update", "status_update",
-    "bulk_update", "batch_import",
-    "hook_add", "hook_enable", "hook_disable", "hook_delete",
+    "note_update",
+    "decision_update",
+    "literature_update",
+    "status_update",
+    "bulk_update",
+    "batch_import",
+    "hook_add",
+    "hook_enable",
+    "hook_disable",
+    "hook_delete",
     "brain_notifications_clear",
-    "extract_claims", "cluster", "claims", "cluster_create",
-    "cluster_assign", "cluster_split", "cluster_merge",
-    "contradiction", "flag_stale", "eviction_sweep",
+    "extract_claims",
+    "cluster",
+    "claims",
+    "cluster_create",
+    "cluster_assign",
+    "cluster_split",
+    "cluster_merge",
+    "contradiction",
+    "flag_stale",
+    "eviction_sweep",
     "bootstrap_workspace",
     "manuscript_register",
     "supersede_decision",
@@ -208,9 +239,7 @@ _REVIEW_TARGETS = (
 @pytest.mark.parametrize("target", _REVIEW_TARGETS)
 def test_rka_review_target_enum_includes(target: str) -> None:
     vals = _enum_for("rka_review", "target")
-    assert target in vals, (
-        f"rka_review.target missing {target!r}; got {sorted(vals)}"
-    )
+    assert target in vals, f"rka_review.target missing {target!r}; got {sorted(vals)}"
 
 
 # ---------------------------------------------------------------------------
@@ -219,17 +248,22 @@ def test_rka_review_target_enum_includes(target: str) -> None:
 
 
 _SESSION_ACTIONS = (
-    "list_projects", "create_project", "set_project", "reset",
-    "digest", "health", "help", "export", "generate_claude_md",
+    "list_projects",
+    "create_project",
+    "set_project",
+    "reset",
+    "digest",
+    "health",
+    "help",
+    "export",
+    "generate_claude_md",
 )
 
 
 @pytest.mark.parametrize("action", _SESSION_ACTIONS)
 def test_rka_session_action_enum_includes(action: str) -> None:
     vals = _enum_for("rka_session", "action")
-    assert action in vals, (
-        f"rka_session.action missing {action!r}; got {sorted(vals)}"
-    )
+    assert action in vals, f"rka_session.action missing {action!r}; got {sorted(vals)}"
 
 
 # ---------------------------------------------------------------------------
@@ -238,8 +272,11 @@ def test_rka_session_action_enum_includes(action: str) -> None:
 
 
 _LIT_ACTIONS = (
-    "link_zotero", "import_bibtex", "enrich_doi",
-    "search_semantic_scholar", "search_arxiv",
+    "link_zotero",
+    "import_bibtex",
+    "enrich_doi",
+    "search_semantic_scholar",
+    "search_arxiv",
     "process_paper",
 )
 
@@ -250,9 +287,7 @@ def test_rka_record_literature_action_enum_includes(action: str) -> None:
     Literal branch lives inside anyOf alongside {"type": "null"}.
     _enum_for handles both shapes."""
     vals = _enum_for("rka_record_literature", "action")
-    assert action in vals, (
-        f"rka_record_literature.action missing {action!r}; got {sorted(vals)}"
-    )
+    assert action in vals, f"rka_record_literature.action missing {action!r}; got {sorted(vals)}"
 
 
 def test_rka_record_literature_action_is_nullable() -> None:
@@ -260,9 +295,10 @@ def test_rka_record_literature_action_is_nullable() -> None:
     infers mode from kwarg presence."""
     prop = _params("rka_record_literature")["properties"]["action"]
     # Either anyOf has a null branch, or default is None.
-    has_null = any(
-        b.get("type") == "null" for b in prop.get("anyOf", []) or []
-    ) or prop.get("default") is None
+    has_null = (
+        any(b.get("type") == "null" for b in prop.get("anyOf", []) or [])
+        or prop.get("default") is None
+    )
     assert has_null, (
         f"rka_record_literature.action must be nullable so callers can "
         f"infer mode from kwarg presence; got: {prop!r}"
@@ -281,9 +317,7 @@ _NOTE_SOURCES = ("brain", "executor", "pi", "web_ui", "llm")
 @pytest.mark.parametrize("src", _NOTE_SOURCES)
 def test_rka_record_note_source_enum_includes(src: str) -> None:
     vals = _enum_for("rka_record_note", "source")
-    assert src in vals, (
-        f"rka_record_note.source missing {src!r}; got {sorted(vals)}"
-    )
+    assert src in vals, f"rka_record_note.source missing {src!r}; got {sorted(vals)}"
 
 
 def test_rka_record_note_confidence_enum() -> None:
@@ -361,26 +395,18 @@ def test_verb_discriminator_is_required(verb: str, disc: str) -> None:
         props = params.get("properties", {}) or {}
         if "args" in props:
             # Typed-args surface: discriminator inside args.
-            disc_map = (
-                props["args"].get("discriminator", {}).get("mapping", {})
-            )
+            disc_map = props["args"].get("discriminator", {}).get("mapping", {})
             assert disc_map, (
-                f"verb {verb!r} args discriminator missing mapping; "
-                f"got: {props['args']!r}"
+                f"verb {verb!r} args discriminator missing mapping; got: {props['args']!r}"
             )
             # args itself is required.
             assert "args" in (params.get("required") or []), (
                 f"verb {verb!r} args param must be required (typed-args surface)."
             )
             return
-        assert "operation" in props, (
-            f"verb {verb!r} missing operation property: {sorted(props)}"
-        )
+        assert "operation" in props, f"verb {verb!r} missing operation property: {sorted(props)}"
         return
-    assert disc in required, (
-        f"verb {verb!r} discriminator {disc!r} not in required: "
-        f"{required}"
-    )
+    assert disc in required, f"verb {verb!r} discriminator {disc!r} not in required: {required}"
 
 
 def test_project_id_required_on_scoped_verbs() -> None:
@@ -393,8 +419,11 @@ def test_project_id_required_on_scoped_verbs() -> None:
     when project_id is needed but unset.
     """
     scoped = (
-        "rka_record_note", "rka_record_decision",
-        "rka_record_literature", "rka_mission", "rka_checkpoint",
+        "rka_record_note",
+        "rka_record_decision",
+        "rka_record_literature",
+        "rka_mission",
+        "rka_checkpoint",
         "rka_review",
     )
     for verb in scoped:
@@ -410,6 +439,5 @@ def test_rka_session_project_id_optional() -> None:
     it's an optional kwarg with default None."""
     required = _params("rka_session").get("required", []) or []
     assert "project_id" not in required, (
-        f"rka_session must NOT require project_id (unscoped verb); "
-        f"got required: {required}"
+        f"rka_session must NOT require project_id (unscoped verb); got required: {required}"
     )

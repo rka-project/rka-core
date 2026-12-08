@@ -24,7 +24,7 @@ import re
 import pytest
 
 import rka.mcp.server as _live_server
-from rka.mcp.server import (_TIER_ALWAYS_ON)
+from rka.mcp.server import _TIER_ALWAYS_ON
 
 
 # The 8 v2.7.0 always-on verbs — single source of truth for this file.
@@ -126,10 +126,7 @@ def test_verb_category_is_verb(verb: str) -> None:
 def test_exactly_eight_verbs_under_verb_category() -> None:
     """v2.7.0a3 — rka_query promoted to 'dispatch' category. The other
     7 v2.7.0a2 verbs remain under category='verb'."""
-    verbs = sorted(
-        n for n, r in _live_server._TOOL_REGISTRY.items()
-        if r.get("category") == "verb"
-    )
+    verbs = sorted(n for n, r in _live_server._TOOL_REGISTRY.items() if r.get("category") == "verb")
     expected = sorted(set(V270_VERBS) - {"rka_query"})
     assert verbs == expected, (
         f"v2.7.0a3 verb-category drift: got {verbs}, expected {expected} "
@@ -151,8 +148,7 @@ def test_legacy_always_on_count_includes_startup_skill_reads() -> None:
     test_v270a3_dispatch_surface.py.
     """
     always_on = sorted(
-        n for n, r in _live_server._TOOL_REGISTRY.items()
-        if r["tier"] == _TIER_ALWAYS_ON
+        n for n, r in _live_server._TOOL_REGISTRY.items() if r["tier"] == _TIER_ALWAYS_ON
     )
     assert len(always_on) == 24, (
         f"always-on tier count = {len(always_on)} "
@@ -167,12 +163,13 @@ def test_always_on_membership_exact() -> None:
     the 2 v2.7.0a3 dispatch tools (rka_execute + rka_describe). Any
     drift here means a tool was silently moved between tiers."""
     v270a3_dispatch = {"rka_execute", "rka_describe"}
-    expected = set(LEGACY_ALWAYS_ON) | set(V270_VERBS) | v270a3_dispatch | {
-        "rka_list_skills", "rka_read_skill"
-    }
-    actual = {
-        n for n, r in _live_server._TOOL_REGISTRY.items() if r["tier"] == _TIER_ALWAYS_ON
-    }
+    expected = (
+        set(LEGACY_ALWAYS_ON)
+        | set(V270_VERBS)
+        | v270a3_dispatch
+        | {"rka_list_skills", "rka_read_skill"}
+    )
+    actual = {n for n, r in _live_server._TOOL_REGISTRY.items() if r["tier"] == _TIER_ALWAYS_ON}
     assert actual == expected, (
         f"always-on membership drift — "
         f"added {sorted(actual - expected)} / "
@@ -195,9 +192,13 @@ def test_legacy_91_tools_still_callable() -> None:
     # Spot-check load-bearing legacy tools that callers (CLAUDE.md,
     # skills, orchestrator) reference directly.
     for n in (
-        "rka_add_note", "rka_add_decision", "rka_create_mission",
-        "rka_submit_checkpoint", "rka_submit_report",
-        "rka_link_literature_to_zotero", "rka_ingest_document",
+        "rka_add_note",
+        "rka_add_decision",
+        "rka_create_mission",
+        "rka_submit_checkpoint",
+        "rka_submit_report",
+        "rka_link_literature_to_zotero",
+        "rka_ingest_document",
     ):
         assert n in _live_server._TOOL_REGISTRY, (
             f"legacy tool {n!r} missing — PR-1 must NOT remove legacy tools"
@@ -253,8 +254,7 @@ def test_verb_description_starts_with_first_line_role(verb: str) -> None:
     desc = _description(verb)
     stripped = desc.lstrip()
     assert stripped.startswith("["), (
-        f"verb {verb!r} description does not open with '[' — "
-        f"got prefix: {desc[:60]!r}"
+        f"verb {verb!r} description does not open with '[' — got prefix: {desc[:60]!r}"
     )
 
 
@@ -301,23 +301,17 @@ def test_verb_signature_recorded() -> None:
     for verb in V270_VERBS:
         rec = _verb_record(verb)
         sig = rec["signature"]
-        assert sig.startswith("("), (
-            f"verb {verb!r} signature looks malformed: {sig!r}"
-        )
+        assert sig.startswith("("), f"verb {verb!r} signature looks malformed: {sig!r}"
         # v2.7.0 (Phase 3): rka_query now takes a typed
         # ``QueryArgsUnion`` Pydantic union as its sole parameter;
         # project_id lives INSIDE each branch's per-operation model.
         # The signature contract is checked at the model layer
         # (drift-test) rather than the verb signature string.
         if verb == "rka_query":
-            assert "args" in sig, (
-                f"verb {verb!r} signature missing typed-args param: {sig}"
-            )
+            assert "args" in sig, f"verb {verb!r} signature missing typed-args param: {sig}"
             continue
         # Every other project-scoped verb has project_id in the signature.
         # Only rka_session is unscoped; even so it carries an optional
         # project_id kwarg for its export/digest/generate_claude_md
         # actions.
-        assert "project_id" in sig, (
-            f"verb {verb!r} signature missing project_id: {sig}"
-        )
+        assert "project_id" in sig, f"verb {verb!r} signature missing project_id: {sig}"

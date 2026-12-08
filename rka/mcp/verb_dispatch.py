@@ -276,12 +276,20 @@ async def dispatch_record_literature(
 
 # Execution provenance (issue #219): recorded metadata, passed through as given.
 _MISSION_PROVENANCE_FIELDS = (
-    "executor_target", "executor_model", "workspace_ref", "base_commit_sha",
-    "session_ref", "linked_experiment_id",
+    "executor_target",
+    "executor_model",
+    "workspace_ref",
+    "base_commit_sha",
+    "session_ref",
+    "linked_experiment_id",
 )
 _REPORT_EXECUTION_FIELDS = (
-    "executor_meta", "commit_sha", "modified_files", "run_ids",
-    "observation_ids", "artifact_refs",
+    "executor_meta",
+    "commit_sha",
+    "modified_files",
+    "run_ids",
+    "observation_ids",
+    "artifact_refs",
 )
 
 
@@ -371,9 +379,8 @@ async def dispatch_mission(action: str, *, project_id: str, **kw: Any) -> str:
             codebase_state=kw.get("codebase_state", ""),
             recommended_next=kw.get("recommended_next", ""),
             content=kw.get("content"),
-            execution={
-                key: kw[key] for key in _REPORT_EXECUTION_FIELDS if kw.get(key) is not None
-            } or None,
+            execution={key: kw[key] for key in _REPORT_EXECUTION_FIELDS if kw.get(key) is not None}
+            or None,
             project_id=project_id,
         )
 
@@ -1060,7 +1067,9 @@ async def dispatch_query(
         return await legacy(project_id=project_id)
 
     if scope == "pending_maintenance":
-        return await legacy(project_id=project_id, limit=limit if limit is not None else 50, offset=offset)
+        return await legacy(
+            project_id=project_id, limit=limit if limit is not None else 50, offset=offset
+        )
 
     # --- search / multi_hop ---
     if scope == "search":
@@ -1269,7 +1278,9 @@ async def dispatch_query(
 
     if scope == "note_attribution_history":
         return await legacy(
-            id=id, after_revision=f.get("after_revision", 0), limit=limit or 50,
+            id=id,
+            after_revision=f.get("after_revision", 0),
+            limit=limit or 50,
             project_id=project_id,
         )
 
@@ -1685,8 +1696,12 @@ async def dispatch_record_note(
     OR the same fields as explicit kwargs.
     """
     # Phase-X²' validation: source='pi' must carry verbatim_input.
-    if (action == "create" and capture_mode != "raw_capture"
-            and source == "pi" and not (verbatim_input or "").strip()):
+    if (
+        action == "create"
+        and capture_mode != "raw_capture"
+        and source == "pi"
+        and not (verbatim_input or "").strip()
+    ):
         return _err(
             "missing_provenance",
             "rka_record_note(source='pi'): verbatim_input is required "
@@ -2221,13 +2236,15 @@ _IDENTITY_FIELD_DEFAULTS = {
     "importance": "normal",
 }
 
-_IDENTITY_SENSITIVE_UPDATES = frozenset({
-    "update_note",
-    "update_decision",
-    "update_literature",
-    "update_status",
-    "bulk_update",
-})
+_IDENTITY_SENSITIVE_UPDATES = frozenset(
+    {
+        "update_note",
+        "update_decision",
+        "update_literature",
+        "update_status",
+        "bulk_update",
+    }
+)
 
 _OMITTED_VERBATIM = object()
 
@@ -2278,15 +2295,21 @@ async def dispatch_execute(
     if not supplied_verbatim:
         verbatim_input = None
     supplied_identity_fields = {
-        key for key, value in (
-            ("source", source), ("confidence", confidence), ("importance", importance)
-        ) if value is not None
+        key
+        for key, value in (
+            ("source", source),
+            ("confidence", confidence),
+            ("importance", importance),
+        )
+        if value is not None
     }
     # None means omission on these update fields, just as on the typed surface.
     # Hint confidence is numeric and has a different operation-specific default.
     source = source if source is not None else _IDENTITY_FIELD_DEFAULTS["source"]
-    confidence = confidence if confidence is not None else (
-        0.5 if op == "add_interpretation_hint" else _IDENTITY_FIELD_DEFAULTS["confidence"]
+    confidence = (
+        confidence
+        if confidence is not None
+        else (0.5 if op == "add_interpretation_hint" else _IDENTITY_FIELD_DEFAULTS["confidence"])
     )
     importance = importance if importance is not None else _IDENTITY_FIELD_DEFAULTS["importance"]
     if op not in EXECUTE_OPERATIONS:
@@ -2310,11 +2333,18 @@ async def dispatch_execute(
         if "source" not in supplied_identity_fields:
             return _err("missing_field", "correct_note_attribution requires explicit source")
         if not supplied_verbatim:
-            return _err("missing_field", "correct_note_attribution requires explicit verbatim_input (nullable)")
+            return _err(
+                "missing_field",
+                "correct_note_attribution requires explicit verbatim_input (nullable)",
+            )
         return await _legacy("rka_correct_note_attribution")(
-            id=kw.get("id"), expected_revision=kw.get("expected_revision"),
-            request_id=kw.get("request_id"), actor=kw.get("actor"),
-            reason=kw.get("reason"), source=source, verbatim_input=verbatim_input,
+            id=kw.get("id"),
+            expected_revision=kw.get("expected_revision"),
+            request_id=kw.get("request_id"),
+            actor=kw.get("actor"),
+            reason=kw.get("reason"),
+            source=source,
+            verbatim_input=verbatim_input,
             capture_mode=kw.get("capture_mode"),
             project_id=project_id,
         )
@@ -2813,7 +2843,9 @@ async def dispatch_execute(
             authors=kw.get("authors"),
             year_min=kw.get("year_min"),
             venue=kw.get("venue"),
-            status=kw.get("default_status", "to_read") if op == "import_bibtex" else kw.get("status", "to_read"),
+            status=kw.get("default_status", "to_read")
+            if op == "import_bibtex"
+            else kw.get("status", "to_read"),
             abstract=kw.get("abstract"),
             url=kw.get("url"),
             tags=tags,
@@ -3343,7 +3375,11 @@ async def dispatch_execute_typed(args: "BaseModel") -> str:  # type: ignore[name
     # ``model_dump`` returns a plain dict; ``exclude_none=True`` strips
     # None defaults so downstream ``kw.get(...)`` calls behave the same
     # as the legacy raw-kwarg surface.
-    if op in {"update_manuscript", "prepare_manuscript_outline_proposal", "correct_note_attribution"}:
+    if op in {
+        "update_manuscript",
+        "prepare_manuscript_outline_proposal",
+        "correct_note_attribution",
+    }:
         # Preserve explicit nulls for nullable metadata fields (abstract,
         # venue, workspace_ref) and outline-patch fields (parent, transition,
         # quick-reader role, blocker) while retaining omission semantics.

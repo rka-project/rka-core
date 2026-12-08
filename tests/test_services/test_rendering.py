@@ -72,16 +72,20 @@ async def stale_db(db: Database) -> Database:
         actor="system",
     )
     cl_svc = ClusterService(db, project_id=PROJECT_ID)
-    await cl_svc.create(EvidenceClusterCreate(
-        label="Fresh cluster",
-        synthesis="fresh synthesis body",
-        confidence="emerging",
-    ))
-    stale = await cl_svc.create(EvidenceClusterCreate(
-        label="Stale cluster",
-        synthesis="stale synthesis body",
-        confidence="emerging",
-    ))
+    await cl_svc.create(
+        EvidenceClusterCreate(
+            label="Fresh cluster",
+            synthesis="fresh synthesis body",
+            confidence="emerging",
+        )
+    )
+    stale = await cl_svc.create(
+        EvidenceClusterCreate(
+            label="Stale cluster",
+            synthesis="stale synthesis body",
+            confidence="emerging",
+        )
+    )
     # Mark stale.
     await db.execute(
         "UPDATE evidence_clusters SET needs_reprocessing = 1 WHERE id = ?",
@@ -122,13 +126,17 @@ class TestSurface2ResearchMap:
             "SELECT * FROM evidence_clusters WHERE project_id = ?", [PROJECT_ID]
         )
         for c in rows:
-            clusters.append({
-                "id": c["id"], "label": c["label"],
-                "synthesis": c.get("synthesis"),
-                "needs_reprocessing": c.get("needs_reprocessing"),
-            })
+            clusters.append(
+                {
+                    "id": c["id"],
+                    "label": c["label"],
+                    "synthesis": c.get("synthesis"),
+                    "needs_reprocessing": c.get("needs_reprocessing"),
+                }
+            )
         # Direct verification via the helper used inside research_map.py:
         from rka.services.rendering import with_staleness_prefix
+
         for c in clusters:
             decorated = with_staleness_prefix(c["synthesis"], c["needs_reprocessing"])
             if c["label"] == "Fresh cluster":
@@ -142,28 +150,32 @@ class TestSurface1ContextEngine:
     async def test_render_cluster_fresh(self, stale_db: Database):
         search = SearchService(db=stale_db, embeddings=None)
         engine = ContextEngine(db=stale_db, search=search, llm=None)
-        rendered = engine._render_entry({
-            "entity_type": "cluster",
-            "id": "ecl_test",
-            "label": "Fresh cluster",
-            "synthesis": "fresh synthesis body",
-            "confidence": "emerging",
-            "needs_reprocessing": 0,
-        })
+        rendered = engine._render_entry(
+            {
+                "entity_type": "cluster",
+                "id": "ecl_test",
+                "label": "Fresh cluster",
+                "synthesis": "fresh synthesis body",
+                "confidence": "emerging",
+                "needs_reprocessing": 0,
+            }
+        )
         assert STALE_PREFIX not in rendered
         assert "fresh synthesis body" in rendered
 
     async def test_render_cluster_stale(self, stale_db: Database):
         search = SearchService(db=stale_db, embeddings=None)
         engine = ContextEngine(db=stale_db, search=search, llm=None)
-        rendered = engine._render_entry({
-            "entity_type": "cluster",
-            "id": "ecl_test",
-            "label": "Stale cluster",
-            "synthesis": "stale synthesis body",
-            "confidence": "emerging",
-            "needs_reprocessing": 1,
-        })
+        rendered = engine._render_entry(
+            {
+                "entity_type": "cluster",
+                "id": "ecl_test",
+                "label": "Stale cluster",
+                "synthesis": "stale synthesis body",
+                "confidence": "emerging",
+                "needs_reprocessing": 1,
+            }
+        )
         assert STALE_PREFIX in rendered
         assert "stale synthesis body" in rendered
 

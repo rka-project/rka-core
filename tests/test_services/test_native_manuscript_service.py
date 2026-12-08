@@ -359,9 +359,7 @@ async def test_typed_academic_writing_core_round_trips_and_replays_as_noop(
     unit = installed["units"][0]
     assert unit["unit_role"] == "result"
     assert unit["rhetorical_move"] == "present_result"
-    assert unit["evidence"][0]["supported_proposition"] == (
-        "Latency was lower in the testbed."
-    )
+    assert unit["evidence"][0]["supported_proposition"] == ("Latency was lower in the testbed.")
     assert unit["evidence"][0]["warrant"].startswith("The bound observation")
     assert unit["citations"][0]["citation_role"] == "baseline"
     assert unit["citations"][0]["verification_current"] is True
@@ -439,9 +437,7 @@ async def test_invarllm_derived_pilot_preserves_argument_boundaries_and_tradeoff
         )
 
     service = NativeManuscriptService(db_with_project, project_id="proj_default")
-    manuscript = await service.create(
-        ManuscriptCreate(title="INVARLLM disposable writing pilot")
-    )
+    manuscript = await service.create(ManuscriptCreate(title="INVARLLM disposable writing pilot"))
     alarm_title = "ALARM: temporally ordered anomaly-detection evaluation"
     alarm_id = await _seed_literature(
         db_with_project,
@@ -621,9 +617,7 @@ async def test_invarllm_derived_pilot_preserves_argument_boundaries_and_tradeoff
     assert dimensions["evidence_use_explanation"]["verdict"] == "pass"
     assert dimensions["rhetorical_annotation"]["verdict"] == "pass"
     assert dimensions["citation_support"]["verdict"] == "warn"
-    assert dimensions["citation_support"]["findings"][0]["citation_key"] == (
-        "noboom2025"
-    )
+    assert dimensions["citation_support"]["findings"][0]["citation_key"] == ("noboom2025")
 
     replay = await service.upsert_argument_spine(
         manuscript.id,
@@ -673,9 +667,7 @@ async def test_verified_citation_use_requires_current_matching_validation(
         spine=spine,
         actor="pi",
     )
-    assert accepted["units"][0]["citations"][0]["verification_state"] == (
-        "self_attested"
-    )
+    assert accepted["units"][0]["citations"][0]["verification_state"] == ("self_attested")
 
 
 @pytest.mark.asyncio
@@ -853,13 +845,16 @@ async def test_reference_readiness_requires_manifest_but_not_legacy_validation(
     missing = await service.get_readiness(manuscript.id, target_phase="review")
     missing_codes = {finding["code"] for finding in missing["findings"]}
     assert "REFERENCE_MANIFEST_REQUIRED" not in missing_codes
-    assert not {
-        "REFERENCE_VALIDATION_MISSING",
-        "REFERENCE_NOT_VERIFIED",
-        "REFERENCE_IDENTITY_MISMATCH",
-        "REFERENCE_RETRACTION_CHECK_INCOMPLETE",
-        "REFERENCE_VALIDATION_STALE",
-    } & missing_codes
+    assert (
+        not {
+            "REFERENCE_VALIDATION_MISSING",
+            "REFERENCE_NOT_VERIFIED",
+            "REFERENCE_IDENTITY_MISMATCH",
+            "REFERENCE_RETRACTION_CHECK_INCOMPLETE",
+            "REFERENCE_VALIDATION_STALE",
+        }
+        & missing_codes
+    )
 
     verified_id = await _seed_reference_validation(
         db_with_project,
@@ -915,9 +910,7 @@ async def test_reference_readiness_requires_manifest_but_not_legacy_validation(
     )
     await db_with_project.commit()
     excluded = await service.get_readiness(manuscript.id, target_phase="review")
-    assert "REFERENCE_LITERATURE_EXCLUDED" in {
-        finding["code"] for finding in excluded["findings"]
-    }
+    assert "REFERENCE_LITERATURE_EXCLUDED" in {finding["code"] for finding in excluded["findings"]}
 
 
 @pytest.mark.asyncio
@@ -1505,9 +1498,7 @@ async def test_legacy_v2_checkpoint_digest_remains_current_until_semantics_chang
     db_with_project,
 ) -> None:
     service = NativeManuscriptService(db_with_project, project_id="proj_default")
-    manuscript = await service.create(
-        ManuscriptCreate(title="Legacy checkpoint", venue="IEEE S&P")
-    )
+    manuscript = await service.create(ManuscriptCreate(title="Legacy checkpoint", venue="IEEE S&P"))
     checkpoint = await service.create_checkpoint(
         ManuscriptCheckpointCreate(
             manuscript_id=manuscript.id,
@@ -1533,9 +1524,7 @@ async def test_legacy_v2_checkpoint_digest_remains_current_until_semantics_chang
     current = await service.get_context(manuscript.id)
     resolved = next(item for item in current["checkpoints"] if item["id"] == checkpoint.id)
     legacy_snapshot = {
-        key: value
-        for key, value in resolved["dependency_snapshot"].items()
-        if key != "components"
+        key: value for key, value in resolved["dependency_snapshot"].items() if key != "components"
     }
     await db_with_project.execute(
         """UPDATE manuscript_checkpoints
@@ -1559,9 +1548,7 @@ async def test_legacy_v2_checkpoint_digest_remains_current_until_semantics_chang
         ManuscriptUpdate(expected_revision=3, venue="IEEE S&P"),
     )
     after_no_op = await service.get_context(manuscript.id)
-    preserved = next(
-        item for item in after_no_op["checkpoints"] if item["id"] == checkpoint.id
-    )
+    preserved = next(item for item in after_no_op["checkpoints"] if item["id"] == checkpoint.id)
     assert preserved["status"] == "resolved"
     assert preserved["dependency_current"] is True
 
@@ -1571,9 +1558,7 @@ async def test_legacy_v2_checkpoint_digest_remains_current_until_semantics_chang
         ManuscriptUpdate(expected_revision=4, venue="USENIX Security"),
     )
     after_change = await service.get_context(manuscript.id)
-    invalidated = next(
-        item for item in after_change["checkpoints"] if item["id"] == checkpoint.id
-    )
+    invalidated = next(item for item in after_change["checkpoints"] if item["id"] == checkpoint.id)
     assert invalidated["status"] == "superseded"
     assert invalidated["dependency_current"] is False
 
@@ -1586,27 +1571,33 @@ async def test_draft_section_checkpoint_tracks_typed_semantics_only_for_its_unit
     service = NativeManuscriptService(db_with_project, project_id="proj_default")
     manuscript = await service.create(ManuscriptCreate(title="Scoped section approval"))
     spine = _spine(evidence_id)
-    spine["units"][0].update({
-        "unit_role": "result",
-        "rhetorical_move": "present_result",
-        "evidence": {
-            "support": [{
-                "evidence_claim_id": evidence_id,
-                "supported_proposition": "Latency was lower.",
-                "warrant": "The observation measures the stated contrast.",
-            }],
-            "qualifier": [],
-            "counterevidence": [],
-        },
-    })
-    spine["units"].append({
-        "unit_id": "R2",
-        "kind": "discussion",
-        "location": "sections/discussion.tex",
-        "sequence": 2,
-        "unit_role": "paragraph_plan",
-        "rhetorical_move": "interpret_result",
-    })
+    spine["units"][0].update(
+        {
+            "unit_role": "result",
+            "rhetorical_move": "present_result",
+            "evidence": {
+                "support": [
+                    {
+                        "evidence_claim_id": evidence_id,
+                        "supported_proposition": "Latency was lower.",
+                        "warrant": "The observation measures the stated contrast.",
+                    }
+                ],
+                "qualifier": [],
+                "counterevidence": [],
+            },
+        }
+    )
+    spine["units"].append(
+        {
+            "unit_id": "R2",
+            "kind": "discussion",
+            "location": "sections/discussion.tex",
+            "sequence": 2,
+            "unit_role": "paragraph_plan",
+            "rhetorical_move": "interpret_result",
+        }
+    )
     context = await service.upsert_argument_spine(
         manuscript.id,
         expected_revision=1,

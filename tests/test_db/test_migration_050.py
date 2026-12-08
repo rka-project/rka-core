@@ -11,11 +11,7 @@ from rka.infra.ids import generate_id
 
 
 MIGRATION_050 = (
-    Path(__file__).parents[2]
-    / "rka"
-    / "db"
-    / "migrations"
-    / "050_add_manuscript_source_sync.sql"
+    Path(__file__).parents[2] / "rka" / "db" / "migrations" / "050_add_manuscript_source_sync.sql"
 )
 
 

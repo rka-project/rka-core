@@ -8,8 +8,12 @@ import pytest
 from rka.infra.database import Database
 
 NEW_COLUMNS = {
-    "executor_target", "executor_model", "workspace_ref", "base_commit_sha",
-    "session_ref", "linked_experiment_id",
+    "executor_target",
+    "executor_model",
+    "workspace_ref",
+    "base_commit_sha",
+    "session_ref",
+    "linked_experiment_id",
 }
 
 

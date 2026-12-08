@@ -52,13 +52,20 @@ async def list_literature(
     svc: LiteratureService = Depends(get_scoped_literature_service),
 ):
     return await svc.list(
-        status=status, year_min=year_min, year_max=year_max,
-        venue=venue, query=query, limit=limit, offset=offset,
+        status=status,
+        year_min=year_min,
+        year_max=year_max,
+        venue=venue,
+        query=query,
+        limit=limit,
+        offset=offset,
     )
 
 
 @router.get("/literature/{lit_id}", response_model=Literature)
-async def get_literature(lit_id: str, svc: LiteratureService = Depends(get_scoped_literature_service)):
+async def get_literature(
+    lit_id: str, svc: LiteratureService = Depends(get_scoped_literature_service)
+):
     lit = await svc.get(lit_id)
     if lit is None:
         raise HTTPException(404, f"Literature {lit_id} not found")

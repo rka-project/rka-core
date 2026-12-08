@@ -70,10 +70,7 @@ def _local_aliases() -> dict[str, str]:
     aliased parameter.
     """
     src = inspect.getsource(verb_dispatch.dispatch_query)
-    return {
-        param: local
-        for local, param in re.findall(r"^    (\w+) = (\w+) or \{\}$", src, re.M)
-    }
+    return {param: local for local, param in re.findall(r"^    (\w+) = (\w+) or \{\}$", src, re.M)}
 
 
 class TestNoAdvertisedParameterIsInert:
@@ -98,10 +95,7 @@ class TestNoAdvertisedParameterIsInert:
             # "project_id" in any branch body.
             return bool(re.search(rf"\b{re.escape(name)}\b", branch))
 
-        unread = sorted(
-            f for f in advertised
-            if not _used(f) and not _used(aliases.get(f, "\0"))
-        )
+        unread = sorted(f for f in advertised if not _used(f) and not _used(aliases.get(f, "\0")))
         assert not unread, (
             f"QueryContextArgs advertises {unread}, which the context dispatch "
             "branch never reads. A caller passing it gets a normal 200 and no "
@@ -133,6 +127,9 @@ async def test_context_still_dispatches(monkeypatch):
 
     monkeypatch.setattr(verb_dispatch, "_legacy", lambda name: _fake)
     await verb_dispatch.dispatch_query(
-        "context", project_id="prj_x", query="topic", filters={"phase": "p"},
+        "context",
+        project_id="prj_x",
+        query="topic",
+        filters={"phase": "p"},
     )
     assert seen == {"topic": "topic", "phase": "p", "project_id": "prj_x"}

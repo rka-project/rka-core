@@ -26,6 +26,4 @@ async def test_embedding_index_state_singleton_constraints(db) -> None:
                VALUES (2, 1, 'sig-b', 'model-b', 768, 'ready')"""
         )
     with pytest.raises(sqlite3.IntegrityError):
-        await db.execute(
-            "UPDATE embedding_index_state SET status = 'unknown' WHERE singleton = 1"
-        )
+        await db.execute("UPDATE embedding_index_state SET status = 'unknown' WHERE singleton = 1")

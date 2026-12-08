@@ -135,9 +135,7 @@ class EnrichmentWorker:
     ):
         """Load EmbeddingService, failing closed on an invalid saved config."""
         if not embeddings_enabled:
-            logger.info(
-                "worker boot: embeddings_enabled=False; running without EmbeddingService"
-            )
+            logger.info("worker boot: embeddings_enabled=False; running without EmbeddingService")
             return None
 
         # Lazy imports keep the worker.py top-level import surface small.
@@ -147,8 +145,7 @@ class EnrichmentWorker:
         cfg_svc = EmbeddingConfigService(config_dir=data_dir)
         if not cfg_svc.config_path.exists():
             logger.info(
-                "worker boot: falling back to env defaults; persisted config "
-                "not found at %s",
+                "worker boot: falling back to env defaults; persisted config not found at %s",
                 cfg_svc.config_path,
             )
             return EmbeddingService(model_name=env_fallback_model, db=db)
@@ -213,8 +210,7 @@ class EnrichmentWorker:
             embedding_cfg = cfg_svc.load_config()
             if not (embedding_cfg.config or {}).get("dim"):
                 raise ValueError(
-                    "persisted embedding config has no detected dimension; "
-                    "save it through the API"
+                    "persisted embedding config has no detected dimension; save it through the API"
                 )
             embeddings = EmbeddingService.from_config(
                 embedding_cfg.model_dump(),
@@ -304,7 +300,11 @@ class EnrichmentWorker:
                           AND dedupe_key = ? ORDER BY rowid DESC LIMIT 1""",
                     [*BACKFILL_JOB_TYPES, f"embedding_backfill:{state.generation}"],
                 )
-                if latest and latest["id"] == self._coverage_job[1] and latest["status"] == "completed":
+                if (
+                    latest
+                    and latest["id"] == self._coverage_job[1]
+                    and latest["status"] == "completed"
+                ):
                     # Our backfill ran to completion and these are still
                     # missing: they are not embeddable. Do not ask again.
                     self._coverage_residual = (state.generation, missing)
@@ -342,9 +342,11 @@ class EnrichmentWorker:
     async def run_once(self) -> bool:
         """Process one job if available."""
         from rka.services.embedding_jobs import BACKFILL_JOB_TYPES
+
         job = await self.queue.claim_next(self.worker_id)
         if job is None:
             from rka.services.embedding_jobs import EmbeddingJobs
+
             await EmbeddingJobs(self.db).reconcile_failed()
             return False
 
@@ -354,6 +356,7 @@ class EnrichmentWorker:
                 # An edit can land after vector commit but before queue
                 # completion. Keep its coalesced job retryable in that case.
                 from rka.services.job_execution import execution, assert_job_write
+
                 token = execution.set(scope)
                 try:
                     await assert_job_write(self.db)
@@ -361,6 +364,7 @@ class EnrichmentWorker:
                     execution.reset(token)
                 if job["job_type"] in BACKFILL_JOB_TYPES:
                     from rka.services.embedding_jobs import EmbeddingJobs
+
                     await EmbeddingJobs(self.db).finish(job, success=True, queue=self.queue)
                 await self.queue.complete(job, result=result)
         except asyncio.CancelledError:
@@ -374,9 +378,14 @@ class EnrichmentWorker:
             durable_error = str(exc)
             try:
                 from rka.services.embedding_index import EmbeddingGenerationMismatch
+
                 await self.queue.fail(
-                    job, durable_error,
-                    retry=not (job["job_type"] in BACKFILL_JOB_TYPES and isinstance(exc, EmbeddingGenerationMismatch)),
+                    job,
+                    durable_error,
+                    retry=not (
+                        job["job_type"] in BACKFILL_JOB_TYPES
+                        and isinstance(exc, EmbeddingGenerationMismatch)
+                    ),
                 )
             except JobLeaseLost:
                 logger.info(
@@ -385,11 +394,13 @@ class EnrichmentWorker:
                 )
             if job["job_type"] in BACKFILL_JOB_TYPES:
                 from rka.services.embedding_jobs import EmbeddingJobs
+
                 await EmbeddingJobs(self.db).reconcile_failed()
         return True
 
     async def _with_heartbeat(self, job):
         from rka.services.job_execution import execution
+
         scope = {"queue": self.queue, "job": job}
         stop_heartbeat = asyncio.Event()
 
@@ -405,7 +416,8 @@ class EnrichmentWorker:
                 await self.queue.renew(job)
                 try:
                     await asyncio.wait_for(
-                        stop_heartbeat.wait(), min(30.0, max(0.05, self.queue.lease_seconds / 3)),
+                        stop_heartbeat.wait(),
+                        min(30.0, max(0.05, self.queue.lease_seconds / 3)),
                     )
                 except TimeoutError:
                     pass
@@ -472,6 +484,7 @@ class EnrichmentWorker:
 
     async def _process_job(self, job: dict[str, Any]) -> dict[str, Any]:
         from rka.services.embedding_jobs import BACKFILL_JOB_TYPES
+
         job_type = job["job_type"]
         project_id = job["project_id"]
         entity_id = job.get("entity_id")
@@ -481,18 +494,24 @@ class EnrichmentWorker:
 
         if job_type in BACKFILL_JOB_TYPES:
             from rka.services.embedding_jobs import EmbeddingJobs
+
             return await EmbeddingJobs(self.db).run(job, self.embeddings, self.queue)
 
         if job_type in _EMBEDDING_JOB_TYPES:
             from rka.services.job_execution import execution
+
             table = {
-                "mission_embed": "missions", "note_embed": "journal", "claim_embed": "claims",
-                "decision_embed": "decisions", "literature_embed": "literature",
+                "mission_embed": "missions",
+                "note_embed": "journal",
+                "claim_embed": "claims",
+                "decision_embed": "decisions",
+                "literature_embed": "literature",
             }[job_type]
             current = execution.get()
             if current is not None:
                 row = await self.db.fetchone(
-                    f"SELECT * FROM {table} WHERE id=? AND project_id=?", [entity_id, project_id],
+                    f"SELECT * FROM {table} WHERE id=? AND project_id=?",
+                    [entity_id, project_id],
                 )
                 current["source"] = (table, entity_id, project_id, row)
 
@@ -500,26 +519,31 @@ class EnrichmentWorker:
 
         if job_type == "mission_embed":
             from rka.services.missions import MissionService
+
             svc = MissionService(self.db, embeddings=self.embeddings, project_id=project_id)
             return await svc.process_embedding_job(entity_id)
 
         if job_type == "note_embed":
             from rka.services.notes import NoteService
+
             svc = NoteService(self.db, embeddings=self.embeddings, project_id=project_id)
             return await svc.process_embedding_job(entity_id)
 
         if job_type == "claim_embed":
             from rka.services.claims import ClaimService
+
             svc = ClaimService(self.db, embeddings=self.embeddings, project_id=project_id)
             return await svc.process_embedding_job(entity_id)
 
         if job_type == "decision_embed":
             from rka.services.decisions import DecisionService
+
             svc = DecisionService(self.db, embeddings=self.embeddings, project_id=project_id)
             return await svc.process_embedding_job(entity_id)
 
         if job_type == "literature_embed":
             from rka.services.literature import LiteratureService
+
             svc = LiteratureService(self.db, embeddings=self.embeddings, project_id=project_id)
             return await svc.process_embedding_job(entity_id)
 
@@ -537,12 +561,25 @@ class EnrichmentWorker:
         # Complete them as no-ops instead of failing.
 
         _LEGACY_LLM_JOBS = {
-            "note_auto_tag", "note_auto_link", "note_auto_summarize", "note_extract_claims",
-            "claim_verify", "cluster_update", "theme_synthesize", "contradiction_check",
-            "decision_auto_tag", "literature_auto_tag", "mission_auto_tag", "re_distill",
+            "note_auto_tag",
+            "note_auto_link",
+            "note_auto_summarize",
+            "note_extract_claims",
+            "claim_verify",
+            "cluster_update",
+            "theme_synthesize",
+            "contradiction_check",
+            "decision_auto_tag",
+            "literature_auto_tag",
+            "mission_auto_tag",
+            "re_distill",
         }
         if job_type in _LEGACY_LLM_JOBS:
-            logger.info("Skipping legacy LLM job %s (%s) — no longer processed by worker", job_type, job["id"])
+            logger.info(
+                "Skipping legacy LLM job %s (%s) — no longer processed by worker",
+                job_type,
+                job["id"],
+            )
             return {"outcome": "skipped", "reason": "legacy_llm_job"}
 
         raise ValueError(f"Unsupported job_type '{job_type}'")

@@ -59,9 +59,7 @@ async def test_first_boot_persists_default_config(first_run_api_client):
     _client, data_dir = first_run_api_client
 
     cfg_path = data_dir / "embedding_config.json"
-    assert cfg_path.exists(), (
-        "first-boot hook should have written /data/embedding_config.json"
-    )
+    assert cfg_path.exists(), "first-boot hook should have written /data/embedding_config.json"
 
     payload = json.loads(cfg_path.read_text())
     assert payload["backend"] == "fastembed"

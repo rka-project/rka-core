@@ -18,11 +18,27 @@ async def seeded_db(db: Database) -> Database:
     for i in range(5):
         await db.execute(
             "INSERT INTO journal (id, type, content, source, confidence, phase, project_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
-            [f"jrn_{i:03d}", "finding", f"Research finding number {i}", "pi", "hypothesis", "phase_1", "proj_default"],
+            [
+                f"jrn_{i:03d}",
+                "finding",
+                f"Research finding number {i}",
+                "pi",
+                "hypothesis",
+                "phase_1",
+                "proj_default",
+            ],
         )
     await db.execute(
         "INSERT INTO decisions (id, question, rationale, decided_by, status, phase, project_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
-        ["dec_001", "Which model to use?", "Consider accuracy", "brain", "active", "phase_1", "proj_default"],
+        [
+            "dec_001",
+            "Which model to use?",
+            "Consider accuracy",
+            "brain",
+            "active",
+            "phase_1",
+            "proj_default",
+        ],
     )
     await db.execute(
         "INSERT INTO missions (id, objective, phase, status, context, project_id) VALUES (?, ?, ?, ?, ?, ?)",
@@ -36,7 +52,14 @@ async def seeded_db(db: Database) -> Database:
         """INSERT INTO artifacts
            (id, filename, filepath, filetype, extraction_status, project_id)
            VALUES (?, ?, ?, ?, ?, ?)""",
-        ["artifact_001", "packet-loss.png", "/tmp/packet-loss.png", "png", "complete", "proj_default"],
+        [
+            "artifact_001",
+            "packet-loss.png",
+            "/tmp/packet-loss.png",
+            "png",
+            "complete",
+            "proj_default",
+        ],
     )
     await db.execute(
         """INSERT INTO figures
@@ -128,9 +151,7 @@ class TestSummaryServiceRequiresLLM:
         with pytest.raises(RuntimeError, match="injected summary audit failure"):
             await service.generate("project")
 
-        assert await seeded_db.fetchall(
-            "SELECT id FROM exploration_summaries"
-        ) == []
+        assert await seeded_db.fetchall("SELECT id FROM exploration_summaries") == []
 
 
 class TestSummaryEvidenceGathering:
@@ -266,14 +287,16 @@ class TestQAVerifySource:
                 "qas_figure",
                 "What happened to packet loss?",
                 "It decreased.",
-                json.dumps([
-                    {
-                        "entity_type": "figure",
-                        "entity_id": "figure_001",
-                        "excerpt": "Packet loss drops sharply after tuning.",
-                        "loc": "artifact:artifact_001|page:1",
-                    }
-                ]),
+                json.dumps(
+                    [
+                        {
+                            "entity_type": "figure",
+                            "entity_id": "figure_001",
+                            "excerpt": "Packet loss drops sharply after tuning.",
+                            "loc": "artifact:artifact_001|page:1",
+                        }
+                    ]
+                ),
             ],
         )
         await db.commit()

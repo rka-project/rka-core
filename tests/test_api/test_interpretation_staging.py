@@ -65,9 +65,7 @@ async def _create_candidate(client: httpx.AsyncClient) -> dict:
 @pytest.mark.asyncio
 async def test_candidate_list_detail_and_promotion_contract(api_client) -> None:
     candidate = await _create_candidate(api_client)
-    listed = await api_client.get(
-        "/api/interpretations", params={"review_status": "pending"}
-    )
+    listed = await api_client.get("/api/interpretations", params={"review_status": "pending"})
     assert listed.status_code == 200
     assert [item["id"] for item in listed.json()] == [candidate["id"]]
 

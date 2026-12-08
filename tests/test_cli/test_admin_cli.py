@@ -47,7 +47,8 @@ def test_repair_requires_apply_flag(monkeypatch):
         )
         return [
             PairReport(
-                old_decision_id="dec_old", new_decision_id="dec_new",
+                old_decision_id="dec_old",
+                new_decision_id="dec_new",
                 project_id=project_id,
                 steps=[
                     StepReport("scope_version_bump", "WOULD"),
@@ -61,9 +62,7 @@ def test_repair_requires_apply_flag(monkeypatch):
     runner = CliRunner()
     result = runner.invoke(
         main,
-        ["admin", "repair-supersedes",
-         "--project=proj_default",
-         "--map=dec_old=dec_new"],
+        ["admin", "repair-supersedes", "--project=proj_default", "--map=dec_old=dec_new"],
     )
     assert result.exit_code == 0, result.output
     assert "DRY RUN" in result.output
@@ -79,7 +78,8 @@ def test_repair_with_apply_runs_in_apply_mode(monkeypatch):
         )
         return [
             PairReport(
-                old_decision_id="dec_old", new_decision_id="dec_new",
+                old_decision_id="dec_old",
+                new_decision_id="dec_new",
                 project_id=project_id,
                 steps=[StepReport("scope_version_bump", "DONE")],
             ),
@@ -90,10 +90,13 @@ def test_repair_with_apply_runs_in_apply_mode(monkeypatch):
     runner = CliRunner()
     result = runner.invoke(
         main,
-        ["admin", "repair-supersedes",
-         "--project=proj_default",
-         "--map=dec_old=dec_new",
-         "--apply"],
+        [
+            "admin",
+            "repair-supersedes",
+            "--project=proj_default",
+            "--map=dec_old=dec_new",
+            "--apply",
+        ],
     )
     assert result.exit_code == 0, result.output
     assert "APPLIED" in result.output
@@ -106,7 +109,8 @@ def test_repair_json_output(monkeypatch):
     async def fake_repair(db, project_id, mapping, *, dry_run, actor):
         return [
             PairReport(
-                old_decision_id="dec_old", new_decision_id="dec_new",
+                old_decision_id="dec_old",
+                new_decision_id="dec_new",
                 project_id=project_id,
                 steps=[
                     StepReport("scope_version_bump", "DONE", "1 -> 2"),
@@ -120,10 +124,14 @@ def test_repair_json_output(monkeypatch):
     runner = CliRunner()
     result = runner.invoke(
         main,
-        ["admin", "repair-supersedes",
-         "--project=proj_default",
-         "--map=dec_old=dec_new",
-         "--apply", "--json"],
+        [
+            "admin",
+            "repair-supersedes",
+            "--project=proj_default",
+            "--map=dec_old=dec_new",
+            "--apply",
+            "--json",
+        ],
     )
     assert result.exit_code == 0, result.output
     payload = json.loads(result.output)
@@ -138,9 +146,7 @@ def test_repair_map_parse_error_no_equals(monkeypatch):
     runner = CliRunner()
     result = runner.invoke(
         main,
-        ["admin", "repair-supersedes",
-         "--project=proj_default",
-         "--map=invalid_value"],
+        ["admin", "repair-supersedes", "--project=proj_default", "--map=invalid_value"],
     )
     assert result.exit_code != 0
     assert "must be old_id=new_id" in result.output
@@ -150,9 +156,7 @@ def test_repair_map_parse_error_empty_side(monkeypatch):
     runner = CliRunner()
     result = runner.invoke(
         main,
-        ["admin", "repair-supersedes",
-         "--project=proj_default",
-         "--map==dec_new"],
+        ["admin", "repair-supersedes", "--project=proj_default", "--map==dec_new"],
     )
     assert result.exit_code != 0
     assert "empty side" in result.output
@@ -162,10 +166,13 @@ def test_repair_map_duplicate_olds_rejected(monkeypatch):
     runner = CliRunner()
     result = runner.invoke(
         main,
-        ["admin", "repair-supersedes",
-         "--project=proj_default",
-         "--map=dec_old=dec_a",
-         "--map=dec_old=dec_b"],
+        [
+            "admin",
+            "repair-supersedes",
+            "--project=proj_default",
+            "--map=dec_old=dec_a",
+            "--map=dec_old=dec_b",
+        ],
     )
     assert result.exit_code != 0
     assert "listed more than once" in result.output
@@ -179,10 +186,13 @@ def test_repair_actor_choice_constraint(monkeypatch):
     runner = CliRunner()
     result = runner.invoke(
         main,
-        ["admin", "repair-supersedes",
-         "--project=proj_default",
-         "--map=dec_old=dec_new",
-         "--actor=admin"],
+        [
+            "admin",
+            "repair-supersedes",
+            "--project=proj_default",
+            "--map=dec_old=dec_new",
+            "--actor=admin",
+        ],
     )
     assert result.exit_code != 0
     assert "Invalid value" in result.output or "admin" in result.output
@@ -195,7 +205,8 @@ def test_repair_exit_nonzero_when_any_pair_rolled_back(monkeypatch):
     async def fake_repair(db, project_id, mapping, *, dry_run, actor):
         return [
             PairReport(
-                old_decision_id="dec_old", new_decision_id="dec_new",
+                old_decision_id="dec_old",
+                new_decision_id="dec_new",
                 project_id=project_id,
                 steps=[StepReport("validate", "FAILED")],
                 failure_reason="not found",
@@ -206,10 +217,13 @@ def test_repair_exit_nonzero_when_any_pair_rolled_back(monkeypatch):
     runner = CliRunner()
     result = runner.invoke(
         main,
-        ["admin", "repair-supersedes",
-         "--project=proj_default",
-         "--map=dec_old=dec_new",
-         "--apply"],
+        [
+            "admin",
+            "repair-supersedes",
+            "--project=proj_default",
+            "--map=dec_old=dec_new",
+            "--apply",
+        ],
     )
     assert result.exit_code == 1, result.output
     assert "ROLLED BACK" in result.output
@@ -226,8 +240,12 @@ def test_list_orphan_supersedes_json_output(monkeypatch):
     async def fake_list(db, project_id):
         return [
             {
-                "id": "dec_old", "question": "Q?", "phase": "design",
-                "decided_by": "brain", "chosen": "A", "scope_version": 1,
+                "id": "dec_old",
+                "question": "Q?",
+                "phase": "design",
+                "decided_by": "brain",
+                "chosen": "A",
+                "scope_version": 1,
                 "updated_at": "2026-06-05T12:00:00Z",
                 "created_at": "2026-06-05T11:00:00Z",
             },
@@ -237,8 +255,7 @@ def test_list_orphan_supersedes_json_output(monkeypatch):
     runner = CliRunner()
     result = runner.invoke(
         main,
-        ["admin", "list-orphan-supersedes",
-         "--project=proj_default", "--json"],
+        ["admin", "list-orphan-supersedes", "--project=proj_default", "--json"],
     )
     assert result.exit_code == 0, result.output
     payload = json.loads(result.output)
@@ -249,9 +266,13 @@ def test_list_orphan_supersedes_text_output(monkeypatch):
     async def fake_list(db, project_id):
         return [
             {
-                "id": "dec_old_xyz", "question": "Should we use A?",
-                "phase": "design", "decided_by": "brain", "chosen": "A",
-                "scope_version": 1, "updated_at": "2026-06-05T12:00:00Z",
+                "id": "dec_old_xyz",
+                "question": "Should we use A?",
+                "phase": "design",
+                "decided_by": "brain",
+                "chosen": "A",
+                "scope_version": 1,
+                "updated_at": "2026-06-05T12:00:00Z",
                 "created_at": "2026-06-05T11:00:00Z",
             },
         ]

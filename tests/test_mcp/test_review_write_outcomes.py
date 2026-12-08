@@ -67,9 +67,7 @@ def writes(requests):
 
 async def test_documented_example_is_callable(monkeypatch):
     """The published example must run exactly as written."""
-    server, requests = backend(
-        monkeypatch, queue=[{"id": "rvq_1", "item_id": "ecl_01XYZ..."}]
-    )
+    server, requests = backend(monkeypatch, queue=[{"id": "rvq_1", "item_id": "ecl_01XYZ..."}])
     call = dict(OPERATIONS_SCHEMA["resolve_contradiction"]["examples"][0]["call"])
     call.pop("operation")
     call.pop("project_id")
@@ -250,7 +248,10 @@ async def test_review_claims_failure_is_an_error_with_per_claim_outcomes(monkeyp
     assert payload["error"] == "claim_review_incomplete"
     assert payload["reviewed_claim_ids"] == ["clm_ok"]
     assert payload["errors"][0] == {
-        "stage": "claim_review", "claim_id": "clm_bad", "outcome": "rejected", "status_code": 404,
+        "stage": "claim_review",
+        "claim_id": "clm_bad",
+        "outcome": "rejected",
+        "status_code": 404,
     }
 
 

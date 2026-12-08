@@ -24,7 +24,9 @@ from rka.mcp.operations_schema import (
 )
 from tests.test_mcp.test_evidence_loop_e2e import NOTE, OMIT, backend, execute  # noqa: F401
 
-ID = re.compile(r"^(jrn|dec|lit|mis|clm|ecl|chk|exp|run|obs|icd|src|hk|scn|prj|proj)_[0-9A-Za-z.]+$")
+ID = re.compile(
+    r"^(jrn|dec|lit|mis|clm|ecl|chk|exp|run|obs|icd|src|hk|scn|prj|proj)_[0-9A-Za-z.]+$"
+)
 
 
 async def raw_call(tool: str, **args) -> tuple[bool, str]:
@@ -60,44 +62,101 @@ async def seed(backend) -> dict[str, str]:  # noqa: F811
     pid = backend["project_id"]
     ids = {"prj": pid}
     async with backend["client"](pid) as rest:
+
         async def post(path: str, body: dict) -> dict:
             response = await rest.post(path, json=body)
             assert response.status_code in (200, 201), f"{path}: {response.text}"
             return response.json()
 
         ids["jrn"] = (await post("/api/notes", {"content": NOTE}))["id"]
-        ids["dec"] = (await post("/api/decisions", {
-            "question": "Is latency acceptable?", "phase": "test", "decided_by": "pi",
-            "kind": "research_question",
-        }))["id"]
-        ids["lit"] = (await post("/api/literature", {
-            "title": "Latency under load", "added_by": "brain",
-        }))["id"]
-        ids["mis"] = (await post("/api/missions", {
-            "phase": "test", "objective": "Measure latency.",
-            "motivated_by_decision": ids["dec"],
-        }))["id"]
-        ids["clm"] = (await post("/api/claims", {
-            "source_entry_id": ids["jrn"], "claim_type": "evidence",
-            "content": "The run measured 42 ms.",
-        }))["id"]
-        ids["ecl"] = (await post("/api/clusters", {
-            "label": "latency", "research_question_id": ids["dec"],
-        }))["id"]
-        ids["ecl2"] = (await post("/api/clusters", {
-            "label": "throughput", "research_question_id": ids["dec"],
-        }))["id"]
-        ids["chk"] = (await post("/api/checkpoints", {
-            "mission_id": ids["mis"], "type": "decision",
-            "description": "Proceed with option B?",
-        }))["id"]
-        ids["gate"] = (await post("/api/checkpoints", {
-            "mission_id": ids["mis"], "type": "gate", "description": "Plan review.",
-        }))["id"]
-        ids["mis2"] = (await post("/api/missions", {
-            "phase": "test", "objective": "A second mission.",
-            "motivated_by_decision": ids["dec"],
-        }))["id"]
+        ids["dec"] = (
+            await post(
+                "/api/decisions",
+                {
+                    "question": "Is latency acceptable?",
+                    "phase": "test",
+                    "decided_by": "pi",
+                    "kind": "research_question",
+                },
+            )
+        )["id"]
+        ids["lit"] = (
+            await post(
+                "/api/literature",
+                {
+                    "title": "Latency under load",
+                    "added_by": "brain",
+                },
+            )
+        )["id"]
+        ids["mis"] = (
+            await post(
+                "/api/missions",
+                {
+                    "phase": "test",
+                    "objective": "Measure latency.",
+                    "motivated_by_decision": ids["dec"],
+                },
+            )
+        )["id"]
+        ids["clm"] = (
+            await post(
+                "/api/claims",
+                {
+                    "source_entry_id": ids["jrn"],
+                    "claim_type": "evidence",
+                    "content": "The run measured 42 ms.",
+                },
+            )
+        )["id"]
+        ids["ecl"] = (
+            await post(
+                "/api/clusters",
+                {
+                    "label": "latency",
+                    "research_question_id": ids["dec"],
+                },
+            )
+        )["id"]
+        ids["ecl2"] = (
+            await post(
+                "/api/clusters",
+                {
+                    "label": "throughput",
+                    "research_question_id": ids["dec"],
+                },
+            )
+        )["id"]
+        ids["chk"] = (
+            await post(
+                "/api/checkpoints",
+                {
+                    "mission_id": ids["mis"],
+                    "type": "decision",
+                    "description": "Proceed with option B?",
+                },
+            )
+        )["id"]
+        ids["gate"] = (
+            await post(
+                "/api/checkpoints",
+                {
+                    "mission_id": ids["mis"],
+                    "type": "gate",
+                    "description": "Plan review.",
+                },
+            )
+        )["id"]
+        ids["mis2"] = (
+            await post(
+                "/api/missions",
+                {
+                    "phase": "test",
+                    "objective": "A second mission.",
+                    "motivated_by_decision": ids["dec"],
+                },
+            )
+        )["id"]
     experiment = await execute("create_experiment", pid)
     run = await execute("create_experiment_run", pid, experiment_id=experiment["id"])
     run = await execute(
@@ -107,8 +166,11 @@ async def seed(backend) -> dict[str, str]:  # noqa: F811
     ids.update(exp=experiment["id"], run=run["id"], obs=observation["id"])
     # A committed write under the request id the note_write_receipt example reads.
     is_error, text = await raw_call(
-        "rka_execute", operation="record_note", project_id=pid,
-        content="A note with a recoverable receipt.", request_id="note-recovery-1",
+        "rka_execute",
+        operation="record_note",
+        project_id=pid,
+        content="A note with a recoverable receipt.",
+        request_id="note-recovery-1",
     )
     assert not is_error, text
     for key, operation in (("src", "register_source"), ("hk", "hook_add"), ("hk2", "hook_add")):
@@ -139,8 +201,7 @@ def arguments(operation: str, ids: dict[str, str], folder: str) -> dict:
 
 
 CORE = sorted(
-    name for name in OPERATIONS_SCHEMA
-    if str(operation_contract_disposition(name)) == "core"
+    name for name in OPERATIONS_SCHEMA if str(operation_contract_disposition(name)) == "core"
 )
 
 # Declared, but not reached by a published example on a freshly seeded
@@ -149,9 +210,15 @@ CORE = sorted(
 # format was read from the handler. An operation that starts succeeding here
 # must be removed from this set, so the set cannot hide a wrong declaration.
 NOT_EXERCISED = {
-    "add_interpretation_hint", "admit_source_interpretation", "enrich_doi",
-    "record_directive_dependency", "record_outcome", "record_pi_selection",
-    "split_cluster", "transition_experiment", "transition_experiment_run",
+    "add_interpretation_hint",
+    "admit_source_interpretation",
+    "enrich_doi",
+    "record_directive_dependency",
+    "record_outcome",
+    "record_pi_selection",
+    "split_cluster",
+    "transition_experiment",
+    "transition_experiment_run",
     "triage_interpretation_candidate",
 }
 
@@ -172,8 +239,11 @@ def test_every_core_operation_declares_one_result_format():
     assert JSON_RESULT_OPERATIONS | TEXT_RESULT_OPERATIONS == set(CORE)
     for name, entry in OPERATIONS_SCHEMA.items():
         expected = (
-            "json" if name in JSON_RESULT_OPERATIONS
-            else "text" if name in TEXT_RESULT_OPERATIONS else "unspecified"
+            "json"
+            if name in JSON_RESULT_OPERATIONS
+            else "text"
+            if name in TEXT_RESULT_OPERATIONS
+            else "unspecified"
         )
         assert entry["result_format"] == expected, name
 
@@ -207,13 +277,13 @@ async def test_a_dispatch_level_error_is_a_tool_error_with_a_json_body(backend):
     pid = backend["project_id"]
     is_error, text = await raw_call("rka_query", operation="entity", project_id=pid, id="")
     assert is_error, text
-    body = json.loads(text[text.index("{"):])
+    body = json.loads(text[text.index("{") :])
     assert body["error"] == "missing_field" and "id is required" in body["message"]
 
     # A handler-level rejection is a tool error as well, not prose.
     is_error, text = await raw_call("rka_query", operation="entity", project_id=pid, id="zzz_1")
     assert is_error, text
-    assert json.loads(text[text.index("{"):])["error"] == "unknown_id_prefix"
+    assert json.loads(text[text.index("{") :])["error"] == "unknown_id_prefix"
 
 
 async def test_a_backend_error_is_a_tool_error(backend):  # noqa: F811
@@ -234,21 +304,29 @@ async def test_a_timeout_is_a_tool_error_not_a_result(backend, monkeypatch):  # 
         "rka_query", operation="status", project_id=backend["project_id"]
     )
     assert is_error
-    assert json.loads(text[text.index("{"):])["error"] == "api_timeout"
+    assert json.loads(text[text.index("{") :])["error"] == "api_timeout"
 
 
 async def test_process_paper_accepts_the_shape_the_service_requires(backend):  # noqa: F811
     """The typed model used to demand a ``text`` key the service does not know."""
     ids = await seed(backend)
     base = {"operation": "process_paper", "project_id": ids["prj"], "lit_id": ids["lit"]}
-    is_error, text = await raw_call("rka_execute", **base, annotations=[
-        {"passage": "Self-attention relates all positions.", "claim_type": "evidence"},
-    ])
+    is_error, text = await raw_call(
+        "rka_execute",
+        **base,
+        annotations=[
+            {"passage": "Self-attention relates all positions.", "claim_type": "evidence"},
+        ],
+    )
     assert not is_error, text
     # An older caller's ``text`` is read as the passage.
-    is_error, text = await raw_call("rka_execute", **base, annotations=[
-        {"text": "Recurrence is not needed.", "claim_type": "result"},
-    ])
+    is_error, text = await raw_call(
+        "rka_execute",
+        **base,
+        annotations=[
+            {"text": "Recurrence is not needed.", "claim_type": "result"},
+        ],
+    )
     assert not is_error, text
     is_error, text = await raw_call("rka_execute", **base, annotations=[{"passage": "No type."}])
     assert is_error and "claim_type" in text
@@ -279,8 +357,11 @@ async def test_mission_and_report_are_json_with_and_without_a_record(backend):  
 async def test_startup_tools_fail_as_tool_errors():
     for tool, args, code in (
         ("rka_describe", {"operation": "no_such_operation"}, "unknown_operation"),
-        ("rka_read_skill", {"name": "brain", "reference": "no-such-file.md"},
-         "skill_file_unavailable"),
+        (
+            "rka_read_skill",
+            {"name": "brain", "reference": "no-such-file.md"},
+            "skill_file_unavailable",
+        ),
         ("rka_help", {"name": "rka_no_such_tool"}, "unknown_tool"),
     ):
         request = types.CallToolRequest(
@@ -290,7 +371,7 @@ async def test_startup_tools_fail_as_tool_errors():
         result = (await handler(request)).root
         text = "\n".join(b.text for b in result.content if isinstance(b, types.TextContent))
         assert result.isError, f"{tool}: {text}"
-        assert json.loads(text[text.index("{"):])["error"] == code
+        assert json.loads(text[text.index("{") :])["error"] == code
 
 
 async def test_a_rejected_decision_step_is_a_tool_error(backend):  # noqa: F811
@@ -300,7 +381,7 @@ async def test_a_rejected_decision_step_is_a_tool_error(backend):  # noqa: F811
     assert not is_error, text
     is_error, text = await raw_call("rka_execute", **args)
     assert is_error, text
-    assert json.loads(text[text.index("{"):])["error"] == "decision_already_presented"
+    assert json.loads(text[text.index("{") :])["error"] == "decision_already_presented"
 
 
 def test_no_handler_returns_an_error_object_as_a_result():
@@ -312,9 +393,12 @@ def test_no_handler_returns_an_error_object_as_a_result():
                 continue
             call = node.value
             if (
-                isinstance(call.func, ast.Attribute) and call.func.attr == "dumps"
-                and call.args and isinstance(call.args[0], ast.Dict)
-                and call.args[0].keys and isinstance(call.args[0].keys[0], ast.Constant)
+                isinstance(call.func, ast.Attribute)
+                and call.func.attr == "dumps"
+                and call.args
+                and isinstance(call.args[0], ast.Dict)
+                and call.args[0].keys
+                and isinstance(call.args[0].keys[0], ast.Constant)
                 and call.args[0].keys[0].value == "error"
             ):
                 offenders.append(f"{path.name}:{node.lineno}")
@@ -336,13 +420,19 @@ def test_notices_never_change_an_array_result():
 async def test_process_paper_rejects_an_unknown_claim_type(backend):  # noqa: F811
     ids = await seed(backend)
     is_error, text = await raw_call(
-        "rka_execute", operation="process_paper", project_id=ids["prj"], lit_id=ids["lit"],
+        "rka_execute",
+        operation="process_paper",
+        project_id=ids["prj"],
+        lit_id=ids["lit"],
         annotations=[{"passage": "A passage.", "claim_type": "opinion"}],
     )
     assert is_error and "claim_type must be one of" in text
     async with backend["client"](ids["prj"]) as rest:
-        response = await rest.post("/api/literature/process-paper", json={
-            "lit_id": ids["lit"],
-            "annotations": [{"passage": "A passage.", "claim_type": "opinion"}],
-        })
+        response = await rest.post(
+            "/api/literature/process-paper",
+            json={
+                "lit_id": ids["lit"],
+                "annotations": [{"passage": "A passage.", "claim_type": "opinion"}],
+            },
+        )
     assert response.status_code == 422, response.text

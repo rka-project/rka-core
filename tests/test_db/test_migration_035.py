@@ -9,10 +9,7 @@ import pytest
 
 @pytest.mark.asyncio
 async def test_change_cursor_schema_is_monotonic_immutable_and_indexed(db) -> None:
-    columns = {
-        row["name"]: row
-        for row in await db.fetchall("PRAGMA table_info(change_events)")
-    }
+    columns = {row["name"]: row for row in await db.fetchall("PRAGMA table_info(change_events)")}
     assert columns["cursor"]["type"] == "INTEGER"
     assert columns["cursor"]["pk"] == 1
     assert {
@@ -51,9 +48,7 @@ async def test_change_cursor_schema_is_monotonic_immutable_and_indexed(db) -> No
                'proj_default', 'test', 'insert', 'journal', 'jrn_cursor_one'
            )"""
     )
-    first = await db.fetchone(
-        "SELECT cursor FROM change_events WHERE entity_id = 'jrn_cursor_one'"
-    )
+    first = await db.fetchone("SELECT cursor FROM change_events WHERE entity_id = 'jrn_cursor_one'")
     await db.execute(
         """INSERT INTO change_events (
                project_id, source_table, operation, entity_type, entity_id

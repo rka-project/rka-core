@@ -23,8 +23,7 @@ from rka.services.project import ProjectService
 
 async def _project(db: Database, pid: str) -> None:
     await db.execute(
-        "INSERT OR IGNORE INTO projects (id, name, description, created_by) "
-        "VALUES (?, ?, ?, ?)",
+        "INSERT OR IGNORE INTO projects (id, name, description, created_by) VALUES (?, ?, ?, ?)",
         [pid, pid, pid, "system"],
     )
     await db.commit()
@@ -54,11 +53,11 @@ class TestDeletionTakesTheIndexWithIt:
         await svc.delete_project("prj_doomed", confirm=True)
 
         left = await db.fetchall(
-            "SELECT id FROM fts_journal WHERE id = ?", ["jrn_doomed"],
+            "SELECT id FROM fts_journal WHERE id = ?",
+            ["jrn_doomed"],
         )
         assert not left, (
-            "the index row outlived its entity and goes on competing for "
-            "slots in every search"
+            "the index row outlived its entity and goes on competing for slots in every search"
         )
 
     @pytest.mark.asyncio
@@ -89,9 +88,12 @@ class TestDeletionTakesTheIndexWithIt:
         from rka.services.base import BaseService
 
         fts_sources = {
-            "journal": "journal", "decision": "decisions",
-            "literature": "literature", "mission": "missions",
-            "claim": "claims", "cluster": "evidence_clusters",
+            "journal": "journal",
+            "decision": "decisions",
+            "literature": "literature",
+            "mission": "missions",
+            "claim": "claims",
+            "cluster": "evidence_clusters",
         }
         covered = {src for src, _ in ProjectService._INDEX_TABLES}
         for etype in BaseService._FTS_CONFIG:

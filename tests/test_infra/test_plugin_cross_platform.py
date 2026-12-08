@@ -51,9 +51,7 @@ def test_plugin_launchers_use_uv_without_a_platform_specific_python_name() -> No
 
     manifest = json.loads((ROOT / "plugin/.claude-plugin/plugin.json").read_text(encoding="utf-8"))
     command = manifest["hooks"]["SessionStart"][0]["hooks"][0]["command"]
-    assert command == (
-        'uv run --no-project "${CLAUDE_PLUGIN_ROOT}/hooks/session-start.py"'
-    )
+    assert command == ('uv run --no-project "${CLAUDE_PLUGIN_ROOT}/hooks/session-start.py"')
 
 
 def test_session_start_defaults_to_ipv4_and_reports_the_live_version(

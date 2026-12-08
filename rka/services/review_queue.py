@@ -22,7 +22,9 @@ class ReviewQueueService(BaseService):
             await self._require_link_entity(kind, entity_id, project_id=self.project_id)
             return
         table = {"topic": "topics", "summary": "exploration_summaries"}.get(kind)
-        if table is None or not await self.db.fetchone(f"SELECT id FROM {table} WHERE id = ? AND project_id = ?", [entity_id, self.project_id]):
+        if table is None or not await self.db.fetchone(
+            f"SELECT id FROM {table} WHERE id = ? AND project_id = ?", [entity_id, self.project_id]
+        ):
             raise ValueError("review target not found in project")
 
     async def _flag_for_review(self, data: ReviewItemCreate) -> ReviewItem:
@@ -32,9 +34,14 @@ class ReviewQueueService(BaseService):
                (id, item_type, item_id, flag, context, priority, raised_by, project_id)
                VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
             [
-                review_id, data.item_type, data.item_id, data.flag,
+                review_id,
+                data.item_type,
+                data.item_id,
+                data.flag,
                 json.dumps(data.context) if data.context else None,
-                data.priority, data.raised_by, self.project_id,
+                data.priority,
+                data.raised_by,
+                self.project_id,
             ],
         )
         await self.db.commit()
@@ -78,17 +85,36 @@ class ReviewQueueService(BaseService):
             if item is None:
                 raise ValueError("review not found in project")
             await self._require_review_target(item.item_type, item.item_id)
-            if not data.resolved_by.strip() or not data.resolution.strip() or data.status == "pending":
+            if (
+                not data.resolved_by.strip()
+                or not data.resolution.strip()
+                or data.status == "pending"
+            ):
                 raise ValueError("review resolution requires rationale and a non-pending status")
             if item.status in {"resolved", "dismissed"}:
-                if (item.status, item.resolved_by, item.resolution) == (data.status, data.resolved_by, data.resolution):
+                if (item.status, item.resolved_by, item.resolution) == (
+                    data.status,
+                    data.resolved_by,
+                    data.resolution,
+                ):
                     return item
                 raise ValueError("review already closed with different resolution")
             result = await self._resolve_open(review_id, data)
             audit_actor = data.resolved_by if data.resolved_by in VALID_ACTORS else "system"
-            await self.audit("update", item.item_type, item.item_id, audit_actor,
-                             {"action": "review_resolution", "review_id": review_id, "before_status": item.status,
-                              "after_status": data.status, "resolution": data.resolution, "resolved_by": data.resolved_by})
+            await self.audit(
+                "update",
+                item.item_type,
+                item.item_id,
+                audit_actor,
+                {
+                    "action": "review_resolution",
+                    "review_id": review_id,
+                    "before_status": item.status,
+                    "after_status": data.status,
+                    "resolution": data.resolution,
+                    "resolved_by": data.resolved_by,
+                },
+            )
             return result
 
     async def _resolve_open(self, review_id: str, data: ReviewItemResolve) -> ReviewItem:
@@ -98,8 +124,11 @@ class ReviewQueueService(BaseService):
                WHERE id = ? AND project_id = ?""",
             [
                 data.status,
-                data.resolved_by, data.resolution,
-                _now(), review_id, self.project_id,
+                data.resolved_by,
+                data.resolution,
+                _now(),
+                review_id,
+                self.project_id,
             ],
         )
         await self.db.commit()

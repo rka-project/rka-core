@@ -104,7 +104,7 @@ class ExperimentService(BaseService):
         params.extend([limit, offset])
         rows = await self.db.fetchall(
             f"""SELECT * FROM experiments
-                WHERE {' AND '.join(conditions)}
+                WHERE {" AND ".join(conditions)}
                 ORDER BY updated_at DESC, id DESC LIMIT ? OFFSET ?""",
             params,
         )
@@ -131,9 +131,7 @@ class ExperimentService(BaseService):
         )
         plans = [self._plan_from_row(item) for item in plan_rows]
         experiment = Experiment(**dict(row))
-        current = next(
-            plan for plan in plans if plan.version == experiment.current_plan_version
-        )
+        current = next(plan for plan in plans if plan.version == experiment.current_plan_version)
         return ExperimentDetail(
             **experiment.model_dump(),
             current_plan=current,
@@ -283,9 +281,7 @@ class ExperimentService(BaseService):
                 [data.experiment_id, self.project_id],
             )
             if experiment is None:
-                raise ExperimentNotFoundError(
-                    f"experiment {data.experiment_id!r} not found"
-                )
+                raise ExperimentNotFoundError(f"experiment {data.experiment_id!r} not found")
             if experiment["status"] in {"completed", "abandoned"}:
                 raise ExperimentConflictError(
                     "completed or abandoned experiments cannot receive new runs"
@@ -365,13 +361,11 @@ class ExperimentService(BaseService):
         params.extend([limit, offset])
         rows = await self.db.fetchall(
             f"""SELECT * FROM experiment_runs
-                WHERE {' AND '.join(conditions)}
+                WHERE {" AND ".join(conditions)}
                 ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?""",
             params,
         )
-        return await self._with_audits(
-            "experiment_run", [self._run_from_row(row) for row in rows]
-        )
+        return await self._with_audits("experiment_run", [self._run_from_row(row) for row in rows])
 
     async def get_run(self, run_id: str) -> ExperimentRunDetail | None:
         row = await self.db.fetchone(
@@ -413,9 +407,7 @@ class ExperimentService(BaseService):
             current = row["status"]
             target = self._RUN_TRANSITIONS[current].get(data.action)
             if target is None:
-                raise ExperimentConflictError(
-                    f"cannot {data.action} a run in {current} status"
-                )
+                raise ExperimentConflictError(f"cannot {data.action} a run in {current} status")
             next_revision = data.expected_revision + 1
             started_at = row.get("started_at")
             completed_at = row.get("completed_at")
@@ -454,9 +446,7 @@ class ExperimentService(BaseService):
                 ],
             )
             if cursor.rowcount != 1:
-                raise ExperimentConflictError(
-                    "run revision changed; reload before transitioning"
-                )
+                raise ExperimentConflictError("run revision changed; reload before transitioning")
             event_id = generate_id("experiment_run_event")
             await self.db.execute(
                 """INSERT INTO experiment_run_events (
@@ -578,7 +568,7 @@ class ExperimentService(BaseService):
         params.extend([limit, offset])
         rows = await self.db.fetchall(
             f"""SELECT o.* FROM experiment_observations AS o
-                WHERE {' AND '.join(conditions)}
+                WHERE {" AND ".join(conditions)}
                 ORDER BY o.created_at DESC, o.id DESC LIMIT ? OFFSET ?""",
             params,
         )
@@ -620,9 +610,9 @@ class ExperimentService(BaseService):
         )
         return ExperimentObservationDetail(
             **dict(row),
-            audit=(await self._audit_service().summaries(
-                "experiment_observation", [observation_id]
-            ))[observation_id],
+            audit=(
+                await self._audit_service().summaries("experiment_observation", [observation_id])
+            )[observation_id],
             locators=[EvidenceLocator(**dict(item)) for item in locator_rows],
             interpretation_candidates=[item.model_dump() for item in candidates],
             claim_relations=[ClaimEvidenceRelation(**dict(item)) for item in relation_rows],
@@ -637,9 +627,7 @@ class ExperimentService(BaseService):
                 [data.observation_id, self.project_id],
             )
             if observation is None:
-                raise ExperimentNotFoundError(
-                    f"observation {data.observation_id!r} not found"
-                )
+                raise ExperimentNotFoundError(f"observation {data.observation_id!r} not found")
             content_hash = data.content_hash
             if data.source_kind == "artifact":
                 artifact = await self.db.fetchone(
@@ -648,9 +636,7 @@ class ExperimentService(BaseService):
                     [data.artifact_id, self.project_id],
                 )
                 if artifact is None:
-                    raise ExperimentNotFoundError(
-                        "artifact is not available in this project"
-                    )
+                    raise ExperimentNotFoundError("artifact is not available in this project")
                 artifact_hash = str(artifact.get("content_hash") or "").lower()
                 if len(artifact_hash) != 64:
                     raise ValueError(
@@ -816,9 +802,7 @@ class ExperimentService(BaseService):
 
     async def _with_audits(self, target_type: str, items: list) -> list:
         """Attach the latest audit state to runs or observations, in one query."""
-        summaries = await self._audit_service().summaries(
-            target_type, [item.id for item in items]
-        )
+        summaries = await self._audit_service().summaries(target_type, [item.id for item in items])
         for item in items:
             item.audit = summaries[item.id]
         return items

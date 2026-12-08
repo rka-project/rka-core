@@ -38,8 +38,7 @@ class ManuscriptOutlineService(BaseService):
                 dict(item)
                 for item in claim_evidence
                 if item.get("role") in {"qualifier", "counterevidence"}
-                and str(item.get("evidence_claim_id"))
-                not in allocated_by_role[str(item["role"])]
+                and str(item.get("evidence_claim_id")) not in allocated_by_role[str(item["role"])]
             ]
             for link in claim["unit_links"]:
                 claims_by_unit.setdefault(str(link["unit_id"]), []).append(
@@ -148,11 +147,7 @@ class ManuscriptOutlineService(BaseService):
                 {
                     "name": name,
                     "verdict": (
-                        "not_applicable"
-                        if not applicable
-                        else "warn"
-                        if findings
-                        else "pass"
+                        "not_applicable" if not applicable else "warn" if findings else "pass"
                     ),
                     "blocking": any(item.get("blocking") is True for item in findings),
                     "findings": findings,

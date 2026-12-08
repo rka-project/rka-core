@@ -39,6 +39,7 @@ def _child(connection, options):
             request = json.loads(connection.recv_bytes(1024 * 1024))
             if model is None:
                 from fastembed import TextEmbedding
+
                 model = TextEmbedding(**options)
             vectors = []
             for batch in request:
@@ -92,12 +93,14 @@ class NativeEmbeddingProcess:
         stop_watch = threading.Event()
         timed_out = threading.Event()
         watcher = None
+
         def stop_watcher():
             stop_watch.set()
             if watcher is not None:
                 watcher.join()
+
         try:
-            if (self.process is None or not self.process.is_alive() or options != self.options):
+            if self.process is None or not self.process.is_alive() or options != self.options:
                 self.close()
                 ctx = multiprocessing.get_context("spawn")
                 parent, child = ctx.Pipe()
@@ -111,6 +114,7 @@ class NativeEmbeddingProcess:
                 child.close()
                 self.connection, self.process, self.options = parent, proc, options.copy()
             proc = self.process
+
             def watch_deadline():
                 # Independent of pipe send/recv: even a child stopped mid-frame
                 # cannot leave the executor holding admission indefinitely.
@@ -122,6 +126,7 @@ class NativeEmbeddingProcess:
                         if not stop_watch.wait(0.2) and proc.is_alive():
                             proc.kill()
                         return
+
             watcher = threading.Thread(target=watch_deadline, daemon=True)
             watcher.start()
             self.connection.send_bytes(json.dumps(batches).encode())
@@ -131,7 +136,9 @@ class NativeEmbeddingProcess:
                 if self.connection.poll(0.02):
                     response = json.loads(self.connection.recv_bytes(16 * 1024 * 1024))
                     if "error" in response:
-                        raise NativeEmbeddingFailed("native model load/inference failed; retry or inspect the local model installation")
+                        raise NativeEmbeddingFailed(
+                            "native model load/inference failed; retry or inspect the local model installation"
+                        )
                     return response["vectors"]
                 if not self.process.is_alive():
                     raise NativeEmbeddingFailed("native child exited; durable work may retry")
@@ -139,8 +146,12 @@ class NativeEmbeddingProcess:
             stop_watcher()
             self.close()
             if timed_out.is_set() or cancelled.is_set():
-                raise EmbeddingCallTimeout("native inference cancelled or deadline exceeded") from exc
-            raise NativeEmbeddingFailed("native child or pipe exited; durable work may retry") from exc
+                raise EmbeddingCallTimeout(
+                    "native inference cancelled or deadline exceeded"
+                ) from exc
+            raise NativeEmbeddingFailed(
+                "native child or pipe exited; durable work may retry"
+            ) from exc
         except BaseException:
             stop_watcher()
             self.close()

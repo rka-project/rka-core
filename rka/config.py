@@ -87,7 +87,9 @@ class RKAConfig(BaseSettings):
     )
 
     # LLM context window — auto-detected from backend, or set manually
-    llm_context_window: int = Field(default=0, description="Model context window in tokens (0 = unknown/auto)")
+    llm_context_window: int = Field(
+        default=0, description="Model context window in tokens (0 = unknown/auto)"
+    )
     llm_request_timeout: int = Field(default=120, description="Timeout for LLM requests in seconds")
 
     # Manuscript workbench local suggestion adapter. This is intentionally
@@ -113,9 +115,7 @@ class RKAConfig(BaseSettings):
     # it must resolve below one of these os.pathsep-separated roots.
     manuscript_workspace_roots: str = Field(
         default="",
-        description=(
-            "os.pathsep-separated allowlist of local manuscript workspace roots"
-        ),
+        description=("os.pathsep-separated allowlist of local manuscript workspace roots"),
     )
     manuscript_source_max_bytes: int = Field(
         default=2 * 1024 * 1024,
@@ -141,6 +141,7 @@ class RKAConfig(BaseSettings):
     @cached_property
     def file_access_policy(self):
         from rka.infra.file_access import FileAccessPolicy
+
         return FileAccessPolicy(self.server_file_roots, max_bytes=self.registered_source_max_bytes)
 
     # Embeddings are optional in the base Python distribution. Docker and a
@@ -159,9 +160,13 @@ class RKAConfig(BaseSettings):
     # Background jobs
     job_poll_interval: float = Field(default=1.0, description="Worker poll interval in seconds")
     job_lease_seconds: int = Field(default=300, description="Job lease duration before recovery")
-    job_max_attempts: int = Field(default=5, description="Max attempts before a job is marked failed")
+    job_max_attempts: int = Field(
+        default=5, description="Max attempts before a job is marked failed"
+    )
     job_shutdown_grace_seconds: float = Field(
-        default=20.0, ge=0, le=300,
+        default=20.0,
+        ge=0,
+        le=300,
         description="Worker in-flight job drain before cancellation; allow extra container cleanup time",
     )
 

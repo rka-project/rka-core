@@ -92,6 +92,12 @@ rka = [
 line-length = 100
 target-version = "py311"
 
+[tool.ruff.format]
+# This ruff also formats Python code blocks inside Markdown. The skill guides
+# under rka/skills and plugin/ are read by agents and mirrored byte for byte,
+# so they are left as written.
+exclude = ["*.md"]
+
 [tool.ruff.lint]
 # Named explicitly. Without a selection, the default set is whatever the
 # installed ruff ships, so the same command reported 62 findings on one

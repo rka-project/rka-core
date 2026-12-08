@@ -53,7 +53,9 @@ class SummaryService(BaseService):
             content = result.paragraph
 
         summary_id = generate_id("summary")
-        source_refs = json.dumps([s.model_dump() for s in result.sources]) if result.sources else None
+        source_refs = (
+            json.dumps([s.model_dump() for s in result.sources]) if result.sources else None
+        )
 
         async with self.db.transaction():
             await self.db.execute(
@@ -160,9 +162,7 @@ class SummaryService(BaseService):
             return self.llm._max_evidence_blocks
         return 30
 
-    async def _gather_evidence(
-        self, scope_type: str, scope_id: str | None
-    ) -> list[dict]:
+    async def _gather_evidence(self, scope_type: str, scope_id: str | None) -> list[dict]:
         """Gather evidence blocks for the given scope."""
         evidence: list[dict] = []
         limit = self._evidence_limit()
@@ -175,13 +175,25 @@ class SummaryService(BaseService):
                 [self.project_id, scope_id, limit],
             )
             for r in rows:
-                evidence.append({"entity_type": "journal", "entity_id": r["id"], "text": r["content"] or r.get("summary", "")})
+                evidence.append(
+                    {
+                        "entity_type": "journal",
+                        "entity_id": r["id"],
+                        "text": r["content"] or r.get("summary", ""),
+                    }
+                )
             dec_rows = await self.db.fetchall(
                 "SELECT id, question, rationale FROM decisions WHERE project_id = ? AND phase = ? ORDER BY created_at DESC LIMIT ?",
                 [self.project_id, scope_id, limit * 2 // 3],
             )
             for r in dec_rows:
-                evidence.append({"entity_type": "decision", "entity_id": r["id"], "text": f"{r['question']} — {r.get('rationale', '')}"})
+                evidence.append(
+                    {
+                        "entity_type": "decision",
+                        "entity_id": r["id"],
+                        "text": f"{r['question']} — {r.get('rationale', '')}",
+                    }
+                )
             evidence.extend(await self._gather_recent_figure_evidence(figure_limit))
 
         elif scope_type == "mission":
@@ -192,15 +204,30 @@ class SummaryService(BaseService):
                 [scope_id, self.project_id],
             )
             if msn:
-                evidence.append({"entity_type": "mission", "entity_id": msn["id"], "text": f"{msn['objective']}\n{msn.get('context', '')}"})
+                evidence.append(
+                    {
+                        "entity_type": "mission",
+                        "entity_id": msn["id"],
+                        "text": f"{msn['objective']}\n{msn.get('context', '')}",
+                    }
+                )
                 if msn.get("report"):
-                    evidence.append({"entity_type": "mission", "entity_id": msn["id"], "text": msn["report"][:content_limit], "loc": "report"})
+                    evidence.append(
+                        {
+                            "entity_type": "mission",
+                            "entity_id": msn["id"],
+                            "text": msn["report"][:content_limit],
+                            "loc": "report",
+                        }
+                    )
             journal_rows = await self.db.fetchall(
                 "SELECT id, content FROM journal WHERE related_mission = ? AND project_id = ? ORDER BY created_at LIMIT ?",
                 [scope_id, self.project_id, limit * 2 // 3],
             )
             for r in journal_rows:
-                evidence.append({"entity_type": "journal", "entity_id": r["id"], "text": r["content"]})
+                evidence.append(
+                    {"entity_type": "journal", "entity_id": r["id"], "text": r["content"]}
+                )
             evidence.extend(await self._gather_recent_figure_evidence(figure_limit))
 
         elif scope_type == "tag":
@@ -227,7 +254,9 @@ class SummaryService(BaseService):
                     [self.project_id, per_type_limit],
                 )
                 for r in rows:
-                    evidence.append({"entity_type": etype, "entity_id": r["id"], "text": r[text_col] or ""})
+                    evidence.append(
+                        {"entity_type": etype, "entity_id": r["id"], "text": r[text_col] or ""}
+                    )
             evidence.extend(await self._gather_recent_figure_evidence(figure_limit))
 
         return evidence[:limit]
@@ -261,7 +290,9 @@ class SummaryService(BaseService):
                 return {
                     "entity_type": "decision",
                     "entity_id": row["id"],
-                    "text": f"{row.get('question') or ''} — {row.get('rationale') or ''}".strip(" —"),
+                    "text": f"{row.get('question') or ''} — {row.get('rationale') or ''}".strip(
+                        " —"
+                    ),
                 }
             return None
 
@@ -446,9 +477,7 @@ class QAService(BaseService):
         )
         return [dict(r) for r in rows]
 
-    async def verify_source(
-        self, qa_log_id: str, source_index: int, actor: str = "pi"
-    ) -> dict:
+    async def verify_source(self, qa_log_id: str, source_index: int, actor: str = "pi") -> dict:
         """Verify a cited source in a QA answer against actual stored data."""
         row = await self.db.fetchone(
             """SELECT l.sources
@@ -534,7 +563,13 @@ class QAService(BaseService):
                 )
             for r in rows:
                 if not any(e["entity_id"] == r["id"] for e in evidence):
-                    evidence.append({"entity_type": "journal", "entity_id": r["id"], "text": (r["content"] or "")[:block_limit]})
+                    evidence.append(
+                        {
+                            "entity_type": "journal",
+                            "entity_id": r["id"],
+                            "text": (r["content"] or "")[:block_limit],
+                        }
+                    )
 
             figure_rows = await self.db.fetchall(
                 """SELECT id
@@ -545,7 +580,9 @@ class QAService(BaseService):
                 [self.project_id, max(5, fallback_limit // 3)],
             )
             for row in figure_rows:
-                if any(e["entity_type"] == "figure" and e["entity_id"] == row["id"] for e in evidence):
+                if any(
+                    e["entity_type"] == "figure" and e["entity_id"] == row["id"] for e in evidence
+                ):
                     continue
                 block = await self._fetch_entity_block("figure", row["id"])
                 if not block:
@@ -580,7 +617,9 @@ class QAService(BaseService):
                 return {
                     "entity_type": "decision",
                     "entity_id": row["id"],
-                    "text": f"{row.get('question') or ''} — {row.get('rationale') or ''}".strip(" —"),
+                    "text": f"{row.get('question') or ''} — {row.get('rationale') or ''}".strip(
+                        " —"
+                    ),
                 }
             return None
 

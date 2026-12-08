@@ -21,26 +21,41 @@ async def _partial_fixture(db):
     def handler(request):
         texts = json.loads(request.content)["input"]
         calls.extend(texts)
-        return httpx.Response(200, json={"data": [
-            {"index": i, "embedding": [0.6, 0.8]} for i in range(len(texts))
-        ]})
+        return httpx.Response(
+            200, json={"data": [{"index": i, "embedding": [0.6, 0.8]} for i in range(len(texts))]}
+        )
 
     client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
-    service = EmbeddingService(db=db, backend=OpenAICompatBackend(
-        base_url="http://isolated.test", model="synthetic", dim=2, http_client=client,
-    ))
-    state = (await reconcile_embedding_index(
-        db, space_signature=service.space_signature, model_name=service.model_name, dim=2,
-    )).state
+    service = EmbeddingService(
+        db=db,
+        backend=OpenAICompatBackend(
+            base_url="http://isolated.test",
+            model="synthetic",
+            dim=2,
+            http_client=client,
+        ),
+    )
+    state = (
+        await reconcile_embedding_index(
+            db,
+            space_signature=service.space_signature,
+            model_name=service.model_name,
+            dim=2,
+        )
+    ).state
     service.bind_index_generation(state.generation, space_signature=state.space_signature)
-    for entity_id, text in (("jrn_short", "Synthetic searchable research record"),
-                            ("jrn_long", LONG_TEXT)):
+    for entity_id, text in (
+        ("jrn_short", "Synthetic searchable research record"),
+        ("jrn_long", LONG_TEXT),
+    ):
         await db.execute(
             "INSERT INTO journal (id, project_id, type, source, content) "
-            "VALUES (?, 'proj_default', 'note', 'executor', ?)", [entity_id, text],
+            "VALUES (?, 'proj_default', 'note', 'executor', ?)",
+            [entity_id, text],
         )
         await db.execute(
-            "INSERT INTO fts_journal (id, content, summary) VALUES (?, ?, '')", [entity_id, text],
+            "INSERT INTO fts_journal (id, content, summary) VALUES (?, ?, '')",
+            [entity_id, text],
         )
     await db.commit()
     return service, calls, client
@@ -71,6 +86,7 @@ async def test_terminal_oversize_failure_keeps_verified_vectors_searchable(db):
         assert (await jobs.request(service, automatic=True))["id"] == job["id"]
         assert calls == before
         from rka.services.search import SearchService
+
         search = SearchService(db, service)
         # No lexical match: this hit proves actual vector retrieval, not a label.
         hits = await search.search("unrelatedqueryneedle", entity_types=["journal"])
@@ -90,10 +106,21 @@ async def _seed_terminal_candidate(db):
     return service, calls, client
 
 
-@pytest.mark.parametrize("corruption", [
-    "stale_hash", "wrong_model", "wrong_dimension", "missing_vector", "orphan_vector",
-    "orphan_metadata", "unknown_type", "wrong_project", "wrong_schema", "no_vectors",
-])
+@pytest.mark.parametrize(
+    "corruption",
+    [
+        "stale_hash",
+        "wrong_model",
+        "wrong_dimension",
+        "missing_vector",
+        "orphan_vector",
+        "orphan_metadata",
+        "unknown_type",
+        "wrong_project",
+        "wrong_schema",
+        "no_vectors",
+    ],
+)
 async def test_partial_gate_rejects_unproven_pairs(db, corruption):
     import struct
 
@@ -118,14 +145,19 @@ async def test_partial_gate_rejects_unproven_pairs(db, corruption):
             )
         elif corruption == "wrong_schema":
             await db.execute("DROP TABLE vec_decisions")
-            await db.execute("CREATE VIRTUAL TABLE vec_decisions USING vec0(id TEXT PRIMARY KEY, project_id TEXT, embedding float[3])")
+            await db.execute(
+                "CREATE VIRTUAL TABLE vec_decisions USING vec0(id TEXT PRIMARY KEY, project_id TEXT, embedding float[3])"
+            )
         else:
             await db.execute(statements[corruption])
             if corruption == "no_vectors":
                 await db.execute("DELETE FROM vec_journal")
         await db.commit()
         assert await finish_embedding_transition(
-            db, generation=service.index_generation, success=False, error="synthetic_failure",
+            db,
+            generation=service.index_generation,
+            success=False,
+            error="synthetic_failure",
         )
         assert (await get_embedding_index_state(db)).status == "failed"
         assert not await service.index_search_ready()
@@ -156,17 +188,26 @@ async def test_upgrade_rechecks_failed_generation_without_retry_or_vector_rewrit
     service, calls, client = await _seed_terminal_candidate(db)
     try:
         # Reproduce a pre-upgrade exhausted job and failed generation.
-        await db.execute("UPDATE jobs SET status='failed', attempts=max_attempts, last_error='embedding_input_limit'")
-        await db.execute("UPDATE embedding_index_state SET status='failed', last_error='embedding_input_limit'")
+        await db.execute(
+            "UPDATE jobs SET status='failed', attempts=max_attempts, last_error='embedding_input_limit'"
+        )
+        await db.execute(
+            "UPDATE embedding_index_state SET status='failed', last_error='embedding_input_limit'"
+        )
         await db.commit()
         records = await db.fetchall("SELECT * FROM journal ORDER BY id")
         metadata = await db.fetchall("SELECT * FROM embedding_metadata")
         vectors = await db.fetchall("SELECT id, project_id, embedding FROM vec_journal")
         jobs = await db.fetchall("SELECT * FROM jobs")
         calls.clear()
-        restarted = (await reconcile_embedding_index(
-            db, space_signature=service.space_signature, model_name=service.model_name, dim=2,
-        )).state
+        restarted = (
+            await reconcile_embedding_index(
+                db,
+                space_signature=service.space_signature,
+                model_name=service.model_name,
+                dim=2,
+            )
+        ).state
         assert restarted.status == "reindexing"
         await EmbeddingJobs(db).request(service, automatic=True)
         assert await service.index_search_status() == "partial"
@@ -178,9 +219,14 @@ async def test_upgrade_rechecks_failed_generation_without_retry_or_vector_rewrit
         assert await db.fetchall("SELECT id, project_id, embedding FROM vec_journal") == vectors
         assert await db.fetchall("SELECT * FROM jobs") == jobs
         # A new restart keeps partial coverage and never relaunches the failed job.
-        again = (await reconcile_embedding_index(
-            db, space_signature=service.space_signature, model_name=service.model_name, dim=2,
-        )).state
+        again = (
+            await reconcile_embedding_index(
+                db,
+                space_signature=service.space_signature,
+                model_name=service.model_name,
+                dim=2,
+            )
+        ).state
         assert again.status == "partial" and restarted.generation == again.generation
         await EmbeddingJobs(db).request(service, automatic=True)
         assert await db.fetchall("SELECT * FROM jobs") == jobs
@@ -200,20 +246,33 @@ async def test_partial_generation_fences_stale_readers_and_writers(db):
         await finish_embedding_transition(db, generation=service.index_generation, success=False)
         assert await service.index_search_ready()
         for args in (
-            {"generation": service.index_generation + 1, "space_signature": service.space_signature, "dim": 2},
+            {
+                "generation": service.index_generation + 1,
+                "space_signature": service.space_signature,
+                "dim": 2,
+            },
             {"generation": service.index_generation, "space_signature": "wrong-space", "dim": 2},
-            {"generation": service.index_generation, "space_signature": service.space_signature, "dim": 3},
+            {
+                "generation": service.index_generation,
+                "space_signature": service.space_signature,
+                "dim": 3,
+            },
         ):
             assert not await embedding_index_search_ready(db, **args)
         state = await reconcile_embedding_index(
-            db, space_signature="new-space", model_name="new-model", dim=2,
+            db,
+            space_signature="new-space",
+            model_name="new-model",
+            dim=2,
         )
         assert state.state.generation == service.index_generation + 1
         assert not await service.index_search_ready()
         with pytest.raises(EmbeddingGenerationMismatch):
             await service.assert_current_generation()
         assert not await finish_embedding_transition(
-            db, generation=service.index_generation, success=False,
+            db,
+            generation=service.index_generation,
+            success=False,
         )
     finally:
         await client.aclose()
@@ -225,7 +284,9 @@ async def test_oversized_inspection_source_stays_closed_without_fetching_text(db
 
     service, _, client = await _seed_terminal_candidate(db)
     try:
-        await db.execute("UPDATE journal SET content=? WHERE id='jrn_long'", ["x" * (2 * 1024 * 1024 + 1)])
+        await db.execute(
+            "UPDATE journal SET content=? WHERE id='jrn_long'", ["x" * (2 * 1024 * 1024 + 1)]
+        )
         await db.commit()
 
         async def must_not_fetch(*args, **kwargs):
@@ -260,13 +321,18 @@ async def test_partial_generation_accepts_new_records_and_explicit_repair_reache
         await client.aclose()
 
 
-@pytest.mark.parametrize("oversized_counts", [
-    {"journal": 50001},
-    {"journal": 25000, "decisions": 25001},
-    {"embedding_metadata": 50001},
-    {"vec_artifacts": 50001},
-])
-async def test_partial_row_budgets_reject_before_fetching_documents(db, monkeypatch, oversized_counts):
+@pytest.mark.parametrize(
+    "oversized_counts",
+    [
+        {"journal": 50001},
+        {"journal": 25000, "decisions": 25001},
+        {"embedding_metadata": 50001},
+        {"vec_artifacts": 50001},
+    ],
+)
+async def test_partial_row_budgets_reject_before_fetching_documents(
+    db, monkeypatch, oversized_counts
+):
     from rka.services import embedding_inspection
     from rka.services.embedding_index import finish_embedding_transition
 
@@ -300,9 +366,13 @@ async def test_partial_deadline_cannot_admit_an_expired_proof(db, monkeypatch, e
     original_inspect = embedding_inspection._inspect_snapshot
     ticks = iter([0, 31]) if expiry == "preflight" else None
     clock = SimpleNamespace(now=0)
-    monkeypatch.setattr(embedding_index, "time", SimpleNamespace(
-        monotonic=lambda: next(ticks) if ticks is not None else clock.now,
-    ))
+    monkeypatch.setattr(
+        embedding_index,
+        "time",
+        SimpleNamespace(
+            monotonic=lambda: next(ticks) if ticks is not None else clock.now,
+        ),
+    )
 
     async def inspect(*args, **kwargs):
         if expiry == "preflight":
@@ -316,7 +386,9 @@ async def test_partial_deadline_cannot_admit_an_expired_proof(db, monkeypatch, e
     monkeypatch.setattr(embedding_inspection, "_inspect_snapshot", inspect)
     try:
         await embedding_index.finish_embedding_transition(
-            db, generation=service.index_generation, success=False,
+            db,
+            generation=service.index_generation,
+            success=False,
         )
         assert await service.index_search_status() == "failed"
         assert not await service.index_search_ready()
@@ -335,9 +407,12 @@ async def test_partial_writes_preserve_receipts_rwf_notes_and_and_filters(db):
         assert await service.index_search_status() == "partial"
         notes = NoteService(db, embeddings=service)
         intent = JournalEntryCreate(
-            request_id="partial-rwf-receipt", source="pi", type="directive",
+            request_id="partial-rwf-receipt",
+            source="pi",
+            type="directive",
             content="Synthetic RWF stop decision\r\n  Evidence still incomplete.\n",
-            capture_mode="raw_capture", tags=["rwf-stop-pivot", "rwf-v0"],
+            capture_mode="raw_capture",
+            tags=["rwf-stop-pivot", "rwf-v0"],
         )
         note = await notes.create(intent)
         receipt = await notes.write_receipt(intent.request_id)
@@ -348,9 +423,13 @@ async def test_partial_writes_preserve_receipts_rwf_notes_and_and_filters(db):
         assert await db.fetchall("SELECT * FROM jobs ORDER BY id") == jobs
         assert calls == calls_before_retry  # receipt recovery never calls inference
         await notes.create(JournalEntryCreate(content="Only one tag", tags=["rwf-v0"], source="pi"))
-        await notes.create(JournalEntryCreate(
-            content="Different source", tags=["rwf-stop-pivot", "rwf-v0"], source="executor",
-        ))
+        await notes.create(
+            JournalEntryCreate(
+                content="Different source",
+                tags=["rwf-stop-pivot", "rwf-v0"],
+                source="executor",
+            )
+        )
         assert await notes.list(source="pi", tags=["rwf-stop-pivot", "rwf-v0"]) == [note]
         assert await notes.list(source="pi", tags=["rwf-stop-pivot", "missing"]) == []
         assert note.content == note.verbatim_input == intent.content

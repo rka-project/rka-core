@@ -13,9 +13,7 @@ ProposalActor = Literal["pi", "brain", "executor", "web_ui"]
 ProposalReviewer = Literal["pi", "web_ui"]
 ProposalOrigin = Literal["human", "host_agent", "lm_studio"]
 ProviderBoundary = Literal["none", "host_conversation", "local_loopback"]
-ProposalStatus = Literal[
-    "proposed", "applied", "rejected", "conflicted", "superseded", "expired"
-]
+ProposalStatus = Literal["proposed", "applied", "rejected", "conflicted", "superseded", "expired"]
 ContextRole = Literal[
     "support", "qualifier", "counterevidence", "context", "inspiration", "unresolved"
 ]
@@ -85,10 +83,7 @@ class ManuscriptMetadataUpdateOperation(_ClosedModel):
 
     @model_validator(mode="after")
     def require_change(self):
-        if not (
-            self.model_fields_set
-            & {"title", "abstract", "venue", "workspace_ref"}
-        ):
+        if not (self.model_fields_set & {"title", "abstract", "venue", "workspace_ref"}):
             raise ValueError("manuscript metadata operation requires at least one field")
         return self
 

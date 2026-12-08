@@ -53,12 +53,12 @@ class OnboardingService(BaseService):
             sections.append(
                 "1. `rka_get_context()` \u2014 load current project state\n"
                 "2. `rka_get_mission()` \u2014 check for active/pending missions\n"
-                "3. `rka_get_checkpoints(status=\"open\")` \u2014 check for blockers\n"
+                '3. `rka_get_checkpoints(status="open")` \u2014 check for blockers\n'
             )
         else:
             sections.append(
                 "1. `rka_get_context()` \u2014 load current project state\n"
-                "2. `rka_get_checkpoints(status=\"open\")` \u2014 resolve Executor blockers first\n"
+                '2. `rka_get_checkpoints(status="open")` \u2014 resolve Executor blockers first\n'
                 "3. `rka_get_review_queue()` \u2014 items flagged for your attention\n"
                 "4. `rka_get_research_map()` \u2014 see the big picture\n"
             )
@@ -94,17 +94,27 @@ class OnboardingService(BaseService):
         sections.append("")
 
         # --- Recording Standards ---
-        active_mission_id = missions[0]["id"] if missions and missions[0]["status"] == "active" else "{mission_id}"
+        active_mission_id = (
+            missions[0]["id"] if missions and missions[0]["status"] == "active" else "{mission_id}"
+        )
         sections.append("## Recording Standards (v2.0)\n")
         sections.append("| Situation | Tool | Parameters |")
         sections.append("|-----------|------|-----------|")
-        sections.append(f'| Got a result | `rka_add_note` | `type="note", related_mission="{active_mission_id}"` |')
-        sections.append(f'| Ran an experiment/procedure | `rka_add_note` | `type="log", related_mission="{active_mission_id}"` |')
+        sections.append(
+            f'| Got a result | `rka_add_note` | `type="note", related_mission="{active_mission_id}"` |'
+        )
+        sections.append(
+            f'| Ran an experiment/procedure | `rka_add_note` | `type="log", related_mission="{active_mission_id}"` |'
+        )
         sections.append('| PI/Brain instruction | `rka_add_note` | `type="directive"` |')
         sections.append("| Hit a decision point | `rka_submit_checkpoint` | `blocking=True` |")
-        sections.append("| Finished a mission | `rka_submit_report` | Include `related_decisions=[...]` |")
+        sections.append(
+            "| Finished a mission | `rka_submit_report` | Include `related_decisions=[...]` |"
+        )
         sections.append("| Found a paper | `rka_add_literature` or `rka_enrich_doi` | |")
-        sections.append("| Made a decision | `rka_add_decision` | Include `related_journal=[...]` |")
+        sections.append(
+            "| Made a decision | `rka_add_decision` | Include `related_journal=[...]` |"
+        )
         sections.append("")
         sections.append("**Always set `related_mission` when working on a mission task.**")
         sections.append("**Always set `related_decisions` when a finding bears on a decision.**\n")
@@ -155,12 +165,20 @@ class OnboardingService(BaseService):
 
         # --- Constraints ---
         sections.append("## Constraints\n")
-        sections.append("- Journal entry types: `note` (observations/analyses), `log` (procedures), `directive` (instructions)")
-        sections.append("- Old types (finding, insight, methodology, etc.) are accepted but mapped to these three")
+        sections.append(
+            "- Journal entry types: `note` (observations/analyses), `log` (procedures), `directive` (instructions)"
+        )
+        sections.append(
+            "- Old types (finding, insight, methodology, etc.) are accepted but mapped to these three"
+        )
         sections.append("- Always set `related_mission` when working on a mission task")
         sections.append("- Always set `related_decisions` when a finding bears on a decision")
-        sections.append("- Raise checkpoints for strategic decisions \u2014 don\u2019t decide unilaterally")
-        sections.append("- Cross-reference everything: decisions need `related_journal`, missions need `motivated_by_decision`")
+        sections.append(
+            "- Raise checkpoints for strategic decisions \u2014 don\u2019t decide unilaterally"
+        )
+        sections.append(
+            "- Cross-reference everything: decisions need `related_journal`, missions need `motivated_by_decision`"
+        )
 
         return "\n".join(sections)
 
@@ -192,12 +210,14 @@ class OnboardingService(BaseService):
                        WHERE research_question_id = ? AND project_id = ?""",
                     [rq["id"], self.project_id],
                 )
-                result.append({
-                    "question": rq["question"],
-                    "cluster_count": (stats["cluster_count"] or 0) if stats else 0,
-                    "claim_count": (stats["claim_count"] or 0) if stats else 0,
-                    "gap_count": (stats["gap_count"] or 0) if stats else 0,
-                })
+                result.append(
+                    {
+                        "question": rq["question"],
+                        "cluster_count": (stats["cluster_count"] or 0) if stats else 0,
+                        "claim_count": (stats["claim_count"] or 0) if stats else 0,
+                        "gap_count": (stats["gap_count"] or 0) if stats else 0,
+                    }
+                )
             return result
         except Exception:
             return []

@@ -66,9 +66,7 @@ async def test_status_route_reads_historical_job_and_hides_other_manuscript(
         payload={"requested_manuscript_id": first_id},
     )
 
-    status = await client.get(
-        f"/api/manuscripts/{first_id}/reference-validations/{job_id}"
-    )
+    status = await client.get(f"/api/manuscripts/{first_id}/reference-validations/{job_id}")
     assert status.status_code == 200
     assert status.json()["status"] == "pending"
     assert status.json()["job_id"] == job_id

@@ -18,9 +18,9 @@ from typing import Any
 # Dominance dimensions. Ordering conventions below are LOAD-BEARING — changing
 # them silently flips the dominance semantics.
 DOMINANCE_DIMS: tuple[str, ...] = (
-    "confidence_numeric",       # higher is better (float, 0-1)
-    "effort_time",              # lower is better (S > M > L > XL)
-    "effort_reversibility",     # lower is better (reversible > costly > irreversible)
+    "confidence_numeric",  # higher is better (float, 0-1)
+    "effort_time",  # lower is better (S > M > L > XL)
+    "effort_reversibility",  # lower is better (reversible > costly > irreversible)
 )
 
 _EFFORT_TIME_RANK: dict[str, int] = {"S": 0, "M": 1, "L": 2, "XL": 3}

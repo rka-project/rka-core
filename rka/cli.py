@@ -125,8 +125,12 @@ def serve(host: str | None, port: int | None, do_reload: bool):
     default=None,
     help="Transport mode: stdio (default). The legacy http option is disabled in Core 3.0.0.",
 )
-@click.option("--host", default="127.0.0.1", help="Legacy HTTP option; remote transport is disabled.")
-@click.option("--port", default=9713, type=int, help="Legacy HTTP option; remote transport is disabled.")
+@click.option(
+    "--host", default="127.0.0.1", help="Legacy HTTP option; remote transport is disabled."
+)
+@click.option(
+    "--port", default=9713, type=int, help="Legacy HTTP option; remote transport is disabled."
+)
 def mcp(transport: str | None, host: str, port: int):
     """Start the MCP server.
 
@@ -193,7 +197,10 @@ def worker(
             if not once:
                 click.echo(f"Starting worker for {config.database_url}")
             handled = await drain_worker(
-                runner, stop_event, grace_seconds=config.job_shutdown_grace_seconds, once=once,
+                runner,
+                stop_event,
+                grace_seconds=config.job_shutdown_grace_seconds,
+                once=once,
             )
             if once and not stop_event.is_set():
                 click.echo("Processed 1 job." if handled else "No jobs available.")
@@ -280,6 +287,7 @@ def backup(output: str | None):
         return
 
     from datetime import datetime
+
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     dst = Path(output) if output else src.parent / f"rka_backup_{timestamp}.db"
     try:
@@ -423,6 +431,7 @@ def start_all(host: str, port: int, foreground: bool):
         # (use a separate terminal or `rka worker` in another shell).
         os.environ.update(env)
         import uvicorn
+
         uvicorn.run(
             "rka.api.app:create_app",
             factory=True,
@@ -457,7 +466,9 @@ def start_all(host: str, port: int, foreground: bool):
     time.sleep(1.0)
     for name, proc in [("serve", serve_proc), ("worker", worker_proc)]:
         if proc.poll() is not None:
-            click.echo(f"❌ {name} exited immediately (code {proc.returncode}). Check {data_dir}/{name}.log")
+            click.echo(
+                f"❌ {name} exited immediately (code {proc.returncode}). Check {data_dir}/{name}.log"
+            )
             return
 
     click.echo(f"   Server: http://{host}:{port} (pid {serve_proc.pid})")
@@ -531,7 +542,13 @@ def backfill():
 
 @main.command("backfill-embeddings")
 @click.option("--project", "project_id", default="proj_default", help="Project id to backfill")
-@click.option("--batch-size", default=50, show_default=True, type=click.IntRange(1, 128), help="Maximum rows per batch (worker resource limits may lower it)")
+@click.option(
+    "--batch-size",
+    default=50,
+    show_default=True,
+    type=click.IntRange(1, 128),
+    help="Maximum rows per batch (worker resource limits may lower it)",
+)
 @click.option("--figures/--no-figures", default=True, help="Backfill figure embeddings")
 @click.option("--artifacts/--no-artifacts", default=True, help="Backfill artifact embeddings")
 @click.option("--claims/--no-claims", default=True, help="Backfill claim embeddings")
@@ -555,11 +572,17 @@ def backfill_embeddings_cmd(
     if not any((artifacts, figures, claims)):
         raise click.ClickException("Select at least one embedding entity type.")
     if not config.embeddings_enabled:
-        raise click.ClickException("Embeddings are disabled; enable the configured backend before queueing.")
+        raise click.ClickException(
+            "Embeddings are disabled; enable the configured backend before queueing."
+        )
     if not EmbeddingConfigService(config_dir=config.data_dir).config_path.is_file():
-        raise click.ClickException("No persisted embedding configuration; test and save it through Settings first.")
+        raise click.ClickException(
+            "No persisted embedding configuration; test and save it through Settings first."
+        )
     if not Path(config.database_url).is_file():
-        raise click.ClickException("No initialized RKA database; start the API with this data directory first.")
+        raise click.ClickException(
+            "No initialized RKA database; start the API with this data directory first."
+        )
 
     async def _run():
         db = Database(config.database_url)
@@ -569,9 +592,14 @@ def backfill_embeddings_cmd(
             runner = EnrichmentWorker.boot(db=db, data_dir=config.data_dir)
             await runner._refresh_embeddings_before_job()
             return await backfill_embeddings(
-                db, runner.embeddings, project_id=project_id, batch_size=batch_size,
-                include_artifacts=artifacts, include_figures=figures,
-                include_claims=claims, force=force,
+                db,
+                runner.embeddings,
+                project_id=project_id,
+                batch_size=batch_size,
+                include_artifacts=artifacts,
+                include_figures=figures,
+                include_claims=claims,
+                force=force,
             )
         finally:
             await db.close()
@@ -581,7 +609,9 @@ def backfill_embeddings_cmd(
     except (ValueError, RuntimeError, sqlite3.Error) as exc:
         raise click.ClickException(str(exc)) from exc
     click.echo(f"Embedding backfill queued for {project_id}: {job['id']}")
-    click.echo("Run rka worker with the same data directory; this command did not perform inference.")
+    click.echo(
+        "Run rka worker with the same data directory; this command did not perform inference."
+    )
     click.echo(f"Status: /api/config/embedding/backfill/status?job_id={job['id']}")
 
 
@@ -612,8 +642,12 @@ def bootstrap_scan(folder: str, ignore: tuple, no_llm: bool, json_output: bool):
             llm = LLMClient(config) if config.llm_enabled and not no_llm else None
             note_svc = NoteService(db, llm=llm)
             lit_svc = LiteratureService(db, llm=llm)
-            academic_svc = AcademicImportService(lit_svc, note_service=note_svc, file_policy=file_policy)
-            ws_svc = WorkspaceService(db, academic_svc, note_svc, lit_svc, llm=llm, file_policy=file_policy)
+            academic_svc = AcademicImportService(
+                lit_svc, note_service=note_svc, file_policy=file_policy
+            )
+            ws_svc = WorkspaceService(
+                db, academic_svc, note_svc, lit_svc, llm=llm, file_policy=file_policy
+            )
             return await ws_svc.scan(
                 folder_path=folder,
                 ignore_patterns=list(ignore),
@@ -630,7 +664,9 @@ def bootstrap_scan(folder: str, ignore: tuple, no_llm: bool, json_output: bool):
 
     click.echo(f"📂 Scanned: {manifest.root_path}")
     click.echo(f"   Scan ID: {manifest.scan_id}")
-    click.echo(f"   Files: {manifest.total_files_found} found, {manifest.total_files_scanned} scanned")
+    click.echo(
+        f"   Files: {manifest.total_files_found} found, {manifest.total_files_scanned} scanned"
+    )
     click.echo(f"   Categories: {manifest.summary.by_category}")
     click.echo(f"   Targets: {manifest.summary.by_target}")
 
@@ -662,8 +698,13 @@ def bootstrap_scan(folder: str, ignore: tuple, no_llm: bool, json_output: bool):
 @click.option("--dry-run", is_flag=True, help="Preview without creating entries")
 @click.option("--yes", "-y", is_flag=True, help="Skip confirmation prompt")
 def bootstrap_ingest(
-    folder: str, phase: str | None, tags: tuple,
-    skip: tuple, no_llm: bool, dry_run: bool, yes: bool,
+    folder: str,
+    phase: str | None,
+    tags: tuple,
+    skip: tuple,
+    no_llm: bool,
+    dry_run: bool,
+    yes: bool,
 ):
     """Ingest an operator-authorized folder (RKA_SERVER_FILE_ROOTS)."""
     from rka.config import RKAConfig
@@ -687,8 +728,12 @@ def bootstrap_ingest(
             llm = LLMClient(config) if config.llm_enabled and not no_llm else None
             note_svc = NoteService(db, llm=llm)
             lit_svc = LiteratureService(db, llm=llm)
-            academic_svc = AcademicImportService(lit_svc, note_service=note_svc, file_policy=file_policy)
-            ws_svc = WorkspaceService(db, academic_svc, note_svc, lit_svc, llm=llm, file_policy=file_policy)
+            academic_svc = AcademicImportService(
+                lit_svc, note_service=note_svc, file_policy=file_policy
+            )
+            ws_svc = WorkspaceService(
+                db, academic_svc, note_svc, lit_svc, llm=llm, file_policy=file_policy
+            )
             manifest = await ws_svc.scan(folder_path=folder, ignore_patterns=[], use_llm=not no_llm)
             request = WorkspaceIngestRequest(
                 manifest=manifest,
@@ -732,7 +777,7 @@ def bootstrap_ingest(
     "project_ids",
     multiple=True,
     help="Project IDs to fire 'periodic' hooks for. Repeat for multiple, "
-         "or omit to fire across every project in the database.",
+    "or omit to fire across every project in the database.",
 )
 def periodic_hooks(project_ids: tuple[str, ...]):
     """Fire 'periodic' hooks once across one or more projects.
@@ -802,11 +847,15 @@ admin.add_command(_embedding_admin)
 
 @admin.command("list-orphan-supersedes")
 @click.option(
-    "--project", "project_id", required=True,
+    "--project",
+    "project_id",
+    required=True,
     help="Project id (prj_...) to inspect.",
 )
 @click.option(
-    "--json", "json_output", is_flag=True,
+    "--json",
+    "json_output",
+    is_flag=True,
     help="Emit JSON instead of human-readable text.",
 )
 def admin_list_orphan_supersedes(project_id: str, json_output: bool):
@@ -840,9 +889,7 @@ def admin_list_orphan_supersedes(project_id: str, json_output: bool):
     if not rows:
         click.echo(f"No orphan supersedes in project {project_id}.")
         return
-    click.echo(
-        f"=== {len(rows)} orphan superseded decisions in {project_id} ==="
-    )
+    click.echo(f"=== {len(rows)} orphan superseded decisions in {project_id} ===")
     for r in rows:
         click.echo(
             f"\n  {r['id']}"
@@ -863,11 +910,16 @@ def admin_list_orphan_supersedes(project_id: str, json_output: bool):
 
 @admin.command("repair-supersedes")
 @click.option(
-    "--project", "project_id", required=True,
+    "--project",
+    "project_id",
+    required=True,
     help="Project id (prj_...) the orphan pairs live in.",
 )
 @click.option(
-    "--map", "mappings", multiple=True, required=True,
+    "--map",
+    "mappings",
+    multiple=True,
+    required=True,
     metavar="old_id=new_id",
     help=(
         "Pair to repair, formatted old_decision_id=new_decision_id. "
@@ -875,7 +927,9 @@ def admin_list_orphan_supersedes(project_id: str, json_output: bool):
     ),
 )
 @click.option(
-    "--apply", "do_apply", is_flag=True,
+    "--apply",
+    "do_apply",
+    is_flag=True,
     help=(
         "Required for mutation. Without it, the command runs in dry-run "
         "mode and prints the WOULD/ALREADY plan with NO DB writes."
@@ -884,11 +938,14 @@ def admin_list_orphan_supersedes(project_id: str, json_output: bool):
 @click.option(
     "--actor",
     type=click.Choice(["pi", "brain", "executor", "system"]),
-    default="pi", show_default=True,
+    default="pi",
+    show_default=True,
     help="Actor recorded on the backfilled event + entity_links rows.",
 )
 @click.option(
-    "--json", "json_output", is_flag=True,
+    "--json",
+    "json_output",
+    is_flag=True,
     help="Emit JSON instead of human-readable text.",
 )
 def admin_repair_supersedes(
@@ -926,19 +983,13 @@ def admin_repair_supersedes(
     pairs: dict[str, str] = {}
     for raw in mappings:
         if "=" not in raw:
-            raise click.UsageError(
-                f"--map value {raw!r} must be old_id=new_id"
-            )
+            raise click.UsageError(f"--map value {raw!r} must be old_id=new_id")
         old_id, _, new_id = raw.partition("=")
         old_id, new_id = old_id.strip(), new_id.strip()
         if not old_id or not new_id:
-            raise click.UsageError(
-                f"--map value {raw!r} has an empty side"
-            )
+            raise click.UsageError(f"--map value {raw!r} has an empty side")
         if old_id in pairs:
-            raise click.UsageError(
-                f"old_decision_id {old_id!r} listed more than once in --map"
-            )
+            raise click.UsageError(f"old_decision_id {old_id!r} listed more than once in --map")
         pairs[old_id] = new_id
 
     config = RKAConfig()
@@ -949,16 +1000,23 @@ def admin_repair_supersedes(
         await db.connect()
         try:
             return await repair_orphan_supersedes(
-                db, project_id=project_id, mapping=pairs,
-                dry_run=dry_run, actor=actor,
+                db,
+                project_id=project_id,
+                mapping=pairs,
+                dry_run=dry_run,
+                actor=actor,
             )
         finally:
             await db.close()
 
     reports = asyncio.run(_run())
-    click.echo(render_pair_reports(
-        reports, dry_run=dry_run, json_output=json_output,
-    ))
+    click.echo(
+        render_pair_reports(
+            reports,
+            dry_run=dry_run,
+            json_output=json_output,
+        )
+    )
     # Exit non-zero if any pair rolled back, so CI / scripts see the
     # failure signal explicitly.
     if any(r.rolled_back for r in reports):
@@ -967,16 +1025,22 @@ def admin_repair_supersedes(
 
 @admin.command("reindex")
 @click.option(
-    "--project", "project_id", default=None,
+    "--project",
+    "project_id",
+    default=None,
     help="Only rebuild this project's rows. Omit to rebuild ALL projects.",
 )
 @click.option(
-    "--types", "types_csv", default=None,
+    "--types",
+    "types_csv",
+    default=None,
     help="Comma-separated entity types to rebuild "
-         "(journal,decision,literature,mission,claim,cluster). Default: all.",
+    "(journal,decision,literature,mission,claim,cluster). Default: all.",
 )
 @click.option(
-    "--json", "json_output", is_flag=True,
+    "--json",
+    "json_output",
+    is_flag=True,
     help="Emit JSON instead of human-readable text.",
 )
 def admin_reindex(project_id: str | None, types_csv: str | None, json_output: bool):
@@ -994,9 +1058,7 @@ def admin_reindex(project_id: str | None, types_csv: str | None, json_output: bo
     from rka.infra.database import Database
     from rka.services.reindex import reindex_fts
 
-    entity_types = (
-        [t.strip() for t in types_csv.split(",") if t.strip()] if types_csv else None
-    )
+    entity_types = [t.strip() for t in types_csv.split(",") if t.strip()] if types_csv else None
     config = RKAConfig()
 
     async def _run():
@@ -1010,12 +1072,17 @@ def admin_reindex(project_id: str | None, types_csv: str | None, json_output: bo
     report = asyncio.run(_run())
 
     if json_output:
-        click.echo(_json.dumps({
-            "results": report.results,
-            "failures": report.failures,
-            "total_reindexed": report.total_reindexed,
-            "ok": report.ok,
-        }, indent=2))
+        click.echo(
+            _json.dumps(
+                {
+                    "results": report.results,
+                    "failures": report.failures,
+                    "total_reindexed": report.total_reindexed,
+                    "ok": report.ok,
+                },
+                indent=2,
+            )
+        )
     else:
         scope = f"project {project_id}" if project_id else "ALL projects"
         click.echo(f"=== rka admin reindex — FTS rebuild ({scope}) ===")

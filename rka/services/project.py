@@ -58,31 +58,47 @@ class ProjectService(BaseService):
             )
             counts: dict[str, dict[str, int]] = {}
             for field, sql in (
-                ("open_checkpoints_count",
-                 "SELECT project_id, COUNT(*) AS n FROM checkpoints WHERE status = 'open' GROUP BY project_id"),
-                ("pending_missions_count",
-                 "SELECT project_id, COUNT(*) AS n FROM missions WHERE status = 'pending' GROUP BY project_id"),
-                ("active_missions_count",
-                 "SELECT project_id, COUNT(*) AS n FROM missions WHERE status = 'active' GROUP BY project_id"),
-                ("blocked_missions_count",
-                 "SELECT project_id, COUNT(*) AS n FROM missions WHERE status = 'blocked' GROUP BY project_id"),
-                ("pending_review_count",
-                 "SELECT project_id, COUNT(*) AS n FROM review_queue WHERE status = 'pending' GROUP BY project_id"),
-                ("pending_interpretations_count",
-                 "SELECT project_id, COUNT(*) AS n FROM interpretation_candidates "
-                 "WHERE review_status IN ('pending', 'in_review') GROUP BY project_id"),
-                ("stale_claims_count",
-                 f"SELECT project_id, COUNT(*) AS n FROM claims WHERE {pending_review_sql('claim')} "
-                 "GROUP BY project_id"),
-                ("unverified_reports_count",
-                 """SELECT m.project_id, COUNT(*) AS n FROM missions m
+                (
+                    "open_checkpoints_count",
+                    "SELECT project_id, COUNT(*) AS n FROM checkpoints WHERE status = 'open' GROUP BY project_id",
+                ),
+                (
+                    "pending_missions_count",
+                    "SELECT project_id, COUNT(*) AS n FROM missions WHERE status = 'pending' GROUP BY project_id",
+                ),
+                (
+                    "active_missions_count",
+                    "SELECT project_id, COUNT(*) AS n FROM missions WHERE status = 'active' GROUP BY project_id",
+                ),
+                (
+                    "blocked_missions_count",
+                    "SELECT project_id, COUNT(*) AS n FROM missions WHERE status = 'blocked' GROUP BY project_id",
+                ),
+                (
+                    "pending_review_count",
+                    "SELECT project_id, COUNT(*) AS n FROM review_queue WHERE status = 'pending' GROUP BY project_id",
+                ),
+                (
+                    "pending_interpretations_count",
+                    "SELECT project_id, COUNT(*) AS n FROM interpretation_candidates "
+                    "WHERE review_status IN ('pending', 'in_review') GROUP BY project_id",
+                ),
+                (
+                    "stale_claims_count",
+                    f"SELECT project_id, COUNT(*) AS n FROM claims WHERE {pending_review_sql('claim')} "
+                    "GROUP BY project_id",
+                ),
+                (
+                    "unverified_reports_count",
+                    """SELECT m.project_id, COUNT(*) AS n FROM missions m
                     WHERE m.report IS NOT NULL AND COALESCE((
                         SELECT a.verdict FROM execution_audits a
                         WHERE a.project_id = m.project_id AND a.target_type = 'mission'
                           AND a.target_id = m.id
                         ORDER BY a.created_at DESC, a.id DESC LIMIT 1
                     ), 'unverified') NOT IN ('verified', 'verified_with_caveats')
-                    GROUP BY m.project_id"""),
+                    GROUP BY m.project_id""",
+                ),
             ):
                 for row in await self.db.fetchall(sql):
                     counts.setdefault(row["project_id"], {})[field] = row["n"]
@@ -92,9 +108,12 @@ class ProjectService(BaseService):
                     "SELECT project_id, MAX(timestamp) AS last_activity_at FROM events GROUP BY project_id"
                 )
             }
-            cutoff = (await self.db.fetchone(
-                "SELECT strftime('%Y-%m-%dT%H:%M:%SZ', 'now', ?) AS cutoff", [f"-{active_days} days"]
-            ))["cutoff"]
+            cutoff = (
+                await self.db.fetchone(
+                    "SELECT strftime('%Y-%m-%dT%H:%M:%SZ', 'now', ?) AS cutoff",
+                    [f"-{active_days} days"],
+                )
+            )["cutoff"]
 
         overview = []
         for project in projects:
@@ -462,25 +481,17 @@ class ProjectService(BaseService):
         source_recovery_dir: Path | None = None
         retained_source_artifacts: list[dict[str, str]] = []
         async with self.db.transaction():
-            retained_source_artifacts = await self._retained_source_artifact_candidates(
-                project_id
-            )
+            retained_source_artifacts = await self._retained_source_artifact_candidates(project_id)
             if confirm:
                 # Preflight the only filesystem path this service owns before
                 # mutating the database. Filesystem removal itself happens
                 # after commit because it cannot be rolled back with SQLite.
                 knowledge_pack_dir = self._knowledge_pack_project_dir(project_id)
-                source_recovery_dir = self._manuscript_source_recovery_project_dir(
-                    project_id
-                )
+                source_recovery_dir = self._manuscript_source_recovery_project_dir(project_id)
             result = await self._delete_project(project_id, confirm)
 
         result["retained_workspace_artifacts"] = {
-            "status": (
-                "manual_review_required"
-                if retained_source_artifacts
-                else "none_recorded"
-            ),
+            "status": ("manual_review_required" if retained_source_artifacts else "none_recorded"),
             "auto_deleted": False,
             "items": retained_source_artifacts,
             "message": (
@@ -546,9 +557,7 @@ class ProjectService(BaseService):
                 }
         return result
 
-    async def _retained_source_artifact_candidates(
-        self, project_id: str
-    ) -> list[dict[str, str]]:
+    async def _retained_source_artifact_candidates(self, project_id: str) -> list[dict[str, str]]:
         """Enumerate deterministic source-side names before deleting their ledger."""
         try:
             rows = await self.db.fetchall(
@@ -598,7 +607,9 @@ class ProjectService(BaseService):
         resolved_root = storage_root.resolve()
         project_dir = storage_root / project_id
         if project_dir.is_symlink():
-            raise ValueError("Manuscript source recovery project directory must not be a symbolic link")
+            raise ValueError(
+                "Manuscript source recovery project directory must not be a symbolic link"
+            )
         resolved_project_dir = project_dir.resolve()
         if (
             not resolved_project_dir.is_relative_to(resolved_root)
@@ -804,8 +815,10 @@ class ProjectService(BaseService):
                 except sqlite3.OperationalError as exc:
                     # sqlite-vec may be unavailable, and pre-migration
                     # databases do not have every index table.
-                    if "no such table" not in str(exc).lower() and \
-                       "no such module" not in str(exc).lower():
+                    if (
+                        "no such table" not in str(exc).lower()
+                        and "no such module" not in str(exc).lower()
+                    ):
                         raise
 
         # Cascade delete in reverse dependency order

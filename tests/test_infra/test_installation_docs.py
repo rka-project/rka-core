@@ -89,7 +89,13 @@ def test_plugin_helper_and_embedding_docs_match_the_live_contract():
 
 @pytest.mark.parametrize(
     "relative",
-    ["README.md", "INSTALL.md", "docs/USER_MANUAL.md", "docs/embedding_backends.md", "plugin/README.md"],
+    [
+        "README.md",
+        "INSTALL.md",
+        "docs/USER_MANUAL.md",
+        "docs/embedding_backends.md",
+        "plugin/README.md",
+    ],
 )
 def test_primary_markdown_local_links_resolve(relative: str):
     source = ROOT / relative

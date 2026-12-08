@@ -100,7 +100,14 @@ class TestArtifactFigureSearch:
         await _ensure_project(db, "proj_beta", "Beta")
 
         from rka.infra.file_access import FileAccessPolicy
-        alpha_artifacts = ArtifactService(db=db, llm=None, embeddings=dummy_embeddings, project_id="proj_alpha", file_policy=FileAccessPolicy([tmp_path]))
+
+        alpha_artifacts = ArtifactService(
+            db=db,
+            llm=None,
+            embeddings=dummy_embeddings,
+            project_id="proj_alpha",
+            file_policy=FileAccessPolicy([tmp_path]),
+        )
         beta_search = SearchService(db=db, embeddings=dummy_embeddings, project_id="proj_beta")
         alpha_search = SearchService(db=db, embeddings=dummy_embeddings, project_id="proj_alpha")
 
@@ -121,7 +128,9 @@ class TestArtifactFigureSearch:
             claims=[{"claim": "Packet loss decreases after tuning", "confidence": 0.9}],
         )
 
-        artifact_hits = await alpha_search.search("packet-loss.png", entity_types=["artifact"], limit=10)
+        artifact_hits = await alpha_search.search(
+            "packet-loss.png", entity_types=["artifact"], limit=10
+        )
         assert any(hit.entity_id == artifact["id"] for hit in artifact_hits)
 
         figure_hits = await alpha_search.search("packet loss", entity_types=["figure"], limit=10)
@@ -184,11 +193,18 @@ class TestEmbeddingBackfill:
         from rka.services.embedding_index import reconcile_embedding_index
         from rka.services.embedding_jobs import EmbeddingJobs
         from rka.services.worker import EnrichmentWorker
-        state = (await reconcile_embedding_index(
-            db, space_signature=dummy_embeddings.space_signature,
-            model_name=dummy_embeddings.model_name, dim=dummy_embeddings.dim,
-        )).state
-        dummy_embeddings.bind_index_generation(state.generation, space_signature=state.space_signature)
+
+        state = (
+            await reconcile_embedding_index(
+                db,
+                space_signature=dummy_embeddings.space_signature,
+                model_name=dummy_embeddings.model_name,
+                dim=dummy_embeddings.dim,
+            )
+        ).state
+        dummy_embeddings.bind_index_generation(
+            state.generation, space_signature=state.space_signature
+        )
         job = await backfill_embeddings(
             db,
             dummy_embeddings,

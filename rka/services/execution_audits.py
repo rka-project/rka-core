@@ -47,16 +47,28 @@ class ExecutionAuditService(BaseService):
                     verdict, checks, evidence_locators, summary)
                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 [
-                    audit_id, self.project_id, data.target_type, data.target_id,
-                    data.auditor_actor, data.auditor_tool, data.verdict,
+                    audit_id,
+                    self.project_id,
+                    data.target_type,
+                    data.target_id,
+                    data.auditor_actor,
+                    data.auditor_tool,
+                    data.verdict,
                     json.dumps([check.model_dump() for check in data.checks]),
-                    json.dumps(locators), data.summary,
+                    json.dumps(locators),
+                    data.summary,
                 ],
             )
             await self.audit(
-                "create", "execution_audit", audit_id, data.auditor_actor,
-                {"target_type": data.target_type, "target_id": data.target_id,
-                 "verdict": data.verdict},
+                "create",
+                "execution_audit",
+                audit_id,
+                data.auditor_actor,
+                {
+                    "target_type": data.target_type,
+                    "target_id": data.target_id,
+                    "verdict": data.verdict,
+                },
             )
         created = await self.get(audit_id)
         assert created is not None
@@ -80,7 +92,9 @@ class ExecutionAuditService(BaseService):
     ) -> list[ExecutionAudit]:
         clauses, params = ["project_id = ?"], [self.project_id]
         for column, value in (
-            ("target_type", target_type), ("target_id", target_id), ("verdict", verdict),
+            ("target_type", target_type),
+            ("target_id", target_id),
+            ("verdict", verdict),
         ):
             if value is not None:
                 clauses.append(f"{column} = ?")
@@ -185,7 +199,11 @@ class ExecutionAuditService(BaseService):
                 continue
             executors.add(_tool_key(row["executor_target"]))
             report = self._json_loads(row["report"], None)
-            tool = ((report or {}).get("executor_meta") or {}).get("tool") if isinstance(report, dict) else None
+            tool = (
+                ((report or {}).get("executor_meta") or {}).get("tool")
+                if isinstance(report, dict)
+                else None
+            )
             executors.add(_tool_key(tool))
         executors.discard("")
         return executors

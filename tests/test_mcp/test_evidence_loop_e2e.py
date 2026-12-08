@@ -91,9 +91,9 @@ async def query(operation: str, project_id: str, **args):
 
 
 PREVIEW_CORE_EXAMPLES = sorted(
-    name for name, entry in OPERATIONS_SCHEMA.items()
-    if operation_maturity(name) == "preview"
-    and entry["category"] in {"experiments", "claims"}
+    name
+    for name, entry in OPERATIONS_SCHEMA.items()
+    if operation_maturity(name) == "preview" and entry["category"] in {"experiments", "claims"}
 )
 
 
@@ -136,11 +136,17 @@ async def test_experiment_to_claim_scope_loop_runs_on_the_published_examples(bac
     staged = await execute("create_interpretation_candidate", pid, source_id=note.json()["id"])
     assert staged["review_status"] == "pending"
     reviewing = await execute(
-        "triage_interpretation_candidate", pid, id=staged["id"], action="start_review",
-        expected_revision=staged["revision"], grounding_verified=OMIT,
+        "triage_interpretation_candidate",
+        pid,
+        id=staged["id"],
+        action="start_review",
+        expected_revision=staged["revision"],
+        grounding_verified=OMIT,
     )
     promoted = await execute(
-        "triage_interpretation_candidate", pid, id=staged["id"],
+        "triage_interpretation_candidate",
+        pid,
+        id=staged["id"],
         expected_revision=reviewing["revision"],
     )
     assert promoted["disposition"] == "promoted"
@@ -153,20 +159,31 @@ async def test_experiment_to_claim_scope_loop_runs_on_the_published_examples(bac
         "create_interpretation_candidate", pid, which=1, source_id=obs_id
     )
     hinted = await execute(
-        "add_interpretation_hint", pid, id=from_observation["id"],
-        related_candidate_id=staged["id"], kind="conflict",
+        "add_interpretation_hint",
+        pid,
+        id=from_observation["id"],
+        related_candidate_id=staged["id"],
+        kind="conflict",
         rationale="The note reports a point value; the run reports no difference.",
         expected_revision=from_observation["revision"],
     )
     assert any(hint["kind"] == "conflict" for hint in hinted["hints"]), sorted(hinted)
     current = await query("interpretation_candidates", pid, id=from_observation["id"])
     under_review = await execute(
-        "triage_interpretation_candidate", pid, id=from_observation["id"],
-        action="start_review", expected_revision=current["revision"], grounding_verified=OMIT,
+        "triage_interpretation_candidate",
+        pid,
+        id=from_observation["id"],
+        action="start_review",
+        expected_revision=current["revision"],
+        grounding_verified=OMIT,
     )
     attached = await execute(
-        "triage_interpretation_candidate", pid, which=1, id=from_observation["id"],
-        expected_revision=under_review["revision"], target_entity_id=claim_id,
+        "triage_interpretation_candidate",
+        pid,
+        which=1,
+        id=from_observation["id"],
+        expected_revision=under_review["revision"],
+        target_entity_id=claim_id,
     )
     assert attached["disposition"] == "classified_evidence"
     assert attached["disposition_target_id"] == claim_id
@@ -218,8 +235,6 @@ async def test_experiment_to_claim_scope_loop_runs_on_the_published_examples(bac
     assert set(PREVIEW_CORE_EXAMPLES) - EXECUTED == set()
 
 
-
-
 async def failing(operation: str, project_id: str, **overrides) -> str:
     is_error, text = await call(
         "rka_execute", operation=operation, **example(operation, project_id, **overrides)
@@ -259,11 +274,15 @@ async def test_stale_revision_is_a_conflict_not_a_silent_overwrite(backend):
     pid = backend["project_id"]
     experiment = await execute("create_experiment", pid)
     await execute(
-        "append_experiment_plan", pid, id=experiment["id"],
+        "append_experiment_plan",
+        pid,
+        id=experiment["id"],
         expected_revision=experiment["revision"],
     )
     text = await failing(
-        "append_experiment_plan", pid, id=experiment["id"],
+        "append_experiment_plan",
+        pid,
+        id=experiment["id"],
         expected_revision=experiment["revision"],
     )
     assert "409" in text
@@ -273,8 +292,11 @@ async def test_run_cannot_skip_its_lifecycle(backend):
     pid = backend["project_id"]
     _, run = await queued_run(pid)
     text = await failing(
-        "transition_experiment_run", pid, id=run["id"],
-        expected_revision=run["revision"], action="succeed",
+        "transition_experiment_run",
+        pid,
+        id=run["id"],
+        expected_revision=run["revision"],
+        action="succeed",
     )
     assert "API error 409" in text and "queued" in text
     # Nor can a result be recorded on a run that was never started.
@@ -288,7 +310,9 @@ async def test_records_from_another_project_are_not_reachable(backend):
     async with backend["client"]() as unscoped:
         other = (await unscoped.post("/api/projects", json={"name": "Other"})).json()["id"]
     # In its own project this write succeeds; from another one the run does not exist.
-    assert "API error 404" in await failing("record_experiment_observation", other, run_id=run["id"])
+    assert "API error 404" in await failing(
+        "record_experiment_observation", other, run_id=run["id"]
+    )
     is_error, text = await call(
         "rka_query", operation="experiment_runs", project_id=other, id=run["id"]
     )
@@ -305,11 +329,17 @@ async def test_observation_candidate_cannot_be_promoted_to_a_claim(backend):
         "create_interpretation_candidate", pid, which=1, source_id=observation["id"]
     )
     reviewing = await execute(
-        "triage_interpretation_candidate", pid, id=candidate["id"], action="start_review",
-        expected_revision=candidate["revision"], grounding_verified=OMIT,
+        "triage_interpretation_candidate",
+        pid,
+        id=candidate["id"],
+        action="start_review",
+        expected_revision=candidate["revision"],
+        grounding_verified=OMIT,
     )
     text = await failing(
-        "triage_interpretation_candidate", pid, id=candidate["id"],
+        "triage_interpretation_candidate",
+        pid,
+        id=candidate["id"],
         expected_revision=reviewing["revision"],
     )
     assert "journal-backed" in text

@@ -57,6 +57,7 @@ async def create_experiment(
     except Exception as exc:
         _raise_experiment_error(exc)
 
+
 @router.get("/experiments", response_model=list[Experiment])
 async def list_experiments(
     status: ExperimentStatus | None = None,

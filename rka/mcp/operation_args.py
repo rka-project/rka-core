@@ -67,7 +67,12 @@ from rka.models.semantic_patch import (
 )
 from rka.models.outline import OutlineProposalRequest
 from rka.models.decision import DecisionUpdate
-from rka.models.journal import JournalAttributionCorrection, JournalEntryCreate, JournalEntryUpdate, JournalRequestId
+from rka.models.journal import (
+    JournalAttributionCorrection,
+    JournalEntryCreate,
+    JournalEntryUpdate,
+    JournalRequestId,
+)
 from rka.mcp._enums import JournalCaptureModeLit
 from rka.models.literature import LiteratureUpdate
 from rka.models.mission import ArtifactRef, CommitSha, ExecutorMeta, SessionRef
@@ -328,7 +333,14 @@ class QueryJournalArgs(ProjectScopedArgs, PaginatedFiltersMixin):
     """
 
     operation: Literal["journal"] = "journal"
-    limit: Annotated[Optional[int], Field(default=None, le=200, description="Max entries, at most 200 (default 20). Full content: entity operation.")] = None
+    limit: Annotated[
+        Optional[int],
+        Field(
+            default=None,
+            le=200,
+            description="Max entries, at most 200 (default 20). Full content: entity operation.",
+        ),
+    ] = None
 
 
 class QueryLiteratureArgs(ProjectScopedArgs, PaginatedFiltersMixin):
@@ -528,7 +540,8 @@ class QueryClaimVerificationPackArgs(ProjectScopedArgs):
 
     operation: Literal["claim_verification_pack"] = "claim_verification_pack"
     claim_ids: Annotated[
-        Optional[list[str]], Field(default=None, max_length=100, description="clm_ ids."),
+        Optional[list[str]],
+        Field(default=None, max_length=100, description="clm_ ids."),
     ] = None
     cluster_ids: Annotated[
         Optional[list[str]],
@@ -543,7 +556,8 @@ class QueryClaimVerificationPackArgs(ProjectScopedArgs):
         Field(default=None, max_length=10, description="Short search queries (1-4 words)."),
     ] = None
     limit: Annotated[
-        int, Field(default=25, ge=1, le=100, description="Maximum claims returned."),
+        int,
+        Field(default=25, ge=1, le=100, description="Maximum claims returned."),
     ] = 25
 
 
@@ -1217,8 +1231,21 @@ class QueryPendingMaintenanceArgs(ProjectScopedArgs):
     """[BRAIN] Provenance gaps, untagged entries, orphans, etc."""
 
     operation: Literal["pending_maintenance"] = "pending_maintenance"
-    limit: Annotated[Optional[int], Field(default=None, ge=1, le=200, description="Issue occurrences per category, 1–200 (default 50).")] = None
-    offset: Annotated[int, Field(default=0, ge=0, description="Offset within each category; use returned next_offset.")] = 0
+    limit: Annotated[
+        Optional[int],
+        Field(
+            default=None,
+            ge=1,
+            le=200,
+            description="Issue occurrences per category, 1–200 (default 50).",
+        ),
+    ] = None
+    offset: Annotated[
+        int,
+        Field(
+            default=0, ge=0, description="Offset within each category; use returned next_offset."
+        ),
+    ] = 0
 
 
 # ---------------------------------------------------------------------------
@@ -1236,7 +1263,11 @@ class QueryChangelogArgs(ProjectScopedArgs):
 
     limit: Annotated[
         Optional[int],
-        Field(default=None, le=200, description="Cap on result count, at most 200 (default 50); use changes_since for cursor pagination."),
+        Field(
+            default=None,
+            le=200,
+            description="Cap on result count, at most 200 (default 50); use changes_since for cursor pagination.",
+        ),
     ] = None
     filters: Annotated[
         dict[str, Any],
@@ -1369,7 +1400,8 @@ class QueryPortfolioOverviewArgs(UnscopedArgs):
         Field(default=False, description="Keep only projects with open work or recent activity."),
     ] = False
     active_days: Annotated[
-        int, Field(default=30, ge=1, le=3650, description="Window for 'recent activity'."),
+        int,
+        Field(default=30, ge=1, le=3650, description="Window for 'recent activity'."),
     ] = 30
 
 
@@ -1562,7 +1594,8 @@ class RecordNoteArgs(ProjectScopedArgs):
 
     operation: Literal["record_note"] = "record_note"
     request_id: JournalRequestId | None = Field(
-        default=None, description="Optional project-scoped creation key. Same intent replays "
+        default=None,
+        description="Optional project-scoped creation key. Same intent replays "
         "the initial snapshot; different intent conflicts. Query note_write_receipt after a timeout.",
     )
     capture_mode: JournalCaptureModeLit = Field(
@@ -1584,9 +1617,12 @@ class RecordNoteArgs(ProjectScopedArgs):
     ] = "executor"
     type: Annotated[
         NoteTypeLit,
-        Field(default="note", description=(
-            "Journal entry type. Only `note`, `log` and `directive` are stored: the other nine are legacy aliases, normalized on write (`methodology`→`log`, `pi_instruction`→`directive`, and the rest→`note`). Reading an entry back returns the canonical type, not the alias you sent."
-        )),
+        Field(
+            default="note",
+            description=(
+                "Journal entry type. Only `note`, `log` and `directive` are stored: the other nine are legacy aliases, normalized on write (`methodology`→`log`, `pi_instruction`→`directive`, and the rest→`note`). Reading an entry back returns the canonical type, not the alias you sent."
+            ),
+        ),
     ] = "note"
     confidence: Annotated[
         ConfidenceLit,
@@ -1663,15 +1699,19 @@ class RecordNoteArgs(ProjectScopedArgs):
 
     @model_validator(mode="after")
     def _enforce_pi_verbatim(self) -> "RecordNoteArgs":
-        if self.capture_mode != "raw_capture" and self.source == "pi" and (
-            self.verbatim_input is None or not str(self.verbatim_input).strip()
+        if (
+            self.capture_mode != "raw_capture"
+            and self.source == "pi"
+            and (self.verbatim_input is None or not str(self.verbatim_input).strip())
         ):
             raise ValueError(
                 "rka_record_note(source='pi'): verbatim_input is required "
                 "(preserves PI's exact wording for intellectual attribution)"
             )
         JournalEntryCreate(
-            content=self.content, source=self.source, capture_mode=self.capture_mode,
+            content=self.content,
+            source=self.source,
+            capture_mode=self.capture_mode,
             verbatim_input=self.verbatim_input,
         )
         return self
@@ -2108,24 +2148,15 @@ class _ManuscriptSpineUnitEvidenceArgs(BaseModel):
 
     model_config = ConfigDict(extra="forbid", use_enum_values=True)
 
-    support: list[Union[str, _ManuscriptSpineEvidenceUseArgs]] = Field(
-        default_factory=list
-    )
-    qualifier: list[Union[str, _ManuscriptSpineEvidenceUseArgs]] = Field(
-        default_factory=list
-    )
-    counterevidence: list[Union[str, _ManuscriptSpineEvidenceUseArgs]] = Field(
-        default_factory=list
-    )
+    support: list[Union[str, _ManuscriptSpineEvidenceUseArgs]] = Field(default_factory=list)
+    qualifier: list[Union[str, _ManuscriptSpineEvidenceUseArgs]] = Field(default_factory=list)
+    counterevidence: list[Union[str, _ManuscriptSpineEvidenceUseArgs]] = Field(default_factory=list)
 
     @model_validator(mode="after")
     def _require_unique_claim_ids(self) -> "_ManuscriptSpineUnitEvidenceArgs":
         for role in ManuscriptEvidenceRoleLit.__args__:
             values = getattr(self, role)
-            ids = [
-                value if isinstance(value, str) else value.evidence_claim_id
-                for value in values
-            ]
+            ids = [value if isinstance(value, str) else value.evidence_claim_id for value in values]
             if len(ids) != len(set(ids)):
                 raise ValueError(f"duplicate evidence ID in {role}")
             if any(not value.startswith("clm_") for value in ids):
@@ -2169,9 +2200,7 @@ class _ManuscriptSpineClaimArgs(BaseModel):
     allowed_wording: Annotated[str, Field(min_length=1)]
     prohibited_wording: Annotated[list[str], Field(min_length=1)]
     conditions: list[Annotated[str, Field(min_length=1)]] = Field(default_factory=list)
-    falsification_criteria: list[Annotated[str, Field(min_length=1)]] = Field(
-        default_factory=list
-    )
+    falsification_criteria: list[Annotated[str, Field(min_length=1)]] = Field(default_factory=list)
     evidence: _ManuscriptSpineEvidenceArgs = Field(default_factory=_ManuscriptSpineEvidenceArgs)
     unit_links: list[_ManuscriptSpineUnitLinkArgs] = Field(default_factory=list)
 
@@ -2476,16 +2505,24 @@ class MissionProvenanceArgs(BaseModel):
     executor_target: Annotated[
         Optional[str],
         Field(
-            default=None, min_length=1, max_length=512,
+            default=None,
+            min_length=1,
+            max_length=512,
             description="Who carries the mission out. Free text; e.g. codex, claude_code, antigravity, human.",
         ),
     ] = None
     executor_model: Annotated[
-        Optional[str], Field(default=None, min_length=1, max_length=512, description="Executor model, if any."),
+        Optional[str],
+        Field(default=None, min_length=1, max_length=512, description="Executor model, if any."),
     ] = None
     workspace_ref: Annotated[
         Optional[str],
-        Field(default=None, min_length=1, max_length=2000, description="Repository URL or local path identifier."),
+        Field(
+            default=None,
+            min_length=1,
+            max_length=2000,
+            description="Repository URL or local path identifier.",
+        ),
     ] = None
     base_commit_sha: Annotated[
         Optional[CommitSha],
@@ -2497,7 +2534,11 @@ class MissionProvenanceArgs(BaseModel):
     ] = None
     linked_experiment_id: Annotated[
         Optional[str],
-        Field(default=None, max_length=512, description="Experiment this mission carries out (``exp_...``). On update, '' unlinks it."),
+        Field(
+            default=None,
+            max_length=512,
+            description="Experiment this mission carries out (``exp_...``). On update, '' unlinks it.",
+        ),
     ] = None
 
 
@@ -2737,9 +2778,7 @@ class RegisterSourceArgs(ProjectScopedArgs):
     stable_locator: Annotated[Optional[str], Field(default=None, max_length=8192)] = None
     mime: Annotated[Optional[str], Field(default=None, max_length=256)] = None
     expected_content_hash: Annotated[Optional[str], Field(default=None, max_length=64)] = None
-    ownership_kind: Annotated[
-        RegisteredSourceOwnershipLit, Field(default="unknown")
-    ] = "unknown"
+    ownership_kind: Annotated[RegisteredSourceOwnershipLit, Field(default="unknown")] = "unknown"
     ownership_note: Annotated[Optional[str], Field(default=None, max_length=10_000)] = None
     provenance: Annotated[Optional[dict[str, Any]], Field(default=None)] = None
 
@@ -2753,9 +2792,7 @@ class RegisterSourceArgs(ProjectScopedArgs):
         if self.source_kind == "pasted_text" and self.pasted_text is None:
             raise ValueError("pasted_text sources require pasted_text")
         if self.pasted_text is not None and self.source_kind != "pasted_text":
-            raise ValueError(
-                "pasted_text bytes are only valid for source_kind='pasted_text'"
-            )
+            raise ValueError("pasted_text bytes are only valid for source_kind='pasted_text'")
         if self.source_kind in {"url", "repository", "zotero"} and not self.stable_locator:
             raise ValueError(f"{self.source_kind} sources require stable_locator")
         if supplied == 0 and not self.stable_locator:
@@ -2974,17 +3011,25 @@ class RecordExecutionAuditArgs(ProjectScopedArgs):
     auditor_actor: Annotated[AuditActorLit, Field(description="Role of the auditor.")]
     auditor_tool: Annotated[
         Optional[str],
-        Field(default=None, min_length=1, max_length=512,
-              description="Free text; e.g. claude_code, codex, human."),
+        Field(
+            default=None,
+            min_length=1,
+            max_length=512,
+            description="Free text; e.g. claude_code, codex, human.",
+        ),
     ] = None
     verdict: Annotated[AuditVerdictLit, Field(description="Overall conclusion.")]
     checks: Annotated[
-        Optional[list[AuditCheck]], Field(default=None, max_length=50, description="Per-dimension results."),
+        Optional[list[AuditCheck]],
+        Field(default=None, max_length=50, description="Per-dimension results."),
     ] = None
     evidence_locators: Annotated[
-        Optional[list[str]], Field(default=None, max_length=200, description="Cited elc_ ids."),
+        Optional[list[str]],
+        Field(default=None, max_length=200, description="Cited elc_ ids."),
     ] = None
-    summary: Annotated[str, Field(min_length=1, max_length=20_000, description="What was checked and found.")]
+    summary: Annotated[
+        str, Field(min_length=1, max_length=20_000, description="What was checked and found.")
+    ]
 
 
 class AddEvidenceLocatorArgs(ProjectScopedArgs):
@@ -2997,7 +3042,9 @@ class AddEvidenceLocatorArgs(ProjectScopedArgs):
     repository_url: Optional[str] = None
     commit_sha: Optional[str] = None
     relative_path: Optional[str] = None
-    locator_kind: Annotated[EvidenceLocatorKindLit, Field(description="Exact sub-resource locator.")]
+    locator_kind: Annotated[
+        EvidenceLocatorKindLit, Field(description="Exact sub-resource locator.")
+    ]
     locator_start: Annotated[Optional[int], Field(default=None, ge=0)] = None
     locator_end: Annotated[Optional[int], Field(default=None, ge=0)] = None
     locator_value: Optional[str] = None
@@ -3022,14 +3069,10 @@ class TransitionPlanningBranchArgs(ProjectScopedArgs, PlanningBranchTransition):
     actor: Annotated[PlanningActorLit, Field(description="Transition actor.")]
 
 
-class AppendPlanningArtifactVersionArgs(
-    ProjectScopedArgs, PlanningArtifactVersionAppend
-):
+class AppendPlanningArtifactVersionArgs(ProjectScopedArgs, PlanningArtifactVersionAppend):
     """[BRAIN/EXECUTOR/PI] Append one immutable typed planning-artifact version."""
 
-    operation: Literal["append_planning_artifact_version"] = (
-        "append_planning_artifact_version"
-    )
+    operation: Literal["append_planning_artifact_version"] = "append_planning_artifact_version"
     id: Annotated[str, Field(min_length=1, description="Canonical mpb_ branch id.")]
     stage_type: Annotated[PlanningStageLit, Field(description="Closed planning stage.")]
     lifecycle: Annotated[PlanningLifecycleLit, Field(description="Artifact lifecycle.")] = (
@@ -3042,45 +3085,31 @@ class AppendPlanningArtifactVersionArgs(
     created_by: Annotated[PlanningActorLit, Field(description="Version author.")]
 
 
-class PromotePlanningResearchQuestionArgs(
-    ProjectScopedArgs, PlanningResearchQuestionPromotion
-):
+class PromotePlanningResearchQuestionArgs(ProjectScopedArgs, PlanningResearchQuestionPromotion):
     """[PI] Promote one selected RQ candidate into a PI decision."""
 
     operation: Literal["promote_planning_rq"] = "promote_planning_rq"
     id: Annotated[str, Field(min_length=1, description="Canonical mpb_ branch id.")]
 
 
-class PreparePlanningContributionArgs(
-    ProjectScopedArgs, PlanningContributionProposalPrepare
-):
+class PreparePlanningContributionArgs(ProjectScopedArgs, PlanningContributionProposalPrepare):
     """[BRAIN/EXECUTOR/PI] Prepare, but never apply, a contribution proposal."""
 
-    operation: Literal["prepare_planning_contribution"] = (
-        "prepare_planning_contribution"
-    )
+    operation: Literal["prepare_planning_contribution"] = "prepare_planning_contribution"
     id: Annotated[str, Field(min_length=1, description="Canonical mpb_ branch id.")]
 
 
-class RatifyPlanningContributionArgs(
-    ProjectScopedArgs, PlanningContributionRatification
-):
+class RatifyPlanningContributionArgs(ProjectScopedArgs, PlanningContributionRatification):
     """[PI] Ratify exact applied contribution wording against a PI decision."""
 
-    operation: Literal["ratify_planning_contribution"] = (
-        "ratify_planning_contribution"
-    )
+    operation: Literal["ratify_planning_contribution"] = "ratify_planning_contribution"
     id: Annotated[str, Field(min_length=1, description="Canonical mpb_ branch id.")]
 
 
-class CreatePlanningEvaluationMissionArgs(
-    ProjectScopedArgs, PlanningEvaluationMissionCreate
-):
+class CreatePlanningEvaluationMissionArgs(ProjectScopedArgs, PlanningEvaluationMissionCreate):
     """[BRAIN/EXECUTOR/PI] Create one mission from a missing evidence slot."""
 
-    operation: Literal["create_planning_evaluation_mission"] = (
-        "create_planning_evaluation_mission"
-    )
+    operation: Literal["create_planning_evaluation_mission"] = "create_planning_evaluation_mission"
     id: Annotated[str, Field(min_length=1, description="Canonical mpb_ branch id.")]
 
 
@@ -3089,9 +3118,7 @@ class PreparePlanningEvaluationResultArgs(
 ):
     """[BRAIN/EXECUTOR/PI] Prepare one exact bounded result-unit proposal."""
 
-    operation: Literal["prepare_planning_evaluation_result"] = (
-        "prepare_planning_evaluation_result"
-    )
+    operation: Literal["prepare_planning_evaluation_result"] = "prepare_planning_evaluation_result"
     id: Annotated[str, Field(min_length=1, description="Canonical mpb_ branch id.")]
 
 
@@ -3127,9 +3154,7 @@ class PrepareSemanticPatchContextArgs(ProjectScopedArgs, ContextManifestCreate):
 
     operation: Literal["prepare_semantic_patch_context"] = "prepare_semantic_patch_context"
     origin: Annotated[SemanticPatchAIOriginLit, Field(description="AI provider path.")]
-    boundary: Annotated[
-        SemanticPatchAIBoundaryLit, Field(description="Outbound data boundary.")
-    ]
+    boundary: Annotated[SemanticPatchAIBoundaryLit, Field(description="Outbound data boundary.")]
 
 
 class CreateSemanticPatchProposalArgs(ProjectScopedArgs, SemanticPatchProposalCreate):
@@ -3143,9 +3168,7 @@ class CreateSemanticPatchProposalArgs(ProjectScopedArgs, SemanticPatchProposalCr
     created_by: Annotated[SemanticPatchActorLit, Field(description="Proposal author.")]
     provider: Annotated[str, Field(min_length=1, description="AI provider name.")]
     model: Annotated[str, Field(min_length=1, description="AI model identifier.")]
-    boundary: Annotated[
-        SemanticPatchAIBoundaryLit, Field(description="Outbound data boundary.")
-    ]
+    boundary: Annotated[SemanticPatchAIBoundaryLit, Field(description="Outbound data boundary.")]
     context_manifest_id: Annotated[
         str,
         Field(min_length=1, description="Matching pcm_ context disclosure manifest."),
@@ -3171,9 +3194,7 @@ class RejectSemanticPatchProposalArgs(ProjectScopedArgs, SemanticPatchProposalTr
 class GenerateLMStudioSemanticPatchArgs(ProjectScopedArgs, LMStudioProposalRequest):
     """[ANY] Generate a local-machine proposal; never auto-apply it."""
 
-    operation: Literal["generate_lm_studio_semantic_patch"] = (
-        "generate_lm_studio_semantic_patch"
-    )
+    operation: Literal["generate_lm_studio_semantic_patch"] = "generate_lm_studio_semantic_patch"
     created_by: Annotated[SemanticPatchActorLit, Field(description="Proposal author.")]
 
 
@@ -3967,6 +3988,7 @@ class ScanWorkspaceArgs(ProjectScopedArgs):
 
 class RecordDirectiveDependencyArgs(ProjectScopedArgs):
     """Declare explicit directive -> decision lifecycle dependence, never inferred from citations."""
+
     operation: Literal["record_directive_dependency"] = "record_directive_dependency"
     directive_id: str
     decision_id: str
@@ -3976,6 +3998,7 @@ class RecordDirectiveDependencyArgs(ProjectScopedArgs):
 
 class ResolveStaleArgs(ProjectScopedArgs):
     """Record audited freshness disposition without clearing structural invalidation."""
+
     operation: Literal["resolve_stale"] = "resolve_stale"
     entity_id: str
     verdict: StalenessVerdictLit
@@ -4176,12 +4199,15 @@ class UpdateNoteArgs(ProjectScopedArgs):
     ] = None
     type: Annotated[
         Optional[NoteTypeLit],
-        Field(default=None, description=(
-            "New journal type. Only `note`, `log` and `directive` are stored; "
-            "the other nine are legacy aliases normalized on write "
-            "(`methodology`→`log`, `pi_instruction`→`directive`, the rest→"
-            "`note`), so a read-back returns the canonical type."
-        )),
+        Field(
+            default=None,
+            description=(
+                "New journal type. Only `note`, `log` and `directive` are stored; "
+                "the other nine are legacy aliases normalized on write "
+                "(`methodology`→`log`, `pi_instruction`→`directive`, the rest→"
+                "`note`), so a read-back returns the canonical type."
+            ),
+        ),
     ] = None
     confidence: Annotated[
         Optional[ConfidenceLit],
@@ -4195,10 +4221,7 @@ class UpdateNoteArgs(ProjectScopedArgs):
         Optional[JournalStatusLit],
         Field(
             default=None,
-            description=(
-                "New journal lifecycle status "
-                "(draft|active|superseded|retracted)."
-            ),
+            description=("New journal lifecycle status (draft|active|superseded|retracted)."),
         ),
     ] = None
     pinned: Annotated[
@@ -4223,7 +4246,9 @@ class UpdateNoteArgs(ProjectScopedArgs):
     ] = None
     source: Annotated[
         Optional[SourceLit],
-        Field(default=None, description="Deprecated: use correct_note_attribution.", deprecated=True),
+        Field(
+            default=None, description="Deprecated: use correct_note_attribution.", deprecated=True
+        ),
     ] = None
     related_decisions: Annotated[
         Optional[list[str]],
@@ -4268,7 +4293,10 @@ class UpdateNoteArgs(ProjectScopedArgs):
 
     @model_validator(mode="after")
     def _require_attribution_correction(self) -> "UpdateNoteArgs":
-        if self.__dict__.get("source") is not None or self.__dict__.get("verbatim_input") is not None:
+        if (
+            self.__dict__.get("source") is not None
+            or self.__dict__.get("verbatim_input") is not None
+        ):
             raise ValueError(
                 "source/verbatim_input require correct_note_attribution with reason and revision"
             )
@@ -5080,15 +5108,24 @@ class SubmitReportArgs(ProjectScopedArgs):
         Field(default=None, description="Final HEAD commit when the report is submitted."),
     ] = None
     modified_files: Annotated[
-        Optional[list[str]], Field(default=None, max_length=2000, description="Paths changed by the work."),
+        Optional[list[str]],
+        Field(default=None, max_length=2000, description="Paths changed by the work."),
     ] = None
     run_ids: Annotated[
         Optional[list[str]],
-        Field(default=None, max_length=500, description="Experiment runs this mission produced (``run_...``)."),
+        Field(
+            default=None,
+            max_length=500,
+            description="Experiment runs this mission produced (``run_...``).",
+        ),
     ] = None
     observation_ids: Annotated[
         Optional[list[str]],
-        Field(default=None, max_length=2000, description="Observations this mission produced (``obs_...``)."),
+        Field(
+            default=None,
+            max_length=2000,
+            description="Observations this mission produced (``obs_...``).",
+        ),
     ] = None
     artifact_refs: Annotated[
         Optional[list[ArtifactRef]],

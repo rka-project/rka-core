@@ -89,8 +89,7 @@ def test_write_tool_exists(tool: str) -> None:
     """Each WRITE_TOOL must be importable from rka.mcp.server."""
     obj = getattr(mcp_server, tool, None)
     assert obj is not None, (
-        f"WRITE_TOOL {tool!r} not exported by rka.mcp.server — "
-        f"was it removed or renamed?"
+        f"WRITE_TOOL {tool!r} not exported by rka.mcp.server — was it removed or renamed?"
     )
 
 
@@ -106,8 +105,7 @@ def test_write_tool_docstring_opens_with_primary_field(tool: str) -> None:
         pytest.skip(f"could not unwrap @tool() for {tool}; FastMCP shape changed")
     docstring = (fn.__doc__ or "").strip()
     assert docstring.startswith("PRIMARY FIELD:"), (
-        f"{tool!r} docstring must open with 'PRIMARY FIELD: <name>' — "
-        f"got: {docstring[:80]!r}"
+        f"{tool!r} docstring must open with 'PRIMARY FIELD: <name>' — got: {docstring[:80]!r}"
     )
 
 
@@ -124,8 +122,7 @@ def test_write_tool_docstring_mentions_expected_primary_field(tool: str) -> None
         pytest.skip(f"could not unwrap @tool() for {tool}")
     opener = (fn.__doc__ or "").strip().splitlines()[0]
     assert expected in opener, (
-        f"{tool!r} docstring opener must mention canonical field "
-        f"{expected!r}; got: {opener!r}"
+        f"{tool!r} docstring opener must mention canonical field {expected!r}; got: {opener!r}"
     )
 
 
@@ -159,8 +156,7 @@ def test_submit_checkpoint_accepts_content_alias() -> None:
         pytest.skip("could not unwrap @tool() for rka_submit_checkpoint")
     sig = inspect.signature(fn)
     assert "content" in sig.parameters, (
-        "rka_submit_checkpoint must accept `content` as v2.6.1 alias "
-        "for `description`"
+        "rka_submit_checkpoint must accept `content` as v2.6.1 alias for `description`"
     )
     param = sig.parameters["content"]
     assert param.kind == inspect.Parameter.KEYWORD_ONLY, (
@@ -177,8 +173,7 @@ def test_submit_report_accepts_content_alias() -> None:
         pytest.skip("could not unwrap @tool() for rka_submit_report")
     sig = inspect.signature(fn)
     assert "content" in sig.parameters, (
-        "rka_submit_report must accept `content` as v2.6.1 alias "
-        "for `summary`"
+        "rka_submit_report must accept `content` as v2.6.1 alias for `summary`"
     )
 
 
@@ -190,8 +185,7 @@ def test_update_status_accepts_content_alias() -> None:
         pytest.skip("could not unwrap @tool() for rka_update_status")
     sig = inspect.signature(fn)
     assert "content" in sig.parameters, (
-        "rka_update_status must accept `content` as v2.6.1 alias "
-        "for `summary`"
+        "rka_update_status must accept `content` as v2.6.1 alias for `summary`"
     )
 
 
@@ -218,6 +212,4 @@ def test_mission_report_has_summary_field() -> None:
     from rka.models.mission import MissionReport
 
     fields = MissionReport.model_fields
-    assert "summary" in fields, (
-        "MissionReport must have a `summary` field"
-    )
+    assert "summary" in fields, "MissionReport must have a `summary` field"

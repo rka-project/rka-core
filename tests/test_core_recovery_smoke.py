@@ -79,12 +79,8 @@ def test_forward_oracle_detects_an_unmapped_source_reference() -> None:
 def test_upgrade_comparison_rejects_ledger_rewrite(tmp_path: Path) -> None:
     source = tmp_path / "ledger.db"
     with sqlite3.connect(source) as connection:
-        connection.execute(
-            "CREATE TABLE schema_migrations (filename TEXT PRIMARY KEY)"
-        )
-        connection.execute(
-            "CREATE TABLE runtime_schema_upgrades (name TEXT PRIMARY KEY)"
-        )
+        connection.execute("CREATE TABLE schema_migrations (filename TEXT PRIMARY KEY)")
+        connection.execute("CREATE TABLE runtime_schema_upgrades (name TEXT PRIMARY KEY)")
         connection.execute("INSERT INTO schema_migrations VALUES ('001.sql')")
         connection.execute("INSERT INTO runtime_schema_upgrades VALUES ('phase2')")
     before = _database_snapshot(source)
@@ -106,8 +102,7 @@ def test_offline_restore_replaces_target_and_removes_stale_sidecars(
     backup.write_bytes(b"known-good-backup")
     target.write_bytes(b"upgraded-target")
     sidecars = [
-        Path(f"{target}{suffix}")
-        for suffix in ("-wal", "-shm", "-journal", ".phase2.lock")
+        Path(f"{target}{suffix}") for suffix in ("-wal", "-shm", "-journal", ".phase2.lock")
     ]
     for sidecar in sidecars:
         sidecar.write_bytes(b"stale-runtime-state")
@@ -250,7 +245,10 @@ async def test_recovery_smoke_preserves_upgrade_pack_and_rollback(tmp_path: Path
         artifact_path = tmp_path / "recovery-evidence.txt"
         artifact_path.write_bytes(b"portable recovery evidence")
         from rka.infra.file_access import FileAccessPolicy
-        await ArtifactService(database, project_id="proj_recovery_source", file_policy=FileAccessPolicy([tmp_path])).register(
+
+        await ArtifactService(
+            database, project_id="proj_recovery_source", file_policy=FileAccessPolicy([tmp_path])
+        ).register(
             filepath=str(artifact_path),
             created_by="system",
             metadata={"kind": "recovery", "ordinal": 1},

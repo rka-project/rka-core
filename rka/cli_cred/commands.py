@@ -320,9 +320,7 @@ def _render_probe_table(results: list[ProbeResult]) -> None:
     name_w = max(4, max(len(r.name) for r in results))
     status_w = 6
     headers = ("PROBE", "STATUS", "EXPECTED", "FOUND")
-    click.echo(
-        f"{headers[0]:<{name_w}}  {headers[1]:<{status_w}}  {headers[2]:<30}  {headers[3]}"
-    )
+    click.echo(f"{headers[0]:<{name_w}}  {headers[1]:<{status_w}}  {headers[2]:<30}  {headers[3]}")
     click.echo("-" * (name_w + 2 + status_w + 2 + 30 + 2 + 30))
     for r in results:
         expected = (r.expected or "")[:30]

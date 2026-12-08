@@ -46,7 +46,9 @@ async def test_self_pair_writes_nothing_when_applied(db):
 
     assert report.applied is False
 
-    row = await db.fetchone("SELECT superseded_by, scope_version FROM decisions WHERE id = ?", [DEC])
+    row = await db.fetchone(
+        "SELECT superseded_by, scope_version FROM decisions WHERE id = ?", [DEC]
+    )
     assert row["superseded_by"] is None
     assert row["scope_version"] == 1
 

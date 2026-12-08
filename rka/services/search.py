@@ -24,9 +24,14 @@ def _tokens_remain(query: str) -> bool:
 # entity_type -> (source table, currency columns to lift onto the hit)
 # Only tables that actually carry a lifecycle signal appear here.
 _CURRENCY_COLUMNS: dict[str, tuple[str, tuple[str, ...]]] = {
-    kind: (table, CURRENCY_COLUMNS[kind]) for kind, table in {
-        "decision": "decisions", "journal": "journal", "claim": "claims",
-        "cluster": "evidence_clusters", "mission": "missions", "literature": "literature",
+    kind: (table, CURRENCY_COLUMNS[kind])
+    for kind, table in {
+        "decision": "decisions",
+        "journal": "journal",
+        "claim": "claims",
+        "cluster": "evidence_clusters",
+        "mission": "missions",
+        "literature": "literature",
     }.items()
 }
 
@@ -196,9 +201,7 @@ class SearchService:
                 break
         return stripped.strip(), constraints
 
-    async def _apply_constraints(
-        self, hits: list[SearchHit], constraints: dict
-    ) -> list[SearchHit]:
+    async def _apply_constraints(self, hits: list[SearchHit], constraints: dict) -> list[SearchHit]:
         """Filter candidate hits by interpreted metadata constraints.
 
         Constraint columns live on journal (source, type, created_at) and on
@@ -255,7 +258,16 @@ class SearchService:
         directives") are interpreted as metadata constraints rather than
         searched as literal tokens (see parse_query_constraints).
         """
-        types = entity_types or ["decision", "literature", "journal", "mission", "artifact", "figure", "claim", "cluster"]
+        types = entity_types or [
+            "decision",
+            "literature",
+            "journal",
+            "mission",
+            "artifact",
+            "figure",
+            "claim",
+            "cluster",
+        ]
 
         stripped_query, constraints = self.parse_query_constraints(query)
         if constraints:
@@ -308,9 +320,7 @@ class SearchService:
             candidates = plain
             if constraints:
                 if not candidates and constraints.get("source"):
-                    candidates = await self._metadata_only_journal(
-                        constraints, candidate_limit
-                    )
+                    candidates = await self._metadata_only_journal(constraints, candidate_limit)
                 candidates = await self._apply_constraints(candidates, constraints)
             annotated = await self._attach_currency(candidates)
             ordered = self._current_first(annotated)
@@ -399,14 +409,21 @@ class SearchService:
             conds.append("created_at >= datetime('now', ?)")
             params.append(constraints["created_within"])
         rows = await self.db.fetchall(
-            f"SELECT * FROM journal WHERE {' AND '.join(conds)} "
-            f"ORDER BY created_at DESC LIMIT ?", params + [limit],
+            f"SELECT * FROM journal WHERE {' AND '.join(conds)} ORDER BY created_at DESC LIMIT ?",
+            params + [limit],
         )
         out: list[SearchHit] = []
         for r in rows:
             title, snippet = self._extract_title_snippet("journal", dict(r))
-            out.append(SearchHit(entity_type="journal", entity_id=r["id"],
-                                 title=title, snippet=snippet, score=0.0))
+            out.append(
+                SearchHit(
+                    entity_type="journal",
+                    entity_id=r["id"],
+                    title=title,
+                    snippet=snippet,
+                    score=0.0,
+                )
+            )
         return out
 
     async def _search_unconstrained(
@@ -462,7 +479,10 @@ class SearchService:
 
         # 6. Reciprocal Rank Fusion across the non-empty ranked sources
         fused = self._rrf_merge(
-            fts_results, vec_results, keyword_weight, semantic_weight,
+            fts_results,
+            vec_results,
+            keyword_weight,
+            semantic_weight,
             tag_results=tag_results,
         )
         ranked = self._merge_ranked_hits(fused, supplemental)
@@ -509,6 +529,7 @@ class SearchService:
         """
         import os
         import re
+
         words = re.findall(r"[^\W_]+", query, re.UNICODE)
         if not words:
             return query
@@ -520,7 +541,10 @@ class SearchService:
         return separator.join(f'"{w}"' for w in words)
 
     async def _fts_search(
-        self, query: str, entity_types: list[str], limit: int,
+        self,
+        query: str,
+        entity_types: list[str],
+        limit: int,
     ) -> list[SearchHit]:
         """Full-text search across FTS5 virtual tables."""
         results: list[SearchHit] = []
@@ -545,9 +569,9 @@ class SearchService:
                 # competing for slots without a separate reaper.
                 rows = await self.db.fetchall(
                     f"""SELECT f.id, f.rank
-                        FROM {info['table']} f
-                        JOIN {info['source']} s ON s.id = f.id
-                        WHERE {info['table']} MATCH ?
+                        FROM {info["table"]} f
+                        JOIN {info["source"]} s ON s.id = f.id
+                        WHERE {info["table"]} MATCH ?
                           AND s.project_id = ?
                         ORDER BY f.rank
                         LIMIT ?""",
@@ -572,20 +596,25 @@ class SearchService:
 
             for row in data_rows:
                 title, snippet = self._extract_title_snippet(etype, row)
-                results.append(SearchHit(
-                    entity_type=etype,
-                    entity_id=row["id"],
-                    title=title,
-                    snippet=snippet,
-                    fts_rank=rank_map.get(row["id"], 999),
-                ))
+                results.append(
+                    SearchHit(
+                        entity_type=etype,
+                        entity_id=row["id"],
+                        title=title,
+                        snippet=snippet,
+                        fts_rank=rank_map.get(row["id"], 999),
+                    )
+                )
 
         # Sort by FTS rank (lower is better)
         results.sort(key=lambda h: 999 if h.fts_rank is None else h.fts_rank)
         return results
 
     async def _vector_search(
-        self, query_vec: list[float], entity_types: list[str], limit: int,
+        self,
+        query_vec: list[float],
+        entity_types: list[str],
+        limit: int,
     ) -> list[SearchHit]:
         """KNN search across sqlite-vec virtual tables."""
         results: list[SearchHit] = []
@@ -636,14 +665,16 @@ class SearchService:
             for row in data_rows:
                 title, snippet = self._extract_title_snippet(etype, row)
                 dist = dist_map.get(row["id"], 1.0)
-                results.append(SearchHit(
-                    entity_type=etype,
-                    entity_id=row["id"],
-                    title=title,
-                    snippet=snippet,
-                    score=max(0.0, 1.0 - dist),  # cosine similarity
-                    vec_rank=rank_map.get(row["id"], 999),
-                ))
+                results.append(
+                    SearchHit(
+                        entity_type=etype,
+                        entity_id=row["id"],
+                        title=title,
+                        snippet=snippet,
+                        score=max(0.0, 1.0 - dist),  # cosine similarity
+                        vec_rank=rank_map.get(row["id"], 999),
+                    )
+                )
 
         # Sort by distance (lower distance = more similar)
         results.sort(key=lambda h: 999 if h.vec_rank is None else h.vec_rank)
@@ -785,7 +816,10 @@ class SearchService:
         return result
 
     async def _like_fallback(
-        self, query: str, entity_types: list[str], limit: int,
+        self,
+        query: str,
+        entity_types: list[str],
+        limit: int,
     ) -> list[SearchHit]:
         """Phase 1 LIKE-based fallback search."""
         results: list[SearchHit] = []
@@ -797,10 +831,14 @@ class SearchService:
                 [self.project_id, q, q, limit],
             )
             for row in rows:
-                results.append(SearchHit(
-                    entity_type="decision", entity_id=row["id"],
-                    title=row["question"][:100], snippet=row["question"][:200],
-                ))
+                results.append(
+                    SearchHit(
+                        entity_type="decision",
+                        entity_id=row["id"],
+                        title=row["question"][:100],
+                        snippet=row["question"][:200],
+                    )
+                )
 
         if "literature" in entity_types:
             rows = await self.db.fetchall(
@@ -808,10 +846,14 @@ class SearchService:
                 [self.project_id, q, q, limit],
             )
             for row in rows:
-                results.append(SearchHit(
-                    entity_type="literature", entity_id=row["id"],
-                    title=row["title"][:100], snippet=(row.get("abstract") or "")[:200],
-                ))
+                results.append(
+                    SearchHit(
+                        entity_type="literature",
+                        entity_id=row["id"],
+                        title=row["title"][:100],
+                        snippet=(row.get("abstract") or "")[:200],
+                    )
+                )
 
         if "journal" in entity_types:
             rows = await self.db.fetchall(
@@ -819,10 +861,14 @@ class SearchService:
                 [self.project_id, q, limit],
             )
             for row in rows:
-                results.append(SearchHit(
-                    entity_type="journal", entity_id=row["id"],
-                    title=f"[{row['type']}]", snippet=row["content"][:200],
-                ))
+                results.append(
+                    SearchHit(
+                        entity_type="journal",
+                        entity_id=row["id"],
+                        title=f"[{row['type']}]",
+                        snippet=row["content"][:200],
+                    )
+                )
 
         if "mission" in entity_types:
             rows = await self.db.fetchall(
@@ -830,10 +876,14 @@ class SearchService:
                 [self.project_id, q, limit],
             )
             for row in rows:
-                results.append(SearchHit(
-                    entity_type="mission", entity_id=row["id"],
-                    title=row["objective"][:100], snippet=row["objective"][:200],
-                ))
+                results.append(
+                    SearchHit(
+                        entity_type="mission",
+                        entity_id=row["id"],
+                        title=row["objective"][:100],
+                        snippet=row["objective"][:200],
+                    )
+                )
 
         if "artifact" in entity_types:
             rows = await self.db.fetchall(
@@ -844,17 +894,19 @@ class SearchService:
                 [self.project_id, q, q, q, q, limit],
             )
             for row in rows:
-                results.append(SearchHit(
-                    entity_type="artifact",
-                    entity_id=row["id"],
-                    title=(row.get("filename") or "")[:100],
-                    snippet=build_artifact_text(
-                        filename=row.get("filename") or "",
-                        filetype=row.get("filetype"),
-                        mime=row.get("mime"),
-                        metadata=row.get("metadata"),
-                    )[:200],
-                ))
+                results.append(
+                    SearchHit(
+                        entity_type="artifact",
+                        entity_id=row["id"],
+                        title=(row.get("filename") or "")[:100],
+                        snippet=build_artifact_text(
+                            filename=row.get("filename") or "",
+                            filetype=row.get("filetype"),
+                            mime=row.get("mime"),
+                            metadata=row.get("metadata"),
+                        )[:200],
+                    )
+                )
 
         if "figure" in entity_types:
             rows = await self.db.fetchall(
@@ -865,16 +917,18 @@ class SearchService:
                 [self.project_id, q, q, q, limit],
             )
             for row in rows:
-                results.append(SearchHit(
-                    entity_type="figure",
-                    entity_id=row["id"],
-                    title=(row.get("caption") or f"Figure {row['id']}")[:100],
-                    snippet=build_figure_text(
-                        caption=row.get("caption"),
-                        summary=row.get("summary"),
-                        claims=row.get("claims"),
-                    )[:200],
-                ))
+                results.append(
+                    SearchHit(
+                        entity_type="figure",
+                        entity_id=row["id"],
+                        title=(row.get("caption") or f"Figure {row['id']}")[:100],
+                        snippet=build_figure_text(
+                            caption=row.get("caption"),
+                            summary=row.get("summary"),
+                            claims=row.get("claims"),
+                        )[:200],
+                    )
+                )
 
         if "claim" in entity_types:
             rows = await self.db.fetchall(
@@ -882,11 +936,14 @@ class SearchService:
                 [self.project_id, q, limit],
             )
             for row in rows:
-                results.append(SearchHit(
-                    entity_type="claim", entity_id=row["id"],
-                    title=f"[{row.get('claim_type', 'claim')}]",
-                    snippet=(row.get("content") or "")[:200],
-                ))
+                results.append(
+                    SearchHit(
+                        entity_type="claim",
+                        entity_id=row["id"],
+                        title=f"[{row.get('claim_type', 'claim')}]",
+                        snippet=(row.get("content") or "")[:200],
+                    )
+                )
 
         if "cluster" in entity_types:
             rows = await self.db.fetchall(
@@ -894,11 +951,14 @@ class SearchService:
                 [self.project_id, q, q, limit],
             )
             for row in rows:
-                results.append(SearchHit(
-                    entity_type="cluster", entity_id=row["id"],
-                    title=(row.get("label") or "")[:100],
-                    snippet=(row.get("synthesis") or "")[:200],
-                ))
+                results.append(
+                    SearchHit(
+                        entity_type="cluster",
+                        entity_id=row["id"],
+                        title=(row.get("label") or "")[:100],
+                        snippet=(row.get("synthesis") or "")[:200],
+                    )
+                )
 
         return results[:limit]
 
@@ -946,11 +1006,15 @@ class SearchService:
         if etype == "journal":
             return f"[{row.get('type', 'note')}]", (row.get("content") or "")[:200]
         elif etype == "decision":
-            return (row.get("question") or "")[:100], (row.get("rationale") or row.get("question") or "")[:200]
+            return (row.get("question") or "")[:100], (
+                row.get("rationale") or row.get("question") or ""
+            )[:200]
         elif etype == "literature":
             return (row.get("title") or "")[:100], (row.get("abstract") or "")[:200]
         elif etype == "mission":
-            return (row.get("objective") or "")[:100], (row.get("context") or row.get("objective") or "")[:200]
+            return (row.get("objective") or "")[:100], (
+                row.get("context") or row.get("objective") or ""
+            )[:200]
         elif etype == "artifact":
             text = build_artifact_text(
                 filename=row.get("filename") or "",

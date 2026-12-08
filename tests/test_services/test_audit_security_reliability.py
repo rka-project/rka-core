@@ -55,9 +55,7 @@ def _write_pack(
         },
         "project_state": None,
         "tables": tables,
-        "table_counts": {
-            table: len(rows) for table, rows in tables.items()
-        },
+        "table_counts": {table: len(rows) for table, rows in tables.items()},
     }
     with zipfile.ZipFile(path, "w") as archive:
         archive.writestr("manifest.json", json.dumps(manifest))
@@ -101,12 +99,8 @@ async def test_import_rejects_unapproved_row_key_before_any_db_write(
             )
 
     assert db.conn.total_changes == changes_before
-    assert await db.fetchone(
-        "SELECT id FROM projects WHERE id = 'proj_untrusted_target'"
-    ) is None
-    assert await db.fetchone(
-        "SELECT id FROM journal WHERE id = 'jrn_untrusted'"
-    ) is None
+    assert await db.fetchone("SELECT id FROM projects WHERE id = 'proj_untrusted_target'") is None
+    assert await db.fetchone("SELECT id FROM journal WHERE id = 'jrn_untrusted'") is None
 
 
 @pytest.mark.asyncio
@@ -172,11 +166,7 @@ async def test_claim_update_not_found_has_no_side_effects(
             content="foreign claim text",
         )
     )
-    target_id = (
-        "clm_missing"
-        if target_kind == "missing"
-        else foreign_claim.id
-    )
+    target_id = "clm_missing" if target_kind == "missing" else foreign_claim.id
     changes_before = db.conn.total_changes
 
     with pytest.raises(ClaimNotFoundError, match="not found"):
@@ -190,15 +180,16 @@ async def test_claim_update_not_found_has_no_side_effects(
         "SELECT content FROM claims WHERE id = ?",
         [foreign_claim.id],
     ) == {"content": "foreign claim text"}
-    assert await db.fetchone(
-        "SELECT id FROM fts_claims WHERE fts_claims MATCH 'must'"
-    ) is None
-    assert await db.fetchone(
-        """SELECT id FROM audit_log
+    assert await db.fetchone("SELECT id FROM fts_claims WHERE fts_claims MATCH 'must'") is None
+    assert (
+        await db.fetchone(
+            """SELECT id FROM audit_log
            WHERE entity_type = 'claim' AND entity_id = ?
              AND action = 'update'""",
-        [target_id],
-    ) is None
+            [target_id],
+        )
+        is None
+    )
 
 
 @pytest.mark.asyncio
@@ -211,14 +202,8 @@ async def test_submit_report_not_found_has_no_side_effects(
     foreign_mission = await MissionService(
         db,
         project_id="proj_foreign_mission",
-    ).create(
-        MissionCreate(phase="execution", objective="foreign mission")
-    )
-    target_id = (
-        "mis_missing"
-        if target_kind == "missing"
-        else foreign_mission.id
-    )
+    ).create(MissionCreate(phase="execution", objective="foreign mission"))
+    target_id = "mis_missing" if target_kind == "missing" else foreign_mission.id
     changes_before = db.conn.total_changes
 
     with pytest.raises(MissionNotFoundError, match="not found"):
@@ -235,21 +220,30 @@ async def test_submit_report_not_found_has_no_side_effects(
         "SELECT status, report FROM missions WHERE id = ?",
         [foreign_mission.id],
     ) == {"status": "pending", "report": None}
-    assert await db.fetchone(
-        """SELECT id FROM events
+    assert (
+        await db.fetchone(
+            """SELECT id FROM events
            WHERE event_type = 'mission_completed' AND entity_id = ?""",
-        [target_id],
-    ) is None
-    assert await db.fetchone(
-        """SELECT id FROM audit_log
+            [target_id],
+        )
+        is None
+    )
+    assert (
+        await db.fetchone(
+            """SELECT id FROM audit_log
            WHERE entity_type = 'mission' AND entity_id = ?
              AND action = 'update'""",
-        [target_id],
-    ) is None
-    assert await db.fetchone(
-        "SELECT id FROM journal WHERE related_mission = ?",
-        [target_id],
-    ) is None
+            [target_id],
+        )
+        is None
+    )
+    assert (
+        await db.fetchone(
+            "SELECT id FROM journal WHERE related_mission = ?",
+            [target_id],
+        )
+        is None
+    )
 
 
 @pytest.mark.asyncio
@@ -262,14 +256,8 @@ async def test_mission_update_not_found_has_no_side_effects(
     foreign_mission = await MissionService(
         db,
         project_id="proj_foreign_mission_update",
-    ).create(
-        MissionCreate(phase="execution", objective="foreign mission")
-    )
-    target_id = (
-        "mis_missing_update"
-        if target_kind == "missing"
-        else foreign_mission.id
-    )
+    ).create(MissionCreate(phase="execution", objective="foreign mission"))
+    target_id = "mis_missing_update" if target_kind == "missing" else foreign_mission.id
     changes_before = db.conn.total_changes
 
     with pytest.raises(MissionNotFoundError, match="not found"):
@@ -286,23 +274,32 @@ async def test_mission_update_not_found_has_no_side_effects(
         "SELECT status FROM missions WHERE id = ?",
         [foreign_mission.id],
     ) == {"status": "pending"}
-    assert await db.fetchone(
-        """SELECT tag FROM tags
+    assert (
+        await db.fetchone(
+            """SELECT tag FROM tags
            WHERE entity_type = 'mission' AND entity_id = ?""",
-        [target_id],
-    ) is None
-    assert await db.fetchone(
-        """SELECT id FROM events
+            [target_id],
+        )
+        is None
+    )
+    assert (
+        await db.fetchone(
+            """SELECT id FROM events
            WHERE entity_type = 'mission' AND entity_id = ?
              AND event_type = 'mission_blocked'""",
-        [target_id],
-    ) is None
-    assert await db.fetchone(
-        """SELECT id FROM audit_log
+            [target_id],
+        )
+        is None
+    )
+    assert (
+        await db.fetchone(
+            """SELECT id FROM audit_log
            WHERE entity_type = 'mission' AND entity_id = ?
              AND action = 'update'""",
-        [target_id],
-    ) is None
+            [target_id],
+        )
+        is None
+    )
 
 
 @pytest.mark.asyncio
@@ -311,9 +308,7 @@ async def test_topic_delete_rejects_foreign_id_without_deleting_assignments(
 ) -> None:
     await _create_project(db, "proj_foreign_topic", "Foreign Topic")
     foreign_service = TopicService(db, project_id="proj_foreign_topic")
-    foreign_topic = await foreign_service.create(
-        TopicCreate(name="foreign topic")
-    )
+    foreign_topic = await foreign_service.create(TopicCreate(name="foreign topic"))
     await foreign_service.assign_entity(
         foreign_topic.id,
         "journal",
@@ -322,9 +317,7 @@ async def test_topic_delete_rejects_foreign_id_without_deleting_assignments(
     changes_before = db.conn.total_changes
 
     with pytest.raises(TopicNotFoundError, match="not found"):
-        await TopicService(db, project_id="proj_default").delete(
-            foreign_topic.id
-        )
+        await TopicService(db, project_id="proj_default").delete(foreign_topic.id)
 
     assert db.conn.total_changes == changes_before
     assert await db.fetchone(
@@ -352,9 +345,7 @@ async def test_knowledge_pack_reports_latest_migration_filename(db) -> None:
 @pytest.mark.asyncio
 async def test_same_instant_historical_validation_is_not_current_or_blocking(db) -> None:
     service = NativeManuscriptService(db, project_id="proj_default")
-    manuscript = await service.create(
-        ManuscriptCreate(title="Strict freshness regression")
-    )
+    manuscript = await service.create(ManuscriptCreate(title="Strict freshness regression"))
     literature_id = "lit_same_instant"
     timestamp = "2026-07-23T10:00:00Z"
     await db.execute(

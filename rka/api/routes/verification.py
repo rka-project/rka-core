@@ -30,9 +30,7 @@ async def staleness_impact(
     svc: GraphService = Depends(get_graph_service),
 ):
     """Downstream blast-radius of a stale (or about-to-be-stale) entity."""
-    return await svc.staleness_impact(
-        entity_id, max_depth=max_depth, project_id=project_id
-    )
+    return await svc.staleness_impact(entity_id, max_depth=max_depth, project_id=project_id)
 
 
 @router.get("/verification/link-support")

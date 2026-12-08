@@ -27,17 +27,23 @@ class EmbeddingDocumentSpec:
 
 
 # SQL identifiers come only from this fixed registry, never from source data.
-DOCUMENT_SPECS = MappingProxyType({
-    "claim": EmbeddingDocumentSpec("claims", "vec_claims", ("content",)),
-    "journal": EmbeddingDocumentSpec("journal", "vec_journal", ("content", "summary")),
-    "decision": EmbeddingDocumentSpec("decisions", "vec_decisions", ("question", "rationale")),
-    "literature": EmbeddingDocumentSpec("literature", "vec_literature", ("title", "abstract")),
-    "mission": EmbeddingDocumentSpec("missions", "vec_missions", ("objective", "context")),
-    "artifact": EmbeddingDocumentSpec(
-        "artifacts", "vec_artifacts", ("filename", "filetype", "mime", "metadata"),
-    ),
-    "figure": EmbeddingDocumentSpec("figures", "vec_artifacts", ("caption", "summary", "claims")),
-})
+DOCUMENT_SPECS = MappingProxyType(
+    {
+        "claim": EmbeddingDocumentSpec("claims", "vec_claims", ("content",)),
+        "journal": EmbeddingDocumentSpec("journal", "vec_journal", ("content", "summary")),
+        "decision": EmbeddingDocumentSpec("decisions", "vec_decisions", ("question", "rationale")),
+        "literature": EmbeddingDocumentSpec("literature", "vec_literature", ("title", "abstract")),
+        "mission": EmbeddingDocumentSpec("missions", "vec_missions", ("objective", "context")),
+        "artifact": EmbeddingDocumentSpec(
+            "artifacts",
+            "vec_artifacts",
+            ("filename", "filetype", "mime", "metadata"),
+        ),
+        "figure": EmbeddingDocumentSpec(
+            "figures", "vec_artifacts", ("caption", "summary", "claims")
+        ),
+    }
+)
 
 
 def embedding_content_hash(content: str | bytes) -> str:
@@ -56,7 +62,9 @@ def _parse_claims(claims: str | list[dict] | None) -> list[dict]:
         parsed = json.loads(claims)
     except (json.JSONDecodeError, TypeError):
         return []
-    return [claim for claim in parsed if isinstance(claim, dict)] if isinstance(parsed, list) else []
+    return (
+        [claim for claim in parsed if isinstance(claim, dict)] if isinstance(parsed, list) else []
+    )
 
 
 def build_artifact_text(
@@ -97,14 +105,11 @@ def build_figure_text(
     if summary:
         parts.append(f"summary: {summary}")
     claim_texts = [
-        claim.get("claim", "").strip()
-        for claim in _parse_claims(claims)
-        if claim.get("claim")
+        claim.get("claim", "").strip() for claim in _parse_claims(claims) if claim.get("claim")
     ]
     if claim_texts:
         parts.append("claims: " + "; ".join(claim_texts[:5]))
     return "\n".join(parts).strip()
-
 
 
 def compose_document(entity_type: str, row: Mapping[str, Any]) -> str:
@@ -112,12 +117,15 @@ def compose_document(entity_type: str, row: Mapping[str, Any]) -> str:
     spec = DOCUMENT_SPECS[entity_type]
     if entity_type == "artifact":
         return build_artifact_text(
-            filename=row.get("filename") or "", filetype=row.get("filetype"),
-            mime=row.get("mime"), metadata=row.get("metadata"),
+            filename=row.get("filename") or "",
+            filetype=row.get("filetype"),
+            mime=row.get("mime"),
+            metadata=row.get("metadata"),
         )
     if entity_type == "figure":
         return build_figure_text(row.get("caption"), row.get("summary"), row.get("claims"))
     return " ".join(
-        str(row[field]).strip() for field in spec.fields
+        str(row[field]).strip()
+        for field in spec.fields
         if row.get(field) and str(row[field]).strip()
     ).strip()

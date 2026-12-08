@@ -69,9 +69,7 @@ def _reset_deferred_registrations():
     which would diverge from the actual production singleton being
     exercised.
     """
-    baseline_registered = {
-        name: rec["registered"] for name, rec in server._TOOL_REGISTRY.items()
-    }
+    baseline_registered = {name: rec["registered"] for name, rec in server._TOOL_REGISTRY.items()}
     yield
     for name, was_registered in baseline_registered.items():
         rec = server._TOOL_REGISTRY.get(name)
@@ -166,12 +164,8 @@ def test_deferred_tier_size_within_cap():
     baseline + 8 intent verbs + 2 v2.7.0a3 dispatch tools).
     Deferred is 79+ legacy tools that haven't been promoted.
     """
-    always_on = [
-        n for n, r in server._TOOL_REGISTRY.items() if r["tier"] == server._TIER_ALWAYS_ON
-    ]
-    deferred = [
-        n for n, r in server._TOOL_REGISTRY.items() if r["tier"] == server._TIER_DEFERRED
-    ]
+    always_on = [n for n, r in server._TOOL_REGISTRY.items() if r["tier"] == server._TIER_ALWAYS_ON]
+    deferred = [n for n, r in server._TOOL_REGISTRY.items() if r["tier"] == server._TIER_DEFERRED]
     assert len(always_on) == 24
     assert len(deferred) >= 79  # 79 original deferred tools; never < this
     assert set(always_on).isdisjoint(set(deferred))
@@ -371,9 +365,7 @@ async def test_load_tools_is_idempotent(ctx):
     await _call("rka_load_tools", names=["rka_add_literature"], ctx=ctx)
     # Second call — same tool, already active
     ctx2 = _FakeCtx()
-    result = await _call(
-        "rka_load_tools", names=["rka_add_literature"], ctx=ctx2
-    )
+    result = await _call("rka_load_tools", names=["rka_add_literature"], ctx=ctx2)
     assert result["loaded"] == []
     assert result["already_active"] == ["rka_add_literature"]
     # No spurious notification — nothing actually changed
@@ -401,9 +393,9 @@ async def test_load_tools_mixed_known_unknown_already(ctx):
     result = await _call(
         "rka_load_tools",
         names=[
-            "rka_add_literature",        # already
-            "rka_update_literature",     # known + deferred
-            "rka_does_not_exist",        # unknown
+            "rka_add_literature",  # already
+            "rka_update_literature",  # known + deferred
+            "rka_does_not_exist",  # unknown
         ],
         ctx=ctx2,
     )
@@ -455,9 +447,7 @@ async def test_load_tools_notification_failure_does_not_reverse_registration(ctx
     assert result["loaded"] == ["rka_add_literature"]
     assert server._TOOL_REGISTRY["rka_add_literature"]["registered"] is True
     # FastMCP tool manager has it
-    assert any(
-        t.name == "rka_add_literature" for t in server.mcp._tool_manager.list_tools()
-    )
+    assert any(t.name == "rka_add_literature" for t in server.mcp._tool_manager.list_tools())
 
 
 # ---------------------------------------------------------------------------
@@ -485,9 +475,7 @@ async def test_loaded_tool_schema_matches_signature(ctx):
 async def test_loaded_tool_callable_via_fastmcp(ctx):
     """End-to-end: load → call via FastMCP's call_tool path. This is the
     exact path Claude Desktop / Claude Code go through on a tool call."""
-    await _call(
-        "rka_load_tools", names=["rka_list_clusters"], ctx=ctx
-    )
+    await _call("rka_load_tools", names=["rka_list_clusters"], ctx=ctx)
     # rka_list_clusters is project-scoped — without a running daemon the
     # call will fail at the HTTP layer, but the lookup-and-dispatch via
     # FastMCP's tool manager must succeed. We assert the lookup succeeds

@@ -39,15 +39,25 @@ async def api_client(tmp_path: Path):
 
 
 async def _seed_mission(client: httpx.AsyncClient) -> dict:
-    dec = await client.post("/api/decisions", json={
-        "question": "Test decision for gates", "phase": "design",
-        "decided_by": "brain", "kind": "research_question", "status": "active",
-    })
+    dec = await client.post(
+        "/api/decisions",
+        json={
+            "question": "Test decision for gates",
+            "phase": "design",
+            "decided_by": "brain",
+            "kind": "research_question",
+            "status": "active",
+        },
+    )
     assert dec.status_code == 201
-    mission = await client.post("/api/missions", json={
-        "phase": "design", "objective": "Test gate mission",
-        "motivated_by_decision": dec.json()["id"],
-    })
+    mission = await client.post(
+        "/api/missions",
+        json={
+            "phase": "design",
+            "objective": "Test gate mission",
+            "motivated_by_decision": dec.json()["id"],
+        },
+    )
     assert mission.status_code == 201
     return {"decision_id": dec.json()["id"], "mission_id": mission.json()["id"]}
 
@@ -56,20 +66,25 @@ async def _seed_mission(client: httpx.AsyncClient) -> dict:
 async def test_create_gate_checkpoint(api_client: httpx.AsyncClient):
     seed = await _seed_mission(api_client)
 
-    gate_desc = json.dumps({
-        "gate_type": "plan_validation",
-        "deliverables": ["Executor Backbrief"],
-        "pass_criteria": ["Plan addresses all tasks", "Risks are acceptable"],
-        "assumptions_to_verify": ["Schema doesn't need changes"],
-        "status": "pending",
-    })
+    gate_desc = json.dumps(
+        {
+            "gate_type": "plan_validation",
+            "deliverables": ["Executor Backbrief"],
+            "pass_criteria": ["Plan addresses all tasks", "Risks are acceptable"],
+            "assumptions_to_verify": ["Schema doesn't need changes"],
+            "status": "pending",
+        }
+    )
 
-    r = await api_client.post("/api/checkpoints", json={
-        "mission_id": seed["mission_id"],
-        "type": "gate",
-        "description": gate_desc,
-        "blocking": True,
-    })
+    r = await api_client.post(
+        "/api/checkpoints",
+        json={
+            "mission_id": seed["mission_id"],
+            "type": "gate",
+            "description": gate_desc,
+            "blocking": True,
+        },
+    )
     assert r.status_code == 201
     data = r.json()
     assert data["type"] == "gate"
@@ -81,34 +96,44 @@ async def test_evaluate_gate_with_go_verdict(api_client: httpx.AsyncClient):
     seed = await _seed_mission(api_client)
 
     # Create gate
-    gate_desc = json.dumps({
-        "gate_type": "evidence_review",
-        "deliverables": ["Mission report"],
-        "pass_criteria": ["Results consistent"],
-        "assumptions_to_verify": [],
-        "status": "pending",
-    })
-    gate = await api_client.post("/api/checkpoints", json={
-        "mission_id": seed["mission_id"],
-        "type": "gate",
-        "description": gate_desc,
-        "blocking": True,
-    })
+    gate_desc = json.dumps(
+        {
+            "gate_type": "evidence_review",
+            "deliverables": ["Mission report"],
+            "pass_criteria": ["Results consistent"],
+            "assumptions_to_verify": [],
+            "status": "pending",
+        }
+    )
+    gate = await api_client.post(
+        "/api/checkpoints",
+        json={
+            "mission_id": seed["mission_id"],
+            "type": "gate",
+            "description": gate_desc,
+            "blocking": True,
+        },
+    )
     assert gate.status_code == 201
     gate_id = gate.json()["id"]
 
     # Evaluate
-    resolution = json.dumps({
-        "verdict": "go",
-        "notes": "Evidence is solid",
-        "assumption_status": {},
-        "evaluated_at": "2026-04-13T20:00:00Z",
-    })
-    r = await api_client.put(f"/api/checkpoints/{gate_id}/resolve", json={
-        "resolution": resolution,
-        "resolved_by": "brain",
-        "rationale": "Gate verdict: go",
-    })
+    resolution = json.dumps(
+        {
+            "verdict": "go",
+            "notes": "Evidence is solid",
+            "assumption_status": {},
+            "evaluated_at": "2026-04-13T20:00:00Z",
+        }
+    )
+    r = await api_client.put(
+        f"/api/checkpoints/{gate_id}/resolve",
+        json={
+            "resolution": resolution,
+            "resolved_by": "brain",
+            "rationale": "Gate verdict: go",
+        },
+    )
     assert r.status_code == 200
 
     # Verify resolved
@@ -121,19 +146,24 @@ async def test_evaluate_gate_with_go_verdict(api_client: httpx.AsyncClient):
 async def test_gate_appears_in_checkpoints_list(api_client: httpx.AsyncClient):
     seed = await _seed_mission(api_client)
 
-    gate_desc = json.dumps({
-        "gate_type": "problem_framing",
-        "deliverables": ["Protocol"],
-        "pass_criteria": ["Question is testable"],
-        "assumptions_to_verify": [],
-        "status": "pending",
-    })
-    await api_client.post("/api/checkpoints", json={
-        "mission_id": seed["mission_id"],
-        "type": "gate",
-        "description": gate_desc,
-        "blocking": True,
-    })
+    gate_desc = json.dumps(
+        {
+            "gate_type": "problem_framing",
+            "deliverables": ["Protocol"],
+            "pass_criteria": ["Question is testable"],
+            "assumptions_to_verify": [],
+            "status": "pending",
+        }
+    )
+    await api_client.post(
+        "/api/checkpoints",
+        json={
+            "mission_id": seed["mission_id"],
+            "type": "gate",
+            "description": gate_desc,
+            "blocking": True,
+        },
+    )
 
     r = await api_client.get("/api/checkpoints", params={"status": "open"})
     assert r.status_code == 200
@@ -155,12 +185,15 @@ async def test_gate_metadata_roundtrips(api_client: httpx.AsyncClient):
     }
     gate_desc = json.dumps(meta)
 
-    gate = await api_client.post("/api/checkpoints", json={
-        "mission_id": seed["mission_id"],
-        "type": "gate",
-        "description": gate_desc,
-        "blocking": True,
-    })
+    gate = await api_client.post(
+        "/api/checkpoints",
+        json={
+            "mission_id": seed["mission_id"],
+            "type": "gate",
+            "description": gate_desc,
+            "blocking": True,
+        },
+    )
     assert gate.status_code == 201
 
     # Retrieve and verify metadata roundtrips

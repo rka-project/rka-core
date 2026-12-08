@@ -200,10 +200,13 @@ async def test_migration_049_rolls_back_all_prior_alters_on_mid_script_failure(
         assert "warrant" not in evidence_columns
         assert "conditions" not in claim_columns
         assert "falsification_criteria" not in claim_columns
-        assert await database.fetchone(
-            "SELECT 1 FROM schema_migrations WHERE filename = ?",
-            [MIGRATION_049.name],
-        ) is None
+        assert (
+            await database.fetchone(
+                "SELECT 1 FROM schema_migrations WHERE filename = ?",
+                [MIGRATION_049.name],
+            )
+            is None
+        )
     finally:
         await database.close()
 

@@ -25,6 +25,7 @@ import pytest
 # refactor breaks the module.
 def _import_worker():
     from rka.services.worker import EnrichmentWorker
+
     return EnrichmentWorker
 
 

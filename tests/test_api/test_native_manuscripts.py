@@ -93,21 +93,25 @@ async def test_native_spine_is_atomic_and_revision_guarded(
     assert manuscript["revision"] == 1
 
     spine = {
-        "claims": [{
-            "claim_id": "C1",
-            "claim_type": "methodological",
-            "status": "active",
-            "text": "The method isolates the intended threat-model factor.",
-            "allowed_wording": "The method isolates the evaluated factor.",
-            "prohibited_wording": ["The method proves universal isolation."],
-            "manuscript_units": ["M1"],
-        }],
-        "units": [{
-            "unit_id": "M1",
-            "kind": "method",
-            "location": "sections/method.tex#design",
-            "status": "planned",
-        }],
+        "claims": [
+            {
+                "claim_id": "C1",
+                "claim_type": "methodological",
+                "status": "active",
+                "text": "The method isolates the intended threat-model factor.",
+                "allowed_wording": "The method isolates the evaluated factor.",
+                "prohibited_wording": ["The method proves universal isolation."],
+                "manuscript_units": ["M1"],
+            }
+        ],
+        "units": [
+            {
+                "unit_id": "M1",
+                "kind": "method",
+                "location": "sections/method.tex#design",
+                "status": "planned",
+            }
+        ],
     }
     updated = await api_client.put(
         f"/api/manuscripts/{manuscript['id']}/argument-spine",
@@ -138,10 +142,7 @@ async def test_native_spine_is_atomic_and_revision_guarded(
         headers=DEFAULT_HEADERS,
     )
     assert candidates.status_code == 200
-    assert (
-        candidates.json()["schema_version"]
-        == "rka.writing-evidence-candidates/v1"
-    )
+    assert candidates.json()["schema_version"] == "rka.writing-evidence-candidates/v1"
     assert candidates.json()["manuscript_id"] == manuscript["id"]
     assert candidates.json()["candidate_spine"]["claims"] == []
 
@@ -165,12 +166,7 @@ async def test_reference_manifest_routes_are_scoped_and_revision_guarded(
         headers=OTHER_HEADERS,
         json={"title": "Foreign paper", "doi": "10.1000/foreign"},
     )
-    assert (
-        created.status_code
-        == literature.status_code
-        == foreign_literature.status_code
-        == 201
-    )
+    assert created.status_code == literature.status_code == foreign_literature.status_code == 201
     manuscript_id = created.json()["id"]
     replaced = await api_client.put(
         f"/api/manuscripts/{manuscript_id}/references",
@@ -276,11 +272,13 @@ async def test_native_mutations_record_transport_actor(
             "expected_revision": 1,
             "spine": {
                 "claims": [],
-                "units": [{
-                    "unit_id": "INTRO",
-                    "kind": "introduction",
-                    "location": "sections/introduction.tex",
-                }],
+                "units": [
+                    {
+                        "unit_id": "INTRO",
+                        "kind": "introduction",
+                        "location": "sections/introduction.tex",
+                    }
+                ],
             },
         },
     )
@@ -557,12 +555,14 @@ async def test_outline_rest_projection_and_proposal_are_separate_from_apply(
             "expected_revision": 1,
             "spine": {
                 "claims": [],
-                "units": [{
-                    "unit_id": "INTRO",
-                    "kind": "introduction",
-                    "location": "sections/introduction.tex",
-                    "title": "Introduction",
-                }],
+                "units": [
+                    {
+                        "unit_id": "INTRO",
+                        "kind": "introduction",
+                        "location": "sections/introduction.tex",
+                        "title": "Introduction",
+                    }
+                ],
             },
         },
     )

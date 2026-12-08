@@ -9,8 +9,13 @@ from pydantic import ValidationError
 
 from rka.infra.ids import generate_id
 from rka.models.mission import (
-    Mission, MissionCreate, MissionUpdate, MissionTask,
-    MissionReport, MissionReportCreate, SessionRef,
+    Mission,
+    MissionCreate,
+    MissionUpdate,
+    MissionTask,
+    MissionReport,
+    MissionReportCreate,
+    SessionRef,
 )
 from rka.models.journal import JournalEntryCreate
 from rka.services.base import BaseService, _now
@@ -34,8 +39,12 @@ class MissionReferenceError(ValueError):
 
 
 _PROVENANCE_COLUMNS = (
-    "executor_target", "executor_model", "workspace_ref", "base_commit_sha",
-    "session_ref", "linked_experiment_id",
+    "executor_target",
+    "executor_model",
+    "workspace_ref",
+    "base_commit_sha",
+    "session_ref",
+    "linked_experiment_id",
 )
 
 
@@ -54,7 +63,10 @@ class MissionService(BaseService):
             if target_id in visited:
                 raise ValueError(f"{column} would form a mission cycle")
             visited.add(target_id)
-            row = await self.db.fetchone(f"SELECT {column} FROM missions WHERE id = ? AND project_id = ?", [target_id, self.project_id])
+            row = await self.db.fetchone(
+                f"SELECT {column} FROM missions WHERE id = ? AND project_id = ?",
+                [target_id, self.project_id],
+            )
             if row is None:
                 raise ValueError(f"{column} target not found in project")
             target_id = row[column]
@@ -253,7 +265,9 @@ class MissionService(BaseService):
             elif field == "session_ref":
                 updates[field] = json.dumps(value)
             elif field in (
-                "motivated_by_decision", "depends_on", "parent_mission_id",
+                "motivated_by_decision",
+                "depends_on",
+                "parent_mission_id",
                 "linked_experiment_id",
             ):
                 updates[field] = (value or "").strip() or None
@@ -271,8 +285,7 @@ class MissionService(BaseService):
             )
             if owned is None:
                 raise MissionNotFoundError(
-                    f"mission {mis_id!r} not found in project "
-                    f"{self.project_id}"
+                    f"mission {mis_id!r} not found in project {self.project_id}"
                 )
 
             if tags is not None:
@@ -282,7 +295,9 @@ class MissionService(BaseService):
                 if column in updates:
                     await self._validate_mission_parent(mis_id, updates[column], column)
             if owned["report"] and updates.get("status", owned["status"]) != owned["status"]:
-                raise ValueError("accepted report is immutable; create a follow-up mission instead of reopening")
+                raise ValueError(
+                    "accepted report is immutable; create a follow-up mission instead of reopening"
+                )
 
             if not updates:
                 current = await self.get(mis_id)
@@ -315,8 +330,7 @@ class MissionService(BaseService):
             )
             if cursor.rowcount != 1:  # pragma: no cover - protected by write lock
                 raise MissionNotFoundError(
-                    f"mission {mis_id!r} not found in project "
-                    f"{self.project_id}"
+                    f"mission {mis_id!r} not found in project {self.project_id}"
                 )
 
             if replace_motivated_by:
@@ -330,9 +344,7 @@ class MissionService(BaseService):
                     created_by=actor,
                 )
             if "linked_experiment_id" in updates:
-                await self._set_linked_experiment(
-                    mis_id, updates["linked_experiment_id"], actor
-                )
+                await self._set_linked_experiment(mis_id, updates["linked_experiment_id"], actor)
             if replace_depends_on:
                 depends_on = updates["depends_on"]
                 await self._replace_incoming_links(
@@ -360,8 +372,7 @@ class MissionService(BaseService):
 
             if "objective" in updates or "context" in updates:
                 row = await self.db.fetchone(
-                    "SELECT objective, context FROM missions "
-                    "WHERE id = ? AND project_id = ?",
+                    "SELECT objective, context FROM missions WHERE id = ? AND project_id = ?",
                     [mis_id, self.project_id],
                 )
                 if row:
@@ -393,18 +404,26 @@ class MissionService(BaseService):
             if mission is None:
                 raise MissionNotFoundError("mission not found in project")
             if mission.report:
+
                 def _stated(values: dict) -> dict:
                     # Absent, null and empty are the same statement, and the
                     # stored ID lists are trimmed and de-duplicated.
                     for key in ("run_ids", "observation_ids"):
                         if values.get(key):
                             values[key] = self._canonical_link_ids(values[key])
-                    return {key: value for key, value in values.items() if value not in (None, [], "")}
+                    return {
+                        key: value for key, value in values.items() if value not in (None, [], "")
+                    }
 
                 old = _stated(mission.report.model_dump(exclude={"mission_id", "submitted_at"}))
                 if old != _stated(data.model_dump()):
-                    raise ValueError("accepted report cannot be overwritten; create a follow-up mission")
-                recorded = await self.db.fetchone("SELECT actor FROM audit_log WHERE project_id = ? AND entity_type = 'mission' AND entity_id = ? AND json_extract(details, '$.action') = 'submit_report' ORDER BY id DESC LIMIT 1", [self.project_id, mis_id])
+                    raise ValueError(
+                        "accepted report cannot be overwritten; create a follow-up mission"
+                    )
+                recorded = await self.db.fetchone(
+                    "SELECT actor FROM audit_log WHERE project_id = ? AND entity_type = 'mission' AND entity_id = ? AND json_extract(details, '$.action') = 'submit_report' ORDER BY id DESC LIMIT 1",
+                    [self.project_id, mis_id],
+                )
                 if recorded and recorded["actor"] != actor:
                     raise ValueError("report retry actor differs from original")
                 return mission
@@ -455,8 +474,7 @@ class MissionService(BaseService):
             )
             if cursor.rowcount != 1:
                 raise MissionNotFoundError(
-                    f"mission {mis_id!r} not found in project "
-                    f"{self.project_id}"
+                    f"mission {mis_id!r} not found in project {self.project_id}"
                 )
             await self.emit_event(
                 event_type="mission_completed",
@@ -607,7 +625,8 @@ class MissionService(BaseService):
             # is not the same as absent. Never log or rewrite the stored body.
             logger.warning(
                 "Stored report failed validation for mission %s (project %s)",
-                row["id"], self.project_id,
+                row["id"],
+                self.project_id,
             )
             raise MissionReportUnreadableError(_REPORT_PARSE_WARNING) from None
 
@@ -630,7 +649,8 @@ class MissionService(BaseService):
                 # Diagnose the affected row without logging or rewriting its body.
                 logger.warning(
                     "Stored report failed validation for mission %s (project %s)",
-                    row["id"], self.project_id,
+                    row["id"],
+                    self.project_id,
                 )
                 consistency_warnings.append(_REPORT_PARSE_WARNING)
 
@@ -654,9 +674,7 @@ class MissionService(BaseService):
                     for status in sorted(open_statuses)
                     if any(task.status == status for task in open_tasks)
                 }
-                rendered_counts = ", ".join(
-                    f"{status}={count}" for status, count in counts.items()
-                )
+                rendered_counts = ", ".join(f"{status}={count}" for status, count in counts.items())
                 consistency_warnings.append(
                     "Mission is complete but has non-terminal task rows "
                     f"({rendered_counts}); reconcile task status before treating "
@@ -687,7 +705,8 @@ class MissionService(BaseService):
             linked_experiment_id=row.get("linked_experiment_id"),
             **(
                 {"audit": (await self._audits().summaries("mission", [row["id"]]))[row["id"]]}
-                if with_audit else {}
+                if with_audit
+                else {}
             ),
             tags=tags,
             consistency_warnings=consistency_warnings,

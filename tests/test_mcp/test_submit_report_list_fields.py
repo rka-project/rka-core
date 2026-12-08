@@ -145,9 +145,7 @@ async def test_typed_submit_report_returns_mission_consistency_readback(
     assert payload["report"]["summary"] == "done"
     assert payload["consistency_warnings"] == [warning]
     report_request = next(
-        request
-        for request in captured
-        if request["path"] == "/api/missions/mis_01TEST/report"
+        request for request in captured if request["path"] == "/api/missions/mis_01TEST/report"
     )
     assert report_request["body"] == {
         "summary": "done",

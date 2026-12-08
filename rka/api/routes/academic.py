@@ -19,6 +19,7 @@ router = APIRouter()
 
 # ---- BibTeX Import ----
 
+
 class BibtexImportRequest(BaseModel):
     bibtex: str
     default_status: str = "to_read"
@@ -51,7 +52,9 @@ async def import_bibtex_file(
     """Import literature entries from an uploaded .bib file."""
     content = await file.read(MAX_TEXT_BYTES + 1)
     if len(content) > MAX_TEXT_BYTES:
-        raise FileAccessError("BibTeX upload exceeds the byte limit", code="file_access_limit", status_code=413)
+        raise FileAccessError(
+            "BibTeX upload exceeds the byte limit", code="file_access_limit", status_code=413
+        )
     try:
         text = content.decode("utf-8")
     except UnicodeDecodeError as exc:
@@ -65,6 +68,7 @@ async def import_bibtex_file(
 
 
 # ---- DOI Enrichment ----
+
 
 @router.post("/literature/{lit_id}/enrich-doi")
 async def enrich_from_doi(
@@ -81,6 +85,7 @@ async def enrich_from_doi(
 # ---- Mermaid Decision Tree Export ----
 
 # ---- Document Ingestion ----
+
 
 class IngestDocumentRequest(BaseModel):
     content: str
@@ -115,8 +120,10 @@ async def ingest_document(
 
 # ---- Batch Import ----
 
+
 class BatchImportEntry(BaseModel):
     """A single entry in a batch import."""
+
     entity_type: str  # "note" | "literature" | "decision"
     data: dict
 
@@ -176,9 +183,9 @@ async def batch_import(
                 results["imported"].append({"index": i, "id": dec.id, "type": "decision"})
 
             else:
-                results["errors"].append({
-                    "index": i, "error": f"Unknown entity type: {entry.entity_type}"
-                })
+                results["errors"].append(
+                    {"index": i, "error": f"Unknown entity type: {entry.entity_type}"}
+                )
 
         except Exception as exc:
             results["errors"].append({"index": i, "error": str(exc)})

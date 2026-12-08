@@ -277,7 +277,9 @@ def main() -> None:
         if binary_path and not Path(binary_path).is_absolute():
             binary_path = str((int_path.parent / binary_path).resolve())
     else:
-        err(f"NOTICE: integration.json not found at {int_path} — falling back to PATH lookup for `rka`.")
+        err(
+            f"NOTICE: integration.json not found at {int_path} — falling back to PATH lookup for `rka`."
+        )
         err("If a launcher/native app is expected to manage this file, it has not written it yet.")
 
     # Resolve binary path: integration.json wins, else PATH lookup.
@@ -285,14 +287,18 @@ def main() -> None:
         binary_path = choose_fallback_rka()
         if not binary_path:
             err("ERROR: rka binary not found. Either:")
-            err("  1. Install via `uv tool install --force --reinstall .` from the rka repo (lands at ~/.local/bin/rka).")
+            err(
+                "  1. Install via `uv tool install --force --reinstall .` from the rka repo (lands at ~/.local/bin/rka)."
+            )
             err("  2. Start the launcher/native app that writes integration.json with binary_path.")
             err("  3. Set RKA_INTEGRATION_FILE env var to the integration.json location.")
             sys.exit(1)
 
     if not is_executable(binary_path) and not is_python_script(binary_path):
         err(f"ERROR: RKA binary not executable at: {binary_path}")
-        err("Check integration.json's binary_path field, or rerun `uv tool install --force --reinstall .` from the rka repo.")
+        err(
+            "Check integration.json's binary_path field, or rerun `uv tool install --force --reinstall .` from the rka repo."
+        )
         sys.exit(1)
 
     # Version check (only if integration.json supplied ``backend_version``;

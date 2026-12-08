@@ -57,10 +57,14 @@ class DeterministicEmbeddings(EmbeddingService):
 async def _bind_embedding_generation(db, embeddings):
     from rka.services.embedding_index import reconcile_embedding_index
 
-    state = (await reconcile_embedding_index(
-        db, space_signature=embeddings.space_signature,
-        model_name=embeddings.model_name, dim=embeddings.dim,
-    )).state
+    state = (
+        await reconcile_embedding_index(
+            db,
+            space_signature=embeddings.space_signature,
+            model_name=embeddings.model_name,
+            dim=embeddings.dim,
+        )
+    ).state
     embeddings.bind_index_generation(state.generation, space_signature=state.space_signature)
 
 
@@ -270,9 +274,7 @@ def test_load_manifest_rejects_non_utf8_payload(tmp_path: Path) -> None:
 def test_scope_hash_remap_preserves_intentionally_stale_scope() -> None:
     stale_hash = "0" * 64
     source = {
-        "claims": [
-            {"id": "clm_source", "claim_type": "result", "content": "current content"}
-        ],
+        "claims": [{"id": "clm_source", "claim_type": "result", "content": "current content"}],
         "claim_scope_versions": [
             {
                 "id": "csc_source",
@@ -282,9 +284,7 @@ def test_scope_hash_remap_preserves_intentionally_stale_scope() -> None:
         ],
     }
     remapped = {
-        "claims": [
-            {"id": "clm_target", "claim_type": "result", "content": "rewritten content"}
-        ],
+        "claims": [{"id": "clm_target", "claim_type": "result", "content": "rewritten content"}],
         "claim_scope_versions": [
             {
                 "id": "csc_target",
@@ -334,9 +334,7 @@ def test_remap_rekeys_prose_references_but_preserves_verbatim_originals() -> Non
     assert journal["project_id"] == target_project
     # A quotation is evidence, not prose owned by the importer. Its embedded
     # IDs must stay literal even while structured IDs and ordinary prose re-key.
-    assert journal["verbatim_input"] == (
-        f"Inspect {source_project} and {source_journal}"
-    )
+    assert journal["verbatim_input"] == (f"Inspect {source_project} and {source_journal}")
 
 
 @pytest.mark.asyncio
@@ -351,16 +349,15 @@ async def test_check_integrity_reports_null_cluster_claim_count(db) -> None:
 
     issues = await KnowledgePackService(db).check_integrity("proj_default")
 
-    mismatch = next(
-        issue for issue in issues
-        if issue["category"] == "claim_count_mismatch"
-    )
+    mismatch = next(issue for issue in issues if issue["category"] == "claim_count_mismatch")
     assert mismatch["ids"] == ["ecl_null_count"]
     assert mismatch["severity"] == "warning"
 
 
 @pytest.mark.asyncio
-async def test_knowledge_pack_round_trip_imports_into_same_db_with_remapped_ids_and_artifacts(tmp_path: Path):
+async def test_knowledge_pack_round_trip_imports_into_same_db_with_remapped_ids_and_artifacts(
+    tmp_path: Path,
+):
     db = await _make_db(tmp_path / "round-trip.db")
     artifact_path = tmp_path / "reference.txt"
     artifact_path.write_text("artifact payload", encoding="utf-8")
@@ -374,7 +371,9 @@ async def test_knowledge_pack_round_trip_imports_into_same_db_with_remapped_ids_
         note_svc = NoteService(db, project_id="proj_export")
         decision_svc = DecisionService(db, project_id="proj_export")
         literature_svc = LiteratureService(db, project_id="proj_export")
-        artifact_svc = ArtifactService(db, project_id="proj_export", file_policy=FileAccessPolicy([tmp_path]))
+        artifact_svc = ArtifactService(
+            db, project_id="proj_export", file_policy=FileAccessPolicy([tmp_path])
+        )
 
         decision = await decision_svc.create(
             DecisionCreate(
@@ -690,10 +689,7 @@ async def test_pack_rekey_keeps_current_claim_scope_hash_current(tmp_path: Path)
         ).get_scope_history(imported_claim_row["id"])
         assert imported_scope is not None
         assert imported_scope.scope_readiness == "ready"
-        assert all(
-            finding.code != "CLAIM_SCOPE_STALE"
-            for finding in imported_scope.findings
-        )
+        assert all(finding.code != "CLAIM_SCOPE_STALE" for finding in imported_scope.findings)
     finally:
         await db.close()
 
@@ -792,11 +788,14 @@ async def test_knowledge_pack_import_rejects_corrupted_bundled_artifact(
         ).export_pack()
 
         corrupted_pack = tmp_path / "corrupted.rka-pack.zip"
-        with zipfile.ZipFile(pack_path) as source, zipfile.ZipFile(
-            corrupted_pack,
-            "w",
-            compression=zipfile.ZIP_DEFLATED,
-        ) as destination:
+        with (
+            zipfile.ZipFile(pack_path) as source,
+            zipfile.ZipFile(
+                corrupted_pack,
+                "w",
+                compression=zipfile.ZIP_DEFLATED,
+            ) as destination,
+        ):
             for member in source.infolist():
                 payload = source.read(member.filename)
                 if member.filename.startswith("artifacts/"):
@@ -815,16 +814,22 @@ async def test_knowledge_pack_import_rejects_corrupted_bundled_artifact(
                 )
 
         assert artifact["duplicate"] is False
-        assert hashlib.sha256(original_bytes).hexdigest() == (
+        assert (
+            hashlib.sha256(original_bytes).hexdigest()
+            == (
+                await db.fetchone(
+                    "SELECT content_hash FROM artifacts WHERE id = ?",
+                    [artifact["id"]],
+                )
+            )["content_hash"]
+        )
+        assert (
             await db.fetchone(
-                "SELECT content_hash FROM artifacts WHERE id = ?",
-                [artifact["id"]],
+                "SELECT id FROM projects WHERE id = ?",
+                ["proj_artifact_corrupted"],
             )
-        )["content_hash"]
-        assert await db.fetchone(
-            "SELECT id FROM projects WHERE id = ?",
-            ["proj_artifact_corrupted"],
-        ) is None
+            is None
+        )
         storage_root = tmp_path / "knowledge-packs"
         assert not (storage_root / "proj_artifact_corrupted").exists()
         assert list(storage_root.glob(".rka-import-*")) == []
@@ -1085,10 +1090,7 @@ async def test_import_deduplicates_legacy_memberships_and_repairs_count(
             )
 
         assert result.imported_counts["claim_edges"] == 1
-        assert any(
-            issue["category"] == "claim_count_mismatch"
-            for issue in result.integrity_issues
-        )
+        assert any(issue["category"] == "claim_count_mismatch" for issue in result.integrity_issues)
         assert await db.fetchone(
             """SELECT COUNT(*) AS edges, MIN(confidence) AS confidence
                FROM claim_edges
@@ -1143,6 +1145,7 @@ async def test_import_embedding_sync_uses_explicit_target_project_scope(
 
         assert service.project_id == "proj_unrelated_service_default"
         from rka.services.worker import EnrichmentWorker
+
         assert not await db.fetchone("SELECT entity_id FROM embedding_metadata")
         assert await EnrichmentWorker(db=db, embeddings=embeddings).run_once()
         assert (await service.import_status(result.indexing["job_id"]))["state"] == "complete"
@@ -1151,8 +1154,16 @@ async def test_import_embedding_sync_uses_explicit_target_project_scope(
             ["proj_embedding_target"],
         )
         assert imported is not None
-        metadata = await db.fetchall("SELECT entity_type, entity_id, project_id FROM embedding_metadata")
-        assert metadata == [{"entity_type": "journal", "entity_id": imported["id"], "project_id": "proj_embedding_target"}]
+        metadata = await db.fetchall(
+            "SELECT entity_type, entity_id, project_id FROM embedding_metadata"
+        )
+        assert metadata == [
+            {
+                "entity_type": "journal",
+                "entity_id": imported["id"],
+                "project_id": "proj_embedding_target",
+            }
+        ]
     finally:
         await db.close()
 
@@ -1171,7 +1182,9 @@ async def test_pack_import_rebuilds_searchable_artifact_and_figure_vectors(
             ProjectCreate(id="proj_media_source", name="Media Source"),
             actor="system",
         )
-        source_artifacts = ArtifactService(db, project_id="proj_media_source", file_policy=FileAccessPolicy([tmp_path]))
+        source_artifacts = ArtifactService(
+            db, project_id="proj_media_source", file_policy=FileAccessPolicy([tmp_path])
+        )
         artifact = await source_artifacts.register(
             filepath=str(artifact_path),
             created_by="system",
@@ -1192,6 +1205,7 @@ async def test_pack_import_rebuilds_searchable_artifact_and_figure_vectors(
         assert await background_indexer.index_project("proj_media_source") == 2
         from rka.services.embedding_jobs import EmbeddingJobs
         from rka.services.worker import EnrichmentWorker
+
         await EmbeddingJobs(db).request(embeddings, project_id="proj_media_source")
         assert await EnrichmentWorker(db=db, embeddings=embeddings).run_once()
         pack_path, _ = await KnowledgePackService(
@@ -1209,9 +1223,13 @@ async def test_pack_import_rebuilds_searchable_artifact_and_figure_vectors(
             )
 
         # Both compatibility values leave vectors to the durable worker.
-        assert await db.fetchall(
-            "SELECT id FROM vec_artifacts WHERE project_id = ?", ["proj_media_target"],
-        ) == []
+        assert (
+            await db.fetchall(
+                "SELECT id FROM vec_artifacts WHERE project_id = ?",
+                ["proj_media_target"],
+            )
+            == []
+        )
         assert await importer.index_project("proj_media_target") == 2
         assert await EnrichmentWorker(db=db, embeddings=embeddings).run_once()
 
@@ -1325,9 +1343,7 @@ async def test_knowledge_pack_import_rejects_artifact_without_bundled_file(
                     "id": "art_unbundled",
                     "filename": source_machine_path.name,
                     "filepath": str(source_machine_path),
-                    "content_hash": hashlib.sha256(
-                        source_machine_path.read_bytes()
-                    ).hexdigest(),
+                    "content_hash": hashlib.sha256(source_machine_path.read_bytes()).hexdigest(),
                     "pack_file": None,
                     "extraction_status": "complete",
                     "project_id": "proj_unbundled_artifact_src",
@@ -1346,10 +1362,13 @@ async def test_knowledge_pack_import_rejects_artifact_without_bundled_file(
                     project_name="Unbundled Artifact Destination",
                 )
 
-        assert await db.fetchone(
-            "SELECT id FROM projects WHERE id = ?",
-            ["proj_unbundled_artifact_dst"],
-        ) is None
+        assert (
+            await db.fetchone(
+                "SELECT id FROM projects WHERE id = ?",
+                ["proj_unbundled_artifact_dst"],
+            )
+            is None
+        )
         storage_root = tmp_path / "knowledge-packs"
         assert not (storage_root / "proj_unbundled_artifact_dst").exists()
         assert list(storage_root.glob(".rka-import-*")) == []
@@ -1392,10 +1411,13 @@ async def test_knowledge_pack_failed_artifact_restore_removes_only_staging_root(
         storage_root = tmp_path / "knowledge-packs"
         assert not (storage_root / "proj_missing_artifact_dst").exists()
         assert list(storage_root.glob(".rka-import-*")) == []
-        assert await db.fetchone(
-            "SELECT id FROM projects WHERE id = ?",
-            ["proj_missing_artifact_dst"],
-        ) is None
+        assert (
+            await db.fetchone(
+                "SELECT id FROM projects WHERE id = ?",
+                ["proj_missing_artifact_dst"],
+            )
+            is None
+        )
     finally:
         await db.close()
 
@@ -1441,10 +1463,13 @@ async def test_knowledge_pack_import_preserves_preexisting_artifact_directory(
 
         assert sentinel.read_text(encoding="utf-8") == "preexisting"
         assert list(storage_root.glob(".rka-import-*")) == []
-        assert await db.fetchone(
-            "SELECT id FROM projects WHERE id = ?",
-            ["proj_existing_files"],
-        ) is None
+        assert (
+            await db.fetchone(
+                "SELECT id FROM projects WHERE id = ?",
+                ["proj_existing_files"],
+            )
+            is None
+        )
     finally:
         await db.close()
 
@@ -1474,17 +1499,25 @@ async def test_knowledge_pack_import_indexes_imported_claims_and_clusters(tmp_pa
         await db.execute(
             """INSERT INTO evidence_clusters (id, label, synthesis, project_id)
                VALUES (?, ?, ?, ?)""",
-            ["ecl_t5_a", "Latency cluster",
-             "Synthesis: tuned configuration consistently lowers tail latency.",
-             "proj_pack_src"],
+            [
+                "ecl_t5_a",
+                "Latency cluster",
+                "Synthesis: tuned configuration consistently lowers tail latency.",
+                "proj_pack_src",
+            ],
         )
         await db.execute(
             """INSERT INTO claims
                (id, source_entry_id, claim_type, content, confidence, project_id)
                VALUES (?, ?, ?, ?, ?, ?)""",
-            ["clm_t5_a", seed.id, "observation",
-             "Tuned configuration reduces 99th-percentile latency by 18 percent.",
-             0.85, "proj_pack_src"],
+            [
+                "clm_t5_a",
+                seed.id,
+                "observation",
+                "Tuned configuration reduces 99th-percentile latency by 18 percent.",
+                0.85,
+                "proj_pack_src",
+            ],
         )
         await db.commit()
 
@@ -1493,24 +1526,30 @@ async def test_knowledge_pack_import_indexes_imported_claims_and_clusters(tmp_pa
 
         with open(pack_path, "rb") as pack_file:
             await KnowledgePackService(db).import_pack(
-                pack_file, project_id="proj_pack_dst", project_name="Pack Dest",
+                pack_file,
+                project_id="proj_pack_dst",
+                project_name="Pack Dest",
             )
 
         # FTS hit on the imported claim by content keyword.
         claim_hits = await db.fetchall(
-            "SELECT id FROM fts_claims WHERE fts_claims MATCH ?", ["latency"],
+            "SELECT id FROM fts_claims WHERE fts_claims MATCH ?",
+            ["latency"],
         )
         # FTS hit on the imported cluster by label keyword.
         cluster_hits = await db.fetchall(
-            "SELECT id FROM fts_clusters WHERE fts_clusters MATCH ?", ["Latency"],
+            "SELECT id FROM fts_clusters WHERE fts_clusters MATCH ?",
+            ["Latency"],
         )
 
         # Both source and imported (remapped) IDs must be FTS-visible.
         all_imported_claim_ids = await db.fetchall(
-            "SELECT id FROM claims WHERE project_id = ?", ["proj_pack_dst"],
+            "SELECT id FROM claims WHERE project_id = ?",
+            ["proj_pack_dst"],
         )
         all_imported_cluster_ids = await db.fetchall(
-            "SELECT id FROM evidence_clusters WHERE project_id = ?", ["proj_pack_dst"],
+            "SELECT id FROM evidence_clusters WHERE project_id = ?",
+            ["proj_pack_dst"],
         )
         imported_claim_ids = {r["id"] for r in all_imported_claim_ids}
         imported_cluster_ids = {r["id"] for r in all_imported_cluster_ids}
@@ -1544,21 +1583,30 @@ async def test_knowledge_pack_import_rolls_back_on_orphan_entity_link(tmp_path: 
         source_project_id="proj_orphan_src",
         source_project_name="Orphan Source",
         tables={
-            "journal": [{
-                "id": "jrn_t5_orphan", "type": "note",
-                "content": "Will be rolled back.", "source": "pi",
-                "confidence": "tested", "status": "active",
-                "project_id": "proj_orphan_src",
-            }],
+            "journal": [
+                {
+                    "id": "jrn_t5_orphan",
+                    "type": "note",
+                    "content": "Will be rolled back.",
+                    "source": "pi",
+                    "confidence": "tested",
+                    "status": "active",
+                    "project_id": "proj_orphan_src",
+                }
+            ],
             # entity_link references a decision_id that doesn't exist in the
             # pack — orphan target by construction.
-            "entity_links": [{
-                "id": "lnk_t5_orphan",
-                "source_type": "journal", "source_id": "jrn_t5_orphan",
-                "link_type": "references",
-                "target_type": "decision", "target_id": "dec_does_not_exist",
-                "project_id": "proj_orphan_src",
-            }],
+            "entity_links": [
+                {
+                    "id": "lnk_t5_orphan",
+                    "source_type": "journal",
+                    "source_id": "jrn_t5_orphan",
+                    "link_type": "references",
+                    "target_type": "decision",
+                    "target_id": "dec_does_not_exist",
+                    "project_id": "proj_orphan_src",
+                }
+            ],
         },
     )
 
@@ -1577,15 +1625,24 @@ async def test_knowledge_pack_import_rolls_back_on_orphan_entity_link(tmp_path: 
 
         # Critical: no rows for the target project survived. Check across
         # projects, journal, and entity_links.
-        assert (await db.fetchall(
-            "SELECT id FROM projects WHERE id = ?", ["proj_orphan_dst"],
-        )) == []
-        assert (await db.fetchall(
-            "SELECT id FROM journal WHERE project_id = ?", ["proj_orphan_dst"],
-        )) == []
-        assert (await db.fetchall(
-            "SELECT id FROM entity_links WHERE project_id = ?", ["proj_orphan_dst"],
-        )) == []
+        assert (
+            await db.fetchall(
+                "SELECT id FROM projects WHERE id = ?",
+                ["proj_orphan_dst"],
+            )
+        ) == []
+        assert (
+            await db.fetchall(
+                "SELECT id FROM journal WHERE project_id = ?",
+                ["proj_orphan_dst"],
+            )
+        ) == []
+        assert (
+            await db.fetchall(
+                "SELECT id FROM entity_links WHERE project_id = ?",
+                ["proj_orphan_dst"],
+            )
+        ) == []
     finally:
         await db.close()
 
@@ -1603,30 +1660,47 @@ async def test_knowledge_pack_import_recomputes_stale_claim_count(tmp_path: Path
         source_project_id="proj_stale_src",
         source_project_name="Stale Count Source",
         tables={
-            "journal": [{
-                "id": "jrn_t5_stale", "type": "note",
-                "content": "seed", "source": "pi",
-                "confidence": "tested", "status": "active",
-                "project_id": "proj_stale_src",
-            }],
-            "claims": [{
-                "id": "clm_t5_stale_1", "source_entry_id": "jrn_t5_stale",
-                "claim_type": "observation",
-                "content": "single member claim",
-                "confidence": 0.7, "project_id": "proj_stale_src",
-            }],
-            "evidence_clusters": [{
-                "id": "ecl_t5_stale", "label": "Stale-count cluster",
-                # Pack carries claim_count = 99 (deliberately wrong).
-                "claim_count": 99,
-                "project_id": "proj_stale_src",
-            }],
-            "claim_edges": [{
-                "id": "clmedge_t5_stale_member", "source_claim_id": "clm_t5_stale_1",
-                "target_claim_id": None, "cluster_id": "ecl_t5_stale",
-                "relation": "member_of", "confidence": 0.9,
-                "project_id": "proj_stale_src",
-            }],
+            "journal": [
+                {
+                    "id": "jrn_t5_stale",
+                    "type": "note",
+                    "content": "seed",
+                    "source": "pi",
+                    "confidence": "tested",
+                    "status": "active",
+                    "project_id": "proj_stale_src",
+                }
+            ],
+            "claims": [
+                {
+                    "id": "clm_t5_stale_1",
+                    "source_entry_id": "jrn_t5_stale",
+                    "claim_type": "observation",
+                    "content": "single member claim",
+                    "confidence": 0.7,
+                    "project_id": "proj_stale_src",
+                }
+            ],
+            "evidence_clusters": [
+                {
+                    "id": "ecl_t5_stale",
+                    "label": "Stale-count cluster",
+                    # Pack carries claim_count = 99 (deliberately wrong).
+                    "claim_count": 99,
+                    "project_id": "proj_stale_src",
+                }
+            ],
+            "claim_edges": [
+                {
+                    "id": "clmedge_t5_stale_member",
+                    "source_claim_id": "clm_t5_stale_1",
+                    "target_claim_id": None,
+                    "cluster_id": "ecl_t5_stale",
+                    "relation": "member_of",
+                    "confidence": 0.9,
+                    "project_id": "proj_stale_src",
+                }
+            ],
         },
     )
 
@@ -1718,13 +1792,8 @@ async def test_export_uses_one_snapshot_under_concurrent_writer(
         with zipfile.ZipFile(pack_path) as archive:
             manifest = json.loads(archive.read("manifest.json"))
         assert manifest["rka_version"] == __version__
-        literature_ids = {
-            row["id"] for row in manifest["tables"]["literature"]
-        }
-        member_ids = {
-            row["id"]
-            for row in manifest["tables"]["manuscript_reference_members"]
-        }
+        literature_ids = {row["id"] for row in manifest["tables"]["literature"]}
+        member_ids = {row["id"] for row in manifest["tables"]["manuscript_reference_members"]}
         assert "lit_snapshot_late" not in literature_ids
         assert "mrf_snapshot_late" not in member_ids
 
@@ -1818,16 +1887,11 @@ async def test_topics_and_context_snapshots_rekey_on_same_database_copy(
         assert imported_context is not None
         assert imported_claim is not None
         assert imported_context["id"] != "ctx_derived_source"
-        assert json.loads(imported_context["entry_ids"]) == [
-            imported_journal["id"]
-        ]
+        assert json.loads(imported_context["entry_ids"]) == [imported_journal["id"]]
         topics_by_name = {row["name"]: row for row in imported_topics}
         assert topics_by_name["parent"]["id"] != "top_derived_parent"
         assert topics_by_name["child"]["id"] != "top_derived_child"
-        assert (
-            topics_by_name["child"]["parent_id"]
-            == topics_by_name["parent"]["id"]
-        )
+        assert topics_by_name["child"]["parent_id"] == topics_by_name["parent"]["id"]
         imported_membership = await db.fetchone(
             """SELECT topic_id, entity_type, entity_id, assigned_by
                FROM entity_topics
@@ -1957,14 +2021,10 @@ async def test_include_logs_round_trip_preserves_hook_executions(
         assert imported_log is not None
         assert imported_execution["id"] != "hkx_log_source"
         assert imported_execution["hook_id"] == imported_hook["id"]
-        assert json.loads(imported_execution["payload"]) == {
-            "event": "session_start"
-        }
+        assert json.loads(imported_execution["payload"]) == {"event": "session_start"}
         assert imported_log["id"] != "qal_log_source"
         assert imported_log["session_id"] == imported_session["id"]
-        assert json.loads(imported_log["answer_structured"]) == {
-            "hook_id": imported_hook["id"]
-        }
+        assert json.loads(imported_log["answer_structured"]) == {"hook_id": imported_hook["id"]}
         assert json.loads(imported_log["sources"]) == [imported_hook["id"]]
     finally:
         await db.close()
@@ -1982,18 +2042,29 @@ def test_remap_rekeys_mission_execution_provenance() -> None:
         old_observation: "obs_01M20000000000000000000002",
     }
     report = json.dumps(
-        {"mission_id": "mis_x", "summary": f"See {old_run}.",
-         "run_ids": [old_run], "observation_ids": [old_observation],
-         "commit_sha": "0123456789abcdef0123456789abcdef01234567",
-         "modified_files": [f"runs/{old_run}/metrics.json"],
-         "artifact_refs": [{"path": f"runs/{old_run}/metrics.json", "artifact_id": None}],
-         "executor_meta": {"tool": "codex", "session_id": f"thread-{old_run}",
-                           "commands_run": [f"python bench.py --out runs/{old_run}"]}}
+        {
+            "mission_id": "mis_x",
+            "summary": f"See {old_run}.",
+            "run_ids": [old_run],
+            "observation_ids": [old_observation],
+            "commit_sha": "0123456789abcdef0123456789abcdef01234567",
+            "modified_files": [f"runs/{old_run}/metrics.json"],
+            "artifact_refs": [{"path": f"runs/{old_run}/metrics.json", "artifact_id": None}],
+            "executor_meta": {
+                "tool": "codex",
+                "session_id": f"thread-{old_run}",
+                "commands_run": [f"python bench.py --out runs/{old_run}"],
+            },
+        }
     )
     mission = service._remap_row(
         "missions",
-        {"project_id": "prj_source", "linked_experiment_id": old_experiment, "report": report,
-         "base_commit_sha": "0123456789abcdef0123456789abcdef01234567"},
+        {
+            "project_id": "prj_source",
+            "linked_experiment_id": old_experiment,
+            "report": report,
+            "base_commit_sha": "0123456789abcdef0123456789abcdef01234567",
+        },
         id_map=id_map,
         source_project_id="prj_source",
         target_project_id="prj_target",

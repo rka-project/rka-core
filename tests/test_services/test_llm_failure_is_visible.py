@@ -36,9 +36,13 @@ def _svc(llm, root) -> WorkspaceService:
     """A service with only the pieces the scan path touches."""
     notes = types.SimpleNamespace(project_id="prj_test")
     from rka.infra.file_access import FileAccessPolicy
+
     return WorkspaceService(
-        db=_NoDuplicates(), academic_service=None, note_service=notes,
-        literature_service=None, llm=llm,
+        db=_NoDuplicates(),
+        academic_service=None,
+        note_service=notes,
+        literature_service=None,
+        llm=llm,
         file_policy=FileAccessPolicy([root]),
     )
 
@@ -59,8 +63,11 @@ class _FakeLLM:
 
             raise LLMUnavailableError("LLM call failed: 1 validation error for FileClassification")
         return types.SimpleNamespace(
-            confidence=0.9, content_type="general", journal_type="finding",
-            tags=["a", "b"], title_suggestion=name,
+            confidence=0.9,
+            content_type="general",
+            journal_type="finding",
+            tags=["a", "b"],
+            title_suggestion=name,
         )
 
 
@@ -131,10 +138,11 @@ class TestTheScanSaysWhatHappened:
     @pytest.mark.asyncio
     async def test_a_failed_scan_does_not_return_an_empty_warnings_list(self, tmp_path):
         llm = _FakeLLM(always=True)
-        manifest = await _svc(llm, tmp_path).scan(_workspace(tmp_path, ["a.md", "b.md", "c.md", "d.md"]))
+        manifest = await _svc(llm, tmp_path).scan(
+            _workspace(tmp_path, ["a.md", "b.md", "c.md", "d.md"])
+        )
         assert manifest.warnings, (
-            "HTTP 200 with warnings=[] is the same response as a scan with no "
-            "LLM configured at all"
+            "HTTP 200 with warnings=[] is the same response as a scan with no LLM configured at all"
         )
         assert "a.md" in " ".join(manifest.warnings)
 
@@ -164,14 +172,22 @@ class TestOneShapeForOneCondition:
         with pytest.raises(LLMUnavailableError):
             await summarize(
                 data=types.SimpleNamespace(topic="x", entity_ids=None),
-                project_id="prj_x", db=None, llm=None, search=None, note_svc=None,
+                project_id="prj_x",
+                db=None,
+                llm=None,
+                search=None,
+                note_svc=None,
             )
 
         # and specifically not the bare form the app handler never sees
         try:
             await summarize(
                 data=types.SimpleNamespace(topic="x", entity_ids=None),
-                project_id="prj_x", db=None, llm=None, search=None, note_svc=None,
+                project_id="prj_x",
+                db=None,
+                llm=None,
+                search=None,
+                note_svc=None,
             )
         except LLMUnavailableError as exc:
             assert not isinstance(exc, HTTPException)
@@ -209,9 +225,7 @@ class TestATimeoutSaysSomething:
         [("rka_query", "_dispatch_query_typed"), ("rka_execute", "_dispatch_execute_typed")],
     )
     @pytest.mark.asyncio
-    async def test_both_verbs_render_a_timeout_instead_of_raising(
-        self, verb, target, monkeypatch
-    ):
+    async def test_both_verbs_render_a_timeout_instead_of_raising(self, verb, target, monkeypatch):
         """Behavioural: the previous version grepped for the phrase, so it
         passed with both guards deleted as long as a comment kept the words."""
         from rka.mcp import server

@@ -131,8 +131,12 @@ async def test_get_outcomes_for_decision(api_client: httpx.AsyncClient):
 async def test_get_calibration_outcomes_filter_by_outcome(api_client: httpx.AsyncClient):
     dec_id = await _resolved_decision(api_client, "Q1")
     dec2 = await _resolved_decision(api_client, "Q2")
-    await api_client.post(f"/api/decisions/{dec_id}/outcomes", json={"outcome": "succeeded"}, headers=HEADERS)
-    await api_client.post(f"/api/decisions/{dec2}/outcomes", json={"outcome": "failed"}, headers=HEADERS)
+    await api_client.post(
+        f"/api/decisions/{dec_id}/outcomes", json={"outcome": "succeeded"}, headers=HEADERS
+    )
+    await api_client.post(
+        f"/api/decisions/{dec2}/outcomes", json={"outcome": "failed"}, headers=HEADERS
+    )
     r = await api_client.get("/api/calibration/outcomes?outcome=succeeded", headers=HEADERS)
     assert r.status_code == 200
     rows = r.json()
@@ -143,7 +147,9 @@ async def test_get_calibration_outcomes_filter_by_outcome(api_client: httpx.Asyn
 @pytest.mark.asyncio
 async def test_get_calibration_outcomes_filter_by_since(api_client: httpx.AsyncClient):
     dec_id = await _resolved_decision(api_client)
-    await api_client.post(f"/api/decisions/{dec_id}/outcomes", json={"outcome": "succeeded"}, headers=HEADERS)
+    await api_client.post(
+        f"/api/decisions/{dec_id}/outcomes", json={"outcome": "succeeded"}, headers=HEADERS
+    )
     # Future timestamp filters out everything.
     r = await api_client.get(
         "/api/calibration/outcomes?since=2099-01-01T00:00:00Z",
@@ -156,7 +162,9 @@ async def test_get_calibration_outcomes_filter_by_since(api_client: httpx.AsyncC
 @pytest.mark.asyncio
 async def test_calibration_metrics_warning_when_n_below_threshold(api_client: httpx.AsyncClient):
     dec_id = await _resolved_decision(api_client)
-    await api_client.post(f"/api/decisions/{dec_id}/outcomes", json={"outcome": "succeeded"}, headers=HEADERS)
+    await api_client.post(
+        f"/api/decisions/{dec_id}/outcomes", json={"outcome": "succeeded"}, headers=HEADERS
+    )
     r = await api_client.get("/api/calibration/metrics", headers=HEADERS)
     assert r.status_code == 200
     body = r.json()

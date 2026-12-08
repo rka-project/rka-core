@@ -145,9 +145,7 @@ class EmbeddingConfigService:
         # current file, this is a no-op (first-ever save).
         if self.config_path.exists():
             try:
-                current = EmbeddingConfig.model_validate_json(
-                    self.config_path.read_text()
-                )
+                current = EmbeddingConfig.model_validate_json(self.config_path.read_text())
                 if current:
                     shutil.copy2(self.config_path, self.backup_path)
                     # The backup gets the same restrictive mode as the live file.

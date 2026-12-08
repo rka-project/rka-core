@@ -223,6 +223,10 @@ All notable changes to RKA are documented here. Format loosely follows
 
 ### Changed
 
+- Python sources are formatted with `ruff format`, and CI checks it
+  (`ruff format --check`). One mechanical pass over `rka`, `tests`, `scripts`
+  and `plugin`; no behaviour changes. Markdown is excluded, so the skill
+  guides are untouched.
 - CI lints the frontend (`npm run lint`); the existing findings were cleared.
 - Dashboard, Journal: a card opened because a link pointed at it now follows
   the focus until you toggle it yourself. It used to stay open after the focus

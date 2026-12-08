@@ -61,14 +61,19 @@ class TestPydanticValidators:
     def test_pros_of_length_two_rejected(self):
         with pytest.raises(ValidationError):
             DecisionOptionCreate(
-                label="L", summary="S", justification="J", explanation="E",
+                label="L",
+                summary="S",
+                justification="J",
+                explanation="E",
                 pros=["p1", "p2"],
                 cons=["c1", "c2", "c3"],
                 evidence=[],
-                confidence_verbal="high", confidence_numeric=0.8,
+                confidence_verbal="high",
+                confidence_numeric=0.8,
                 confidence_evidence_strength="moderate",
                 confidence_known_unknowns=["u"],
-                effort_time="M", effort_reversibility="reversible",
+                effort_time="M",
+                effort_reversibility="reversible",
                 presentation_order_seed=1,
             )
 
@@ -76,42 +81,57 @@ class TestPydanticValidators:
         with pytest.raises(ValidationError):
             _ = _make_option()
             DecisionOptionCreate(
-                label="L", summary="S", justification="J", explanation="E",
+                label="L",
+                summary="S",
+                justification="J",
+                explanation="E",
                 pros=["p1", "p2", "p3", "p4"],
                 cons=["c1", "c2", "c3"],
                 evidence=[],
-                confidence_verbal="high", confidence_numeric=0.8,
+                confidence_verbal="high",
+                confidence_numeric=0.8,
                 confidence_evidence_strength="moderate",
                 confidence_known_unknowns=["u"],
-                effort_time="M", effort_reversibility="reversible",
+                effort_time="M",
+                effort_reversibility="reversible",
                 presentation_order_seed=1,
             )
 
     def test_known_unknowns_of_length_three_rejected(self):
         with pytest.raises(ValidationError):
             DecisionOptionCreate(
-                label="L", summary="S", justification="J", explanation="E",
+                label="L",
+                summary="S",
+                justification="J",
+                explanation="E",
                 pros=["p1", "p2", "p3"],
                 cons=["c1", "c2", "c3"],
                 evidence=[],
-                confidence_verbal="high", confidence_numeric=0.8,
+                confidence_verbal="high",
+                confidence_numeric=0.8,
                 confidence_evidence_strength="moderate",
                 confidence_known_unknowns=["u1", "u2", "u3"],
-                effort_time="M", effort_reversibility="reversible",
+                effort_time="M",
+                effort_reversibility="reversible",
                 presentation_order_seed=1,
             )
 
     def test_confidence_numeric_out_of_range_rejected(self):
         with pytest.raises(ValidationError):
             DecisionOptionCreate(
-                label="L", summary="S", justification="J", explanation="E",
+                label="L",
+                summary="S",
+                justification="J",
+                explanation="E",
                 pros=["p1", "p2", "p3"],
                 cons=["c1", "c2", "c3"],
                 evidence=[],
-                confidence_verbal="high", confidence_numeric=1.5,
+                confidence_verbal="high",
+                confidence_numeric=1.5,
                 confidence_evidence_strength="moderate",
                 confidence_known_unknowns=["u"],
-                effort_time="M", effort_reversibility="reversible",
+                effort_time="M",
+                effort_reversibility="reversible",
                 presentation_order_seed=1,
             )
 
@@ -204,11 +224,14 @@ class TestCreateAndList:
         with pytest.raises(ValueError, match="not found in project proj_default"):
             await svc.create_bulk("dec_missing_bulk", [])
 
-        assert await svc.db.fetchall(
-            """SELECT id FROM decision_options
+        assert (
+            await svc.db.fetchall(
+                """SELECT id FROM decision_options
                WHERE decision_id IN ('dec_foreign_create',
                                      'dec_missing_bulk')"""
-        ) == []
+            )
+            == []
+        )
 
     @pytest.mark.asyncio
     async def test_get_nonexistent_returns_none(self, svc_and_decision):
@@ -378,10 +401,11 @@ class TestMarkRecommended:
         real_execute = svc.db.execute
 
         async def fail_before_marking_target(sql, params=None):
-            if (
-                "UPDATE decision_options SET is_recommended = 1" in sql
-                and params == [replacement.id, dec_id, "proj_default"]
-            ):
+            if "UPDATE decision_options SET is_recommended = 1" in sql and params == [
+                replacement.id,
+                dec_id,
+                "proj_default",
+            ]:
                 raise RuntimeError("injected recommendation switch failure")
             return await real_execute(sql, params)
 
@@ -469,19 +493,17 @@ class TestMarkRecommended:
             rowcount = 0
 
         async def zero_row_switch(sql, params=None):
-            target_write = (
-                "UPDATE decision_options SET is_recommended = 1" in sql
-                and params
-                == [replacement.id, dec_id, "proj_default"]
-            )
+            target_write = "UPDATE decision_options SET is_recommended = 1" in sql and params == [
+                replacement.id,
+                dec_id,
+                "proj_default",
+            ]
             decision_write = (
                 "UPDATE decisions SET recommended_option_id = ?" in sql
                 and params
                 and params[0] == replacement.id
             )
-            if (
-                zero_row_at == "target" and target_write
-            ) or (
+            if (zero_row_at == "target" and target_write) or (
                 zero_row_at == "decision" and decision_write
             ):
                 return ZeroRowCursor()

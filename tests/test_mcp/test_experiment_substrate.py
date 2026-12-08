@@ -72,8 +72,7 @@ async def test_typed_reads_route_to_detail_and_filtered_list(
     await dispatch_query_typed(listed)
 
     experiment_requests = [
-        request for request in captured_requests
-        if request["path"].startswith("/api/experiment-")
+        request for request in captured_requests if request["path"].startswith("/api/experiment-")
     ]
     assert experiment_requests == [
         {
@@ -166,19 +165,11 @@ async def test_observation_value_contract_is_visible_before_execution() -> None:
     typed_schema = RecordExperimentObservationArgs.model_json_schema()
     properties = typed_schema["properties"]
 
-    assert "metric/comparison/test require one value" in properties["kind"][
-        "description"
-    ]
-    assert "Mutually exclusive with value_text" in properties["value_real"][
-        "description"
-    ]
-    assert "required for qualitative/failure" in properties["value_text"][
-        "description"
-    ]
+    assert "metric/comparison/test require one value" in properties["kind"]["description"]
+    assert "Mutually exclusive with value_text" in properties["value_real"]["description"]
+    assert "required for qualitative/failure" in properties["value_text"]["description"]
 
-    described = json.loads(
-        await server.rka_describe(operation="record_experiment_observation")
-    )
+    described = json.loads(await server.rka_describe(operation="record_experiment_observation"))
     assert "at most one of value_real and value_text" in described["notes"]
     assert "metric, comparison, and test require one" in described["notes"]
     assert "qualitative and failure require value_text" in described["notes"]

@@ -287,10 +287,13 @@ async def test_reference_member_delete_requires_matching_project_authorization(
            WHERE project_id = 'proj_default'"""
     )
 
-    assert await db.fetchone(
-        """SELECT id FROM manuscript_reference_members
+    assert (
+        await db.fetchone(
+            """SELECT id FROM manuscript_reference_members
            WHERE id = 'mrf_delete_guard'"""
-    ) is None
+        )
+        is None
+    )
     assert await db.fetchall("SELECT * FROM project_deletion_authorizations") == []
 
 

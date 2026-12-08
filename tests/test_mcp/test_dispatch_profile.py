@@ -37,9 +37,7 @@ pytestmark = pytest.mark.skipif(
     reason="RKA_COMPAT_OPERATIONS=1 is set; the default dispatch profile is not active",
 )
 
-NON_CORE = sorted(
-    op for op in OPERATIONS_SCHEMA if operation_contract_disposition(op) != CORE
-)
+NON_CORE = sorted(op for op in OPERATIONS_SCHEMA if operation_contract_disposition(op) != CORE)
 
 
 def compact(value) -> int:
@@ -49,8 +47,13 @@ def compact(value) -> int:
 async def startup_tools() -> dict[str, dict]:
     listed = await server.mcp.list_tools()
     startup = {
-        "rka_query", "rka_execute", "rka_describe", "rka_load_tools",
-        "rka_help", "rka_list_skills", "rka_read_skill",
+        "rka_query",
+        "rka_execute",
+        "rka_describe",
+        "rka_load_tools",
+        "rka_help",
+        "rka_list_skills",
+        "rka_read_skill",
     }
     return {
         tool.name: tool.model_dump(mode="json", by_alias=True, exclude_none=True)
@@ -77,7 +80,8 @@ async def test_default_profile_advertises_exactly_the_core_operations():
     tools = await startup_tools()
     for name in ("rka_query", "rka_execute"):
         expected = {
-            op for op, entry in OPERATIONS_SCHEMA.items()
+            op
+            for op, entry in OPERATIONS_SCHEMA.items()
             if entry["tool"] == name and operation_contract_disposition(op) == CORE
         }
         # Nested patch-operation models also carry an ``operation`` const.
@@ -112,8 +116,13 @@ async def test_hidden_operation_call_is_a_short_tool_error():
     request = types.CallToolRequest(
         params=types.CallToolRequestParams(
             name="rka_execute",
-            arguments={"args": {"operation": "create_manuscript", "project_id": "prj_x",
-                                "title": "synthetic"}},
+            arguments={
+                "args": {
+                    "operation": "create_manuscript",
+                    "project_id": "prj_x",
+                    "title": "synthetic",
+                }
+            },
         )
     )
     result = (await server.mcp._mcp_server.request_handlers[types.CallToolRequest](request)).root
@@ -127,14 +136,24 @@ async def test_hidden_operation_call_is_a_short_tool_error():
 async def test_core_operation_still_validates_in_the_default_profile():
     adapter = TypeAdapter(active_union(ExecuteArgsUnion, compat=False))
     parsed = adapter.validate_python(
-        {"operation": "resolve_contradiction", "project_id": "prj_x",
-         "cluster_id": "ecl_x", "resolution": "synthetic"}
+        {
+            "operation": "resolve_contradiction",
+            "project_id": "prj_x",
+            "cluster_id": "ecl_x",
+            "resolution": "synthetic",
+        }
     )
     assert parsed.operation == "resolve_contradiction"
     with pytest.raises(ValidationError):
-        adapter.validate_python({"operation": "review_cluster", "project_id": "prj_x",
-                                 "cluster_id": "ecl_x", "confidence": "confirmed",
-                                 "synthesis": "synthetic"})
+        adapter.validate_python(
+            {
+                "operation": "review_cluster",
+                "project_id": "prj_x",
+                "cluster_id": "ecl_x",
+                "confidence": "confirmed",
+                "synthesis": "synthetic",
+            }
+        )
 
 
 async def test_generated_titles_are_not_advertised_but_title_properties_are():

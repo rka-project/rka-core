@@ -410,7 +410,10 @@ _ID_ENTITY_TYPES = {
 _DIRECT_ID_COLUMNS = {
     "literature": ("id",),
     "missions": (
-        "id", "depends_on", "parent_mission_id", "motivated_by_decision",
+        "id",
+        "depends_on",
+        "parent_mission_id",
+        "motivated_by_decision",
         "linked_experiment_id",
     ),
     "decisions": (
@@ -730,6 +733,8 @@ _FK_COLUMNS: dict[str, set[str]] = {
     "topics": {"parent_id"},
     "entity_topics": {"topic_id"},
 }
+
+
 # Matches entity-ID-shaped tokens embedded in prose/JSON strings (lowercase
 # prefix + ULID-style Crockford-base32 tail). Deliberately permissive: a
 # match is only rewritten when it is a key in the pack's id_map, so false
@@ -755,7 +760,7 @@ def _restore_report_literals(original: str, remapped: str) -> str:
     if isinstance(old_refs, list) and isinstance(new_refs, list) and len(old_refs) == len(new_refs):
         for old_ref, new_ref in zip(old_refs, new_refs):
             if isinstance(old_ref, dict) and isinstance(new_ref, dict) and "path" in old_ref:
-                new_ref["path"] = old_ref["path"]   # artifact_id stays re-keyed
+                new_ref["path"] = old_ref["path"]  # artifact_id stays re-keyed
     old_meta, new_meta = before.get("executor_meta"), after.get("executor_meta")
     if isinstance(old_meta, dict) and isinstance(new_meta, dict):
         for key in ("commands_run", "session_id", "tool", "model"):
@@ -1143,9 +1148,14 @@ class KnowledgePackService(BaseService):
             # corruption. No project, artifact directory or DB write exists yet.
             await self._validate_import_rows(source_tables)
             from rka.services.pack_integrity import original_hash_issues, validate_references
+
             preflight_issues = original_hash_issues(source_tables, str(source_project["id"]))
-            preflight_issues += await validate_references(self.db, source_tables, str(source_project["id"]), _ENTITY_LINK_ENDPOINT_TABLES)
-            critical_preflight = [item for item in preflight_issues if item["severity"] == "critical"]
+            preflight_issues += await validate_references(
+                self.db, source_tables, str(source_project["id"]), _ENTITY_LINK_ENDPOINT_TABLES
+            )
+            critical_preflight = [
+                item for item in preflight_issues if item["severity"] == "critical"
+            ]
             if critical_preflight:
                 raise KnowledgePackIntegrityError(critical_preflight)
 
@@ -1286,9 +1296,7 @@ class KnowledgePackService(BaseService):
                         verify_managed_files=True,
                     )
                     critical = [
-                        issue
-                        for issue in integrity_issues
-                        if issue.get("severity") == "critical"
+                        issue for issue in integrity_issues if issue.get("severity") == "critical"
                     ]
                     if critical:
                         raise KnowledgePackIntegrityError(critical)
@@ -1299,8 +1307,11 @@ class KnowledgePackService(BaseService):
                     # defer_indexing remains accepted, but never runs inference.
                     lexical_count = await self.index_project(target_project_id)
                     from rka.services.import_indexing import ImportIndexing
+
                     indexing = await ImportIndexing(self.db).record(
-                        target_project_id, self.embeddings, lexical_count=lexical_count,
+                        target_project_id,
+                        self.embeddings,
+                        lexical_count=lexical_count,
                     )
             except BaseException:
                 if staging_project_root is not None and staging_project_root.exists():
@@ -1321,6 +1332,7 @@ class KnowledgePackService(BaseService):
 
     async def import_status(self, job_id=None):
         from rka.services.import_indexing import ImportIndexing
+
         return await ImportIndexing(self.db).status(job_id)
 
     async def _backfill_legacy_manuscripts(self, project_id: str) -> int:
@@ -1619,26 +1631,18 @@ class KnowledgePackService(BaseService):
             raise ValueError("Knowledge pack manifest tables must be an object")
         for table, rows in tables.items():
             if not isinstance(table, str) or not isinstance(rows, list):
-                raise ValueError(
-                    "Knowledge pack manifest table payloads must be arrays"
-                )
+                raise ValueError("Knowledge pack manifest table payloads must be arrays")
             for index, row in enumerate(rows):
                 if not isinstance(row, dict):
-                    raise ValueError(
-                        f"Knowledge pack {table}[{index}] must be an object"
-                    )
+                    raise ValueError(f"Knowledge pack {table}[{index}] must be an object")
         table_counts = manifest.get("table_counts")
         if pack_format == PACK_SCHEMA_VERSION and table_counts is None:
-            raise ValueError(
-                f"Knowledge pack format {PACK_SCHEMA_VERSION} requires table_counts"
-            )
+            raise ValueError(f"Knowledge pack format {PACK_SCHEMA_VERSION} requires table_counts")
         if table_counts is not None:
             if not isinstance(table_counts, dict):
                 raise ValueError("Knowledge pack table_counts must be an object")
             if set(table_counts) != set(tables):
-                raise ValueError(
-                    "Knowledge pack table_counts keys must match tables exactly"
-                )
+                raise ValueError("Knowledge pack table_counts keys must match tables exactly")
             for table, expected_count in table_counts.items():
                 if (
                     isinstance(expected_count, bool)
@@ -1789,9 +1793,7 @@ class KnowledgePackService(BaseService):
                     f"Knowledge pack registered source {source_id!r} content hash "
                     "does not match its artifact"
                 )
-            expected_manifest_hash = KnowledgePackService._registered_source_manifest_hash(
-                source
-            )
+            expected_manifest_hash = KnowledgePackService._registered_source_manifest_hash(source)
             if source.get("manifest_hash") != expected_manifest_hash:
                 raise ValueError(
                     f"Knowledge pack registered source {source_id!r} has an invalid manifest hash"
@@ -1878,9 +1880,7 @@ class KnowledgePackService(BaseService):
         raw_provenance = source.get("provenance") or "{}"
         try:
             provenance = (
-                json.loads(raw_provenance)
-                if isinstance(raw_provenance, str)
-                else raw_provenance
+                json.loads(raw_provenance) if isinstance(raw_provenance, str) else raw_provenance
             )
         except (TypeError, json.JSONDecodeError) as exc:
             raise ValueError("registered source provenance is not valid JSON") from exc
@@ -1942,14 +1942,10 @@ class KnowledgePackService(BaseService):
         """
 
         source_claims = {
-            str(row["id"]): row
-            for row in source_tables.get("claims", [])
-            if row.get("id")
+            str(row["id"]): row for row in source_tables.get("claims", []) if row.get("id")
         }
         remapped_claims = {
-            str(row["id"]): row
-            for row in remapped_tables.get("claims", [])
-            if row.get("id")
+            str(row["id"]): row for row in remapped_tables.get("claims", []) if row.get("id")
         }
         source_scopes = source_tables.get("claim_scope_versions", [])
         remapped_scopes = remapped_tables.get("claim_scope_versions", [])
@@ -1961,8 +1957,8 @@ class KnowledgePackService(BaseService):
             source_hash = KnowledgePackService._claim_scope_content_hash(source_claim)
             if source_scope.get("claim_content_hash") != source_hash:
                 continue
-            remapped_scope["claim_content_hash"] = (
-                KnowledgePackService._claim_scope_content_hash(remapped_claim)
+            remapped_scope["claim_content_hash"] = KnowledgePackService._claim_scope_content_hash(
+                remapped_claim
             )
 
     @staticmethod
@@ -1993,7 +1989,9 @@ class KnowledgePackService(BaseService):
         target_project_id: str,
     ) -> dict[str, Any]:
         remapped = dict(row)
-        if "project_id" in remapped or "project_id" in getattr(self, "_import_table_columns_cache", {}).get(table, ()):
+        if "project_id" in remapped or "project_id" in getattr(
+            self, "_import_table_columns_cache", {}
+        ).get(table, ()):
             remapped["project_id"] = target_project_id
         if table == "qa_logs":
             remapped.pop("project_id", None)
@@ -2013,15 +2011,25 @@ class KnowledgePackService(BaseService):
 
         for column in _JSON_ID_COLUMNS.get(table, ()):
             if remapped.get(column):
-                if table == "manuscript_unit_outline_profiles" and column in {"figure_intentions", "table_intentions", "citation_intentions"}:
+                if table == "manuscript_unit_outline_profiles" and column in {
+                    "figure_intentions",
+                    "table_intentions",
+                    "citation_intentions",
+                }:
                     # These three legacy fields explicitly contain prose ID
                     # references. Keep that contract, without treating arbitrary
                     # nested config/environment/provider strings as references.
                     intentions = json.loads(remapped[column])
-                    remapped[column] = json.dumps([
-                        _EMBEDDED_ID_RE.sub(lambda match: id_map.get(match.group(0), match.group(0)), item)
-                        if isinstance(item, str) else item for item in intentions
-                    ])
+                    remapped[column] = json.dumps(
+                        [
+                            _EMBEDDED_ID_RE.sub(
+                                lambda match: id_map.get(match.group(0), match.group(0)), item
+                            )
+                            if isinstance(item, str)
+                            else item
+                            for item in intentions
+                        ]
+                    )
                 elif table == "reference_validation_attestations" and column == "full_json_payload":
                     remapped[column] = self._rewrite_reference_validation_payload(
                         remapped[column],
@@ -2035,7 +2043,18 @@ class KnowledgePackService(BaseService):
                         id_map=id_map,
                         source_project_id=source_project_id,
                         target_project_id=target_project_id,
-                        reference_list=column in {"related_decisions", "related_missions", "related_literature", "related_journal", "disconfirming_claim_ids", "entry_ids", "source_refs", "sources", "node_refs"},
+                        reference_list=column
+                        in {
+                            "related_decisions",
+                            "related_missions",
+                            "related_literature",
+                            "related_journal",
+                            "disconfirming_claim_ids",
+                            "entry_ids",
+                            "source_refs",
+                            "sources",
+                            "node_refs",
+                        },
                     )
 
         # Final pass: rewrite entity IDs EMBEDDED IN PROSE (rationale text
@@ -2077,10 +2096,15 @@ class KnowledgePackService(BaseService):
                     for unit in units:
                         if not isinstance(unit, dict):
                             continue
-                        for field in ("figure_intentions", "table_intentions", "citation_intentions"):
+                        for field in (
+                            "figure_intentions",
+                            "table_intentions",
+                            "citation_intentions",
+                        ):
                             if isinstance(unit.get(field), str):
                                 unit[field] = _EMBEDDED_ID_RE.sub(
-                                    lambda match: id_map.get(match.group(0), match.group(0)), unit[field]
+                                    lambda match: id_map.get(match.group(0), match.group(0)),
+                                    unit[field],
                                 )
                 encoded_components = json.dumps(
                     checkpoint_snapshot["components"],
@@ -2088,9 +2112,7 @@ class KnowledgePackService(BaseService):
                     separators=(",", ":"),
                     default=str,
                 ).encode()
-                checkpoint_snapshot["sha256"] = hashlib.sha256(
-                    encoded_components
-                ).hexdigest()
+                checkpoint_snapshot["sha256"] = hashlib.sha256(encoded_components).hexdigest()
                 remapped["dependency_snapshot"] = json.dumps(checkpoint_snapshot)
 
         if table == "semantic_patch_context_manifests":
@@ -2160,14 +2182,24 @@ class KnowledgePackService(BaseService):
         # Only declared runtime exclusions may lose a live FK. All required
         # references were validated against the source pack before re-keying.
         from rka.services.pack_integrity import EXCLUDED_FOREIGN_KEYS
+
         if (table, column) in EXCLUDED_FOREIGN_KEYS:
             return None
         if column in _FK_COLUMNS.get(table, set()):
-            raise KnowledgePackIntegrityError([{
-                "category": "missing_pack_reference", "severity": "critical", "count": 1,
-                "ids": [str(value)], "table": table, "column": column,
-                "description": "Required reference is absent from the source pack", "fix_action": "Restore the referenced record",
-            }])
+            raise KnowledgePackIntegrityError(
+                [
+                    {
+                        "category": "missing_pack_reference",
+                        "severity": "critical",
+                        "count": 1,
+                        "ids": [str(value)],
+                        "table": table,
+                        "column": column,
+                        "description": "Required reference is absent from the source pack",
+                        "fix_action": "Restore the referenced record",
+                    }
+                ]
+            )
         return value
 
     def _rewrite_json_refs(
@@ -2185,7 +2217,9 @@ class KnowledgePackService(BaseService):
             payload = json.loads(value)
         except json.JSONDecodeError:
             return value
-        rewritten = self._rewrite_nested_refs(payload, id_map, source_project_id, target_project_id, reference_position=reference_list)
+        rewritten = self._rewrite_nested_refs(
+            payload, id_map, source_project_id, target_project_id, reference_position=reference_list
+        )
         return json.dumps(rewritten)
 
     def _rewrite_reference_validation_payload(
@@ -2238,7 +2272,8 @@ class KnowledgePackService(BaseService):
         id_map: dict[str, str],
         source_project_id: str,
         target_project_id: str,
-        *, reference_position: bool = False,
+        *,
+        reference_position: bool = False,
     ) -> Any:
         if isinstance(value, str):
             if not reference_position:
@@ -2251,23 +2286,75 @@ class KnowledgePackService(BaseService):
             return value
         if isinstance(value, list):
             return [
-                self._rewrite_nested_refs(item, id_map, source_project_id, target_project_id, reference_position=reference_position)
+                self._rewrite_nested_refs(
+                    item,
+                    id_map,
+                    source_project_id,
+                    target_project_id,
+                    reference_position=reference_position,
+                )
                 for item in value
             ]
         if isinstance(value, dict):
             return {
-                key: self._rewrite_nested_refs(item, id_map, source_project_id, target_project_id,
-                    reference_position=key in {name for columns in _DIRECT_ID_COLUMNS.values() for name in columns} | {
-                        "id", "project_id", "entity_id", "target_id", "source_id", "source", "target",
-                        "journal_id", "source_entry_id", "decision_id", "old_decision_id", "new_decision_id",
-                        "claim_id", "claim_ids", "cluster_id", "mission_id", "manuscript_id", "unit_id",
-                        "artifact_id", "candidate_id", "branch_id", "version_id", "observation_id", "run_id",
-                        "literature_id", "citation_id", "context_manifest_id", "proposal_id", "dependency_id",
-                        "source_claim_id", "target_claim_id", "related_decisions", "related_journal", "related_missions",
-                        "related_literature", "disconfirming_claim_ids", "source_refs", "node_refs", "entry_ids",
-                        "affected_entries", "parent_id", "superseded_by", "supersedes", "successor_id",
-                        "artifact_version_id", "hook_id", "evidence_ids", "unratified_claim_id",
-                    })
+                key: self._rewrite_nested_refs(
+                    item,
+                    id_map,
+                    source_project_id,
+                    target_project_id,
+                    reference_position=key
+                    in {name for columns in _DIRECT_ID_COLUMNS.values() for name in columns}
+                    | {
+                        "id",
+                        "project_id",
+                        "entity_id",
+                        "target_id",
+                        "source_id",
+                        "source",
+                        "target",
+                        "journal_id",
+                        "source_entry_id",
+                        "decision_id",
+                        "old_decision_id",
+                        "new_decision_id",
+                        "claim_id",
+                        "claim_ids",
+                        "cluster_id",
+                        "mission_id",
+                        "manuscript_id",
+                        "unit_id",
+                        "artifact_id",
+                        "candidate_id",
+                        "branch_id",
+                        "version_id",
+                        "observation_id",
+                        "run_id",
+                        "literature_id",
+                        "citation_id",
+                        "context_manifest_id",
+                        "proposal_id",
+                        "dependency_id",
+                        "source_claim_id",
+                        "target_claim_id",
+                        "related_decisions",
+                        "related_journal",
+                        "related_missions",
+                        "related_literature",
+                        "disconfirming_claim_ids",
+                        "source_refs",
+                        "node_refs",
+                        "entry_ids",
+                        "affected_entries",
+                        "parent_id",
+                        "superseded_by",
+                        "supersedes",
+                        "successor_id",
+                        "artifact_version_id",
+                        "hook_id",
+                        "evidence_ids",
+                        "unratified_claim_id",
+                    },
+                )
                 for key, item in value.items()
             }
         return value
@@ -2855,13 +2942,16 @@ class KnowledgePackService(BaseService):
             [pid, pid],
         )
         if invalid_attribution:
-            issues.append({
-                "category": "journal_attribution_history_invalid", "severity": "critical",
-                "count": len(invalid_attribution),
-                "ids": [row["id"] for row in invalid_attribution[:10]],
-                "description": "Journal attribution revision chain or current head is inconsistent",
-                "fix_action": "Restore attribution and immutable history from a trusted pack",
-            })
+            issues.append(
+                {
+                    "category": "journal_attribution_history_invalid",
+                    "severity": "critical",
+                    "count": len(invalid_attribution),
+                    "ids": [row["id"] for row in invalid_attribution[:10]],
+                    "description": "Journal attribution revision chain or current head is inconsistent",
+                    "fix_action": "Restore attribution and immutable history from a trusted pack",
+                }
+            )
 
         source_rows = await self.db.fetchall(
             """SELECT source.*, artifact.content_hash AS artifact_content_hash,
@@ -4047,11 +4137,7 @@ class KnowledgePackService(BaseService):
                 # the same ids, so the check works whether or not the
                 # extension is present — an integrity check that cannot look
                 # must not report "no problem".
-                target = (
-                    f"{index_table}_rowids"
-                    if index_table.startswith("vec_")
-                    else index_table
-                )
+                target = f"{index_table}_rowids" if index_table.startswith("vec_") else index_table
                 try:
                     rows = await self.db.fetchall(
                         f"""SELECT id FROM {target}
@@ -4102,31 +4188,35 @@ class KnowledgePackService(BaseService):
         ):
             if found:
                 found = list(dict.fromkeys(found))
-                issues.append({
-                    "category": cat,
-                    "severity": self._severity_for(cat),
-                    "count": len(found),
-                    "ids": found[:10],
-                    "description": (
-                        f"{what} whose entity no longer exists; they occupy "
-                        "index storage and indicate incomplete cleanup"
-                    ),
-                    "fix_action": f"Delete them, then repopulate with {fix}",
-                })
+                issues.append(
+                    {
+                        "category": cat,
+                        "severity": self._severity_for(cat),
+                        "count": len(found),
+                        "ids": found[:10],
+                        "description": (
+                            f"{what} whose entity no longer exists; they occupy "
+                            "index storage and indicate incomplete cleanup"
+                        ),
+                        "fix_action": f"Delete them, then repopulate with {fix}",
+                    }
+                )
 
         if unreadable:
             cat = "index_check_incomplete"
-            issues.append({
-                "category": cat,
-                "severity": self._severity_for(cat),
-                "count": len(unreadable),
-                "ids": unreadable[:10],
-                "description": (
-                    "index tables this check could not read, so their "
-                    "contents are unverified rather than known-good"
-                ),
-                "fix_action": "Apply pending migrations, then re-run",
-            })
+            issues.append(
+                {
+                    "category": cat,
+                    "severity": self._severity_for(cat),
+                    "count": len(unreadable),
+                    "ids": unreadable[:10],
+                    "description": (
+                        "index tables this check could not read, so their "
+                        "contents are unverified rather than known-good"
+                    ),
+                    "fix_action": "Apply pending migrations, then re-run",
+                }
+            )
 
         stranded: list[str] = []
         for source, _ in self._INDEX_SOURCES:
@@ -4143,20 +4233,22 @@ class KnowledgePackService(BaseService):
 
         if stranded:
             cat = "stranded_entities"
-            issues.append({
-                "category": cat,
-                "severity": self._severity_for(cat),
-                "count": len(stranded),
-                "ids": stranded[:10],
-                "description": (
-                    "entities whose project row is gone; they exist in the "
-                    "database and no API path can read them"
-                ),
-                "fix_action": (
-                    "Re-home them to a live project, or recreate the projects "
-                    "row. Do not purge — this is real content"
-                ),
-            })
+            issues.append(
+                {
+                    "category": cat,
+                    "severity": self._severity_for(cat),
+                    "count": len(stranded),
+                    "ids": stranded[:10],
+                    "description": (
+                        "entities whose project row is gone; they exist in the "
+                        "database and no API path can read them"
+                    ),
+                    "fix_action": (
+                        "Re-home them to a live project, or recreate the projects "
+                        "row. Do not purge — this is real content"
+                    ),
+                }
+            )
 
         for issue in issues:
             issue["scope"] = "database"

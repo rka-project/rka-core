@@ -90,7 +90,8 @@ class HooksService(BaseService):
         )
         await self.db.commit()
         row = await self.db.fetchone(
-            "SELECT * FROM hooks WHERE id = ?", [hook_id],
+            "SELECT * FROM hooks WHERE id = ?",
+            [hook_id],
         )
         return _row_to_hook(row)
 
@@ -162,7 +163,7 @@ class HooksService(BaseService):
             params.append(status)
         rows = await self.db.fetchall(
             f"""SELECT * FROM hook_executions
-                WHERE {' AND '.join(clauses)}
+                WHERE {" AND ".join(clauses)}
                 ORDER BY fired_at DESC LIMIT ?""",
             params + [limit],
         )
@@ -185,7 +186,7 @@ class HooksService(BaseService):
             params.append(since)
         rows = await self.db.fetchall(
             f"""SELECT * FROM brain_notifications
-                WHERE {' AND '.join(clauses)}
+                WHERE {" AND ".join(clauses)}
                 ORDER BY created_at DESC LIMIT ?""",
             params + [limit],
         )

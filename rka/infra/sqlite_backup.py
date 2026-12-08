@@ -44,8 +44,9 @@ def protected_sqlite_runtime_paths(source: str | Path) -> frozenset[Path]:
 def is_protected_sqlite_path(source: str | Path, target: str | Path) -> bool:
     """Protect both SQLite sidecars and the entire admission/recovery namespace."""
     resolved = Path(target).expanduser().resolve()
-    return (resolved in protected_sqlite_runtime_paths(source)
-            or resolved.is_relative_to(lock_directory(source)))
+    return resolved in protected_sqlite_runtime_paths(source) or resolved.is_relative_to(
+        lock_directory(source)
+    )
 
 
 def backup_sqlite_database(
@@ -61,7 +62,7 @@ def backup_sqlite_database(
         maintenance_lease.assert_owner(source_path)
     elif Path(destination).expanduser().resolve().is_relative_to(lock_directory(source_path)):
         raise ValueError("Backup destination must not replace database runtime files")
-    with (nullcontext() if maintenance_lease is not None else RuntimeLease(source_path)):
+    with nullcontext() if maintenance_lease is not None else RuntimeLease(source_path):
         return _backup_sqlite_database(source, destination)
 
 
@@ -99,9 +100,7 @@ def _backup_sqlite_database(source, destination) -> SQLiteBackupResult:
     try:
         source_uri = f"{source_path.as_uri()}?mode=ro"
         with (
-            closing(
-                sqlite3.connect(source_uri, uri=True, timeout=30)
-            ) as source_connection,
+            closing(sqlite3.connect(source_uri, uri=True, timeout=30)) as source_connection,
             closing(sqlite3.connect(temporary_path)) as destination_connection,
         ):
             source_connection.execute("PRAGMA query_only = ON")
@@ -119,20 +118,15 @@ def _backup_sqlite_database(source, destination) -> SQLiteBackupResult:
                     f"Backup could not enter portable DELETE journal mode: {journal_mode}"
                 )
             integrity_rows = [
-                str(row[0])
-                for row in destination_connection.execute("PRAGMA integrity_check")
+                str(row[0]) for row in destination_connection.execute("PRAGMA integrity_check")
             ]
             if integrity_rows != ["ok"]:
                 details = "; ".join(integrity_rows[:5])
-                raise sqlite3.DatabaseError(
-                    f"Backup failed SQLite integrity_check: {details}"
-                )
+                raise sqlite3.DatabaseError(f"Backup failed SQLite integrity_check: {details}")
             foreign_key_violations = sum(
                 1 for _row in destination_connection.execute("PRAGMA foreign_key_check")
             )
-            page_count = int(
-                destination_connection.execute("PRAGMA page_count").fetchone()[0]
-            )
+            page_count = int(destination_connection.execute("PRAGMA page_count").fetchone()[0])
 
         os.chmod(temporary_path, 0o600)
         fsync_file(temporary_path)

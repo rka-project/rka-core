@@ -34,8 +34,7 @@ from rka.services.search import SearchHit, SearchService
 
 async def _project(db: Database, pid: str) -> None:
     await db.execute(
-        "INSERT OR IGNORE INTO projects (id, name, description, created_by) "
-        "VALUES (?, ?, ?, ?)",
+        "INSERT OR IGNORE INTO projects (id, name, description, created_by) VALUES (?, ?, ?, ?)",
         [pid, pid, pid, "system"],
     )
     await db.commit()
@@ -125,7 +124,9 @@ class TestWideningTheLimitCannotLoseAnAnswer:
 
         await _entry(db, "prj_m", "jrn_needle", "identifier vorplezium appears here")
         await emb.store_embedding(
-            "journal", "jrn_needle", "identifier vorplezium appears here",
+            "journal",
+            "jrn_needle",
+            "identifier vorplezium appears here",
             project_id="prj_m",
         )
         # Must exceed 2 * the largest limit below, or the vector branch is
@@ -141,18 +142,14 @@ class TestWideningTheLimitCannotLoseAnAnswer:
             ids = [h.entity_id for h in await svc.search("vorplezium", limit=limit)]
             ranks[limit] = ids.index("jrn_needle") + 1 if "jrn_needle" in ids else None
 
-        assert all(r is not None for r in ranks.values()), (
-            f"the answer disappeared: {ranks}"
-        )
+        assert all(r is not None for r in ranks.values()), f"the answer disappeared: {ranks}"
         # Non-INCREASING: a bigger limit may improve the rank or leave it
         # alone, never worsen it. Asserting the list is sorted ascending — my
         # first attempt — is satisfied by exactly the degradation it was
         # meant to catch, since [1, 1, 1, 6] is already in ascending order.
         ordered = sorted(ranks)
         offenders = [
-            (a, ranks[a], b, ranks[b])
-            for a, b in zip(ordered, ordered[1:])
-            if ranks[b] > ranks[a]
+            (a, ranks[a], b, ranks[b]) for a, b in zip(ordered, ordered[1:]) if ranks[b] > ranks[a]
         ]
         assert not offenders, (
             f"rank degraded as the limit grew: {ranks} — widening a cap made "
@@ -172,10 +169,12 @@ class TestARetiredEntityRanksBelowItsReplacement:
 
     def test_retired_hits_sort_after_current_ones(self):
         hits = [
-            SearchHit(entity_type="decision", entity_id="old", title="", snippet="",
-                      status="superseded"),
-            SearchHit(entity_type="decision", entity_id="new", title="", snippet="",
-                      status="active"),
+            SearchHit(
+                entity_type="decision", entity_id="old", title="", snippet="", status="superseded"
+            ),
+            SearchHit(
+                entity_type="decision", entity_id="new", title="", snippet="", status="active"
+            ),
         ]
         assert [h.entity_id for h in SearchService._current_first(hits)] == ["new", "old"]
 
@@ -186,16 +185,23 @@ class TestARetiredEntityRanksBelowItsReplacement:
             for i in range(5)
         ]
         assert [h.entity_id for h in SearchService._current_first(hits)] == [
-            "a0", "a1", "a2", "a3", "a4",
+            "a0",
+            "a1",
+            "a2",
+            "a3",
+            "a4",
         ]
 
     def test_every_currency_signal_demotes(self):
-        for field, value in (("status", "superseded"),
-                             ("superseded_by", "dec_new"),
-                             ("stale", True)):
+        for field, value in (
+            ("status", "superseded"),
+            ("superseded_by", "dec_new"),
+            ("stale", True),
+        ):
             hits = [
-                SearchHit(entity_type="claim", entity_id="retired", title="",
-                          snippet="", **{field: value}),
+                SearchHit(
+                    entity_type="claim", entity_id="retired", title="", snippet="", **{field: value}
+                ),
                 SearchHit(entity_type="claim", entity_id="current", title="", snippet=""),
             ]
             order = [h.entity_id for h in SearchService._current_first(hits)]

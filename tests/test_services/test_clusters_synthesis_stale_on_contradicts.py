@@ -46,16 +46,28 @@ async def cluster_with_member_claims(db: Database):
     claims_svc = ClaimService(db, project_id=PROJECT_ID)
 
     # 2 member claims
-    c1 = await claims_svc.create(ClaimCreate(
-        source_entry_id=entry.id, claim_type="evidence", content="Member claim 1.",
-    ))
-    c2 = await claims_svc.create(ClaimCreate(
-        source_entry_id=entry.id, claim_type="evidence", content="Member claim 2.",
-    ))
+    c1 = await claims_svc.create(
+        ClaimCreate(
+            source_entry_id=entry.id,
+            claim_type="evidence",
+            content="Member claim 1.",
+        )
+    )
+    c2 = await claims_svc.create(
+        ClaimCreate(
+            source_entry_id=entry.id,
+            claim_type="evidence",
+            content="Member claim 2.",
+        )
+    )
     # 1 external claim (not in cluster)
-    c_ext = await claims_svc.create(ClaimCreate(
-        source_entry_id=entry.id, claim_type="evidence", content="External contradicting claim.",
-    ))
+    c_ext = await claims_svc.create(
+        ClaimCreate(
+            source_entry_id=entry.id,
+            claim_type="evidence",
+            content="External contradicting claim.",
+        )
+    )
 
     # Create a cluster directly via SQL (no public ClusterService.create here; minimal-diff fixture).
     cluster_id = "ecl_test_synthesis_stale_001"
@@ -73,12 +85,22 @@ async def cluster_with_member_claims(db: Database):
 
     # Wire member_of edges via the same generic create_edge path (so
     # claim_count gets bumped by the engine, not by the test).
-    await claims_svc.create_edge(ClaimEdgeCreate(
-        source_claim_id=c1.id, cluster_id=cluster_id, relation="member_of", confidence=1.0,
-    ))
-    await claims_svc.create_edge(ClaimEdgeCreate(
-        source_claim_id=c2.id, cluster_id=cluster_id, relation="member_of", confidence=1.0,
-    ))
+    await claims_svc.create_edge(
+        ClaimEdgeCreate(
+            source_claim_id=c1.id,
+            cluster_id=cluster_id,
+            relation="member_of",
+            confidence=1.0,
+        )
+    )
+    await claims_svc.create_edge(
+        ClaimEdgeCreate(
+            source_claim_id=c2.id,
+            cluster_id=cluster_id,
+            relation="member_of",
+            confidence=1.0,
+        )
+    )
 
     return {
         "db": db,
@@ -108,12 +130,14 @@ class TestSynthesisStaleOnContradicts:
         """Inserting a contradicts edge from a cluster member to an external claim
         sets needs_reprocessing=1 on the cluster."""
         f = cluster_with_member_claims
-        await f["claims_svc"].create_edge(ClaimEdgeCreate(
-            source_claim_id=f["member_claim_id"],
-            target_claim_id=f["external_claim_id"],
-            relation="contradicts",
-            confidence=0.8,
-        ))
+        await f["claims_svc"].create_edge(
+            ClaimEdgeCreate(
+                source_claim_id=f["member_claim_id"],
+                target_claim_id=f["external_claim_id"],
+                relation="contradicts",
+                confidence=0.8,
+            )
+        )
         flag = await _get_needs_reprocessing(f["db"], f["cluster_id"])
         assert flag == 1, "Contradicts edge from cluster member must flag cluster."
 
@@ -121,12 +145,14 @@ class TestSynthesisStaleOnContradicts:
         """Direction-symmetric: contradicts edge from external claim TO a cluster
         member also flags the cluster (the helper checks both endpoints)."""
         f = cluster_with_member_claims
-        await f["claims_svc"].create_edge(ClaimEdgeCreate(
-            source_claim_id=f["external_claim_id"],
-            target_claim_id=f["member_claim_id"],
-            relation="contradicts",
-            confidence=0.8,
-        ))
+        await f["claims_svc"].create_edge(
+            ClaimEdgeCreate(
+                source_claim_id=f["external_claim_id"],
+                target_claim_id=f["member_claim_id"],
+                relation="contradicts",
+                confidence=0.8,
+            )
+        )
         flag = await _get_needs_reprocessing(f["db"], f["cluster_id"])
         assert flag == 1, "Contradicts edge into cluster member must also flag cluster (symmetric)."
 
@@ -134,12 +160,14 @@ class TestSynthesisStaleOnContradicts:
         """Negative case: supports edges (also between cluster members) do NOT
         set needs_reprocessing — only contradicts does."""
         f = cluster_with_member_claims
-        await f["claims_svc"].create_edge(ClaimEdgeCreate(
-            source_claim_id=f["member_claim_id"],
-            target_claim_id=f["external_claim_id"],
-            relation="supports",
-            confidence=0.8,
-        ))
+        await f["claims_svc"].create_edge(
+            ClaimEdgeCreate(
+                source_claim_id=f["member_claim_id"],
+                target_claim_id=f["external_claim_id"],
+                relation="supports",
+                confidence=0.8,
+            )
+        )
         flag = await _get_needs_reprocessing(f["db"], f["cluster_id"])
         assert flag == 0, "Supports edges must not flag the cluster."
 
@@ -147,11 +175,13 @@ class TestSynthesisStaleOnContradicts:
         """Atypical-but-schema-allowed: contradicts edge with cluster_id directly
         set rather than resolving via member_of."""
         f = cluster_with_member_claims
-        await f["claims_svc"].create_edge(ClaimEdgeCreate(
-            source_claim_id=f["external_claim_id"],
-            cluster_id=f["cluster_id"],
-            relation="contradicts",
-            confidence=0.8,
-        ))
+        await f["claims_svc"].create_edge(
+            ClaimEdgeCreate(
+                source_claim_id=f["external_claim_id"],
+                cluster_id=f["cluster_id"],
+                relation="contradicts",
+                confidence=0.8,
+            )
+        )
         flag = await _get_needs_reprocessing(f["db"], f["cluster_id"])
         assert flag == 1, "Contradicts with direct cluster_id must flag the cluster."

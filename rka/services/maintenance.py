@@ -34,11 +34,14 @@ class MaintenanceService(BaseService):
             counts = await self._get_backlog_counts()
         top = sorted(
             [{"name": k, "count": v} for k, v in counts.items() if v > 0],
-            key=lambda d: d["count"], reverse=True,
+            key=lambda d: d["count"],
+            reverse=True,
         )[:3]
         return {
-            "total_items": sum(counts.values()), "top_categories": top,
-            "scope": "project", "project_id": self.project_id,
+            "total_items": sum(counts.values()),
+            "top_categories": top,
+            "scope": "project",
+            "project_id": self.project_id,
             "count_unit": "issue_occurrences",
             "advisory_limits": dict(self._ADVISORY_LIMITS),
         }
@@ -159,7 +162,10 @@ class MaintenanceService(BaseService):
         )
 
         from rka.services.lifecycle import DirectiveDependencyService
-        counts["directive_dependency_gaps"] = (await DirectiveDependencyService(self.db, project_id=pid).review_candidates())["count"]
+
+        counts["directive_dependency_gaps"] = (
+            await DirectiveDependencyService(self.db, project_id=pid).review_candidates()
+        )["count"]
         return counts
 
     async def get_pending_maintenance(self, *, limit: int = 50, offset: int = 0) -> dict[str, Any]:
@@ -188,7 +194,10 @@ class MaintenanceService(BaseService):
         stale_clusters = await self._stale_clusters(pid, **page)
 
         from rka.services.lifecycle import DirectiveDependencyService
-        directive_dependencies = await DirectiveDependencyService(self.db, project_id=pid).review_candidates()
+
+        directive_dependencies = await DirectiveDependencyService(
+            self.db, project_id=pid
+        ).review_candidates()
         categories = {
             "directive_dependency_gaps": directive_dependencies,
             "entries_without_tags": entries_without_tags,
@@ -209,32 +218,43 @@ class MaintenanceService(BaseService):
             if name == "directive_dependency_gaps":
                 # One directive can have multiple dependency issues. Page the
                 # pairs, not the deduplicated IDs, to avoid losing candidates.
-                candidates = category["candidates"][offset:offset + limit]
+                candidates = category["candidates"][offset : offset + limit]
                 category["candidates"] = candidates
                 category["ids"] = sorted({row["id"] for row in candidates})
                 returned = len(candidates)
             else:
                 if name == "missions_without_upstream_gate":
-                    category["ids"] = category["ids"][offset:offset + limit]
+                    category["ids"] = category["ids"][offset : offset + limit]
                 returned = len(category["ids"])
-            category.update({
-                "count": counts[name], "category_total": counts[name],
-                "returned_count": returned, "limit": limit, "offset": offset,
-                "has_more": offset + returned < counts[name],
-                "scope": "project", "count_unit": "issue_occurrences",
-            })
+            category.update(
+                {
+                    "count": counts[name],
+                    "category_total": counts[name],
+                    "returned_count": returned,
+                    "limit": limit,
+                    "offset": offset,
+                    "has_more": offset + returned < counts[name],
+                    "scope": "project",
+                    "count_unit": "issue_occurrences",
+                }
+            )
             category["next_offset"] = offset + returned if category["has_more"] else None
             if name in self._ADVISORY_LIMITS:
                 category["advisory_limit"] = self._ADVISORY_LIMITS[name]
         total_items = sum(counts.values())
-        estimated_tool_calls = sum(c["fix_calls_per_item"] * c["count"] for c in categories.values())
+        estimated_tool_calls = sum(
+            c["fix_calls_per_item"] * c["count"] for c in categories.values()
+        )
 
         return {
             "embedding_index": await self._embedding_coverage(pid),
             "total_items": total_items,
             "returned_count": sum(c["returned_count"] for c in categories.values()),
-            "scope": "project", "project_id": pid,
-            "count_unit": "issue_occurrences", "limit": limit, "offset": offset,
+            "scope": "project",
+            "project_id": pid,
+            "count_unit": "issue_occurrences",
+            "limit": limit,
+            "offset": offset,
             "has_more": any(c["has_more"] for c in categories.values()),
             "advisory_limits": dict(self._ADVISORY_LIMITS),
             "estimated_tool_calls": estimated_tool_calls,
@@ -343,7 +363,9 @@ class MaintenanceService(BaseService):
             "fix_calls_per_item": 2,
         }
 
-    async def _clusters_needing_synthesis(self, pid: str, *, limit: int = 50, offset: int = 0) -> dict:
+    async def _clusters_needing_synthesis(
+        self, pid: str, *, limit: int = 50, offset: int = 0
+    ) -> dict:
         # Surfaces both: (a) clusters with claims but no synthesis yet, and
         # (b) clusters whose existing synthesis was invalidated by a downstream
         # event (e.g. a contradicts edge inserted between cluster members; see
@@ -385,7 +407,9 @@ class MaintenanceService(BaseService):
             "fix_calls_per_item": 1,
         }
 
-    async def _entries_missing_cross_refs(self, pid: str, *, limit: int = 50, offset: int = 0) -> dict:
+    async def _entries_missing_cross_refs(
+        self, pid: str, *, limit: int = 50, offset: int = 0
+    ) -> dict:
         rows = await self.db.fetchall(
             """SELECT j.id FROM journal j
                WHERE j.project_id = ?
@@ -410,7 +434,9 @@ class MaintenanceService(BaseService):
             "fix_calls_per_item": 1,
         }
 
-    async def _decisions_without_justified_by(self, pid: str, *, limit: int = 50, offset: int = 0) -> dict:
+    async def _decisions_without_justified_by(
+        self, pid: str, *, limit: int = 50, offset: int = 0
+    ) -> dict:
         rows = await self.db.fetchall(
             """SELECT d.id FROM decisions d
                WHERE d.project_id = ?
@@ -431,7 +457,9 @@ class MaintenanceService(BaseService):
             "fix_calls_per_item": 1,
         }
 
-    async def _missions_without_motivated_by(self, pid: str, *, limit: int = 50, offset: int = 0) -> dict:
+    async def _missions_without_motivated_by(
+        self, pid: str, *, limit: int = 50, offset: int = 0
+    ) -> dict:
         # Affordance F (Mission B / mis_01KR209WY4M6WQFEXRH79KC2ZF):
         # explained-gap suppression. A mission tagged 'motivated-by-explained'
         # opts out of this advisory category — used for missions whose
@@ -483,7 +511,7 @@ class MaintenanceService(BaseService):
     async def _stale_claims(self, pid: str, *, limit: int = 50, offset: int = 0) -> dict:
         rows = await self.db.fetchall(
             f"""SELECT id FROM claims
-               WHERE project_id = ? AND {pending_review_sql('claim')}
+               WHERE project_id = ? AND {pending_review_sql("claim")}
                ORDER BY updated_at DESC, id LIMIT ? OFFSET ?""",
             [pid, limit, offset],
         )
@@ -498,7 +526,7 @@ class MaintenanceService(BaseService):
     async def _stale_clusters(self, pid: str, *, limit: int = 50, offset: int = 0) -> dict:
         rows = await self.db.fetchall(
             f"""SELECT id FROM evidence_clusters
-               WHERE project_id = ? AND {pending_review_sql('cluster')}
+               WHERE project_id = ? AND {pending_review_sql("cluster")}
                ORDER BY updated_at DESC, id LIMIT ? OFFSET ?""",
             [pid, limit, offset],
         )
@@ -535,7 +563,8 @@ class MaintenanceService(BaseService):
         )
         if not candidates:
             return {
-                "count": 0, "ids": [],
+                "count": 0,
+                "ids": [],
                 "description": "Missions whose motivated_by_decision parent chain has no 'gate'-tagged ancestor",
                 "fix_action": "Tag the relevant decision with 'gate' or revisit motivated_by_decision",
                 "fix_calls_per_item": 1,
@@ -614,34 +643,37 @@ class MaintenanceService(BaseService):
 
         # --- provenance coverage ---
         dec_total = await _one(
-            "SELECT COUNT(*) FROM decisions WHERE project_id = ? AND status != 'superseded'",
-            [pid])
+            "SELECT COUNT(*) FROM decisions WHERE project_id = ? AND status != 'superseded'", [pid]
+        )
         dec_justified = await _one(
             """SELECT COUNT(DISTINCT d.id) FROM decisions d
                WHERE d.project_id = ? AND d.status != 'superseded' AND (
                  (d.related_journal IS NOT NULL AND d.related_journal NOT IN ('[]',''))
                  OR EXISTS (SELECT 1 FROM entity_links el WHERE el.project_id = d.project_id
                             AND el.source_id = d.id AND el.link_type = 'justified_by'))""",
-            [pid])
-        mis_total = await _one(
-            "SELECT COUNT(*) FROM missions WHERE project_id = ?", [pid])
+            [pid],
+        )
+        mis_total = await _one("SELECT COUNT(*) FROM missions WHERE project_id = ?", [pid])
         mis_motivated = await _one(
             """SELECT COUNT(*) FROM missions m WHERE m.project_id = ?
                AND (m.motivated_by_decision IS NOT NULL
                     OR EXISTS (SELECT 1 FROM entity_links el WHERE el.project_id = m.project_id
                                AND el.target_id = m.id AND el.link_type = 'motivated'))""",
-            [pid])
+            [pid],
+        )
         clm_total = await _one("SELECT COUNT(*) FROM claims WHERE project_id = ?", [pid])
         clm_sourced = await _one(
             "SELECT COUNT(*) FROM claims WHERE project_id = ? AND source_entry_id IS NOT NULL",
-            [pid])
+            [pid],
+        )
         sup_decisions = await _one(
-            "SELECT COUNT(*) FROM decisions WHERE project_id = ? AND status = 'superseded'",
-            [pid])
+            "SELECT COUNT(*) FROM decisions WHERE project_id = ? AND status = 'superseded'", [pid]
+        )
         sup_orphans = await _one(
             """SELECT COUNT(*) FROM decisions WHERE project_id = ?
                AND status = 'superseded' AND superseded_by IS NULL""",
-            [pid])
+            [pid],
+        )
 
         # --- research-debt trajectory: per ISO week, decisions created vs covered ---
         weekly = await self.db.fetchall(
@@ -652,7 +684,8 @@ class MaintenanceService(BaseService):
                           AS covered
                FROM decisions WHERE project_id = ?
                GROUP BY week ORDER BY week DESC LIMIT 26""",
-            [pid])
+            [pid],
+        )
 
         # --- mission-cycle metrics ---
         cycle = await self.db.fetchone(
@@ -661,17 +694,20 @@ class MaintenanceService(BaseService):
                       MAX(julianday(completed_at) - julianday(created_at)) AS max_days
                FROM missions WHERE project_id = ? AND status = 'complete'
                  AND completed_at IS NOT NULL""",
-            [pid])
+            [pid],
+        )
         chk = await self.db.fetchone(
             """SELECT COUNT(*) AS total,
                       SUM(CASE WHEN status = 'open' THEN 1 ELSE 0 END) AS open
                FROM checkpoints WHERE project_id = ?""",
-            [pid])
+            [pid],
+        )
 
         # --- bookkeeping overhead: write/read mix of recorded actions ---
         audit_mix = await self.db.fetchall(
             "SELECT action, COUNT(*) AS n FROM audit_log WHERE project_id = ? GROUP BY action",
-            [pid])
+            [pid],
+        )
         mix = {r["action"]: r["n"] for r in audit_mix}
         writes = sum(v for k, v in mix.items() if k in ("create", "update", "delete"))
         total_actions = sum(mix.values()) or 1
@@ -696,9 +732,11 @@ class MaintenanceService(BaseService):
             "mission_cycle": {
                 "completed": (cycle["completed"] if cycle else 0) or 0,
                 "avg_days_to_complete": round(cycle["avg_days"], 2)
-                    if cycle and cycle["avg_days"] else None,
+                if cycle and cycle["avg_days"]
+                else None,
                 "max_days_to_complete": round(cycle["max_days"], 2)
-                    if cycle and cycle["max_days"] else None,
+                if cycle and cycle["max_days"]
+                else None,
                 "checkpoints_total": (chk["total"] if chk else 0) or 0,
                 "checkpoints_open": (chk["open"] if chk else 0) or 0,
             },

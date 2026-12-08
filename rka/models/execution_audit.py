@@ -13,8 +13,12 @@ AuditTargetType = Literal["mission", "experiment_run", "experiment_observation"]
 AuditVerdict = Literal["verified", "verified_with_caveats", "disputed", "failed"]
 AuditActor = Literal["brain", "executor", "pi", "llm", "web_ui", "system"]
 AuditDimension = Literal[
-    "reproducibility", "data_leakage", "baseline_fairness", "metric_correctness",
-    "scope_alignment", "other",
+    "reproducibility",
+    "data_leakage",
+    "baseline_fairness",
+    "metric_correctness",
+    "scope_alignment",
+    "other",
 ]
 AuditCheckStatus = Literal["pass", "warn", "fail", "not_checked"]
 # What a read reports for a target: the latest verdict, or that nobody checked.

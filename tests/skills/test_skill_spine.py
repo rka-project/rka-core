@@ -79,9 +79,12 @@ def test_currency_operations_are_documented_somewhere() -> None:
     These are the operations most directly aimed at not acting on overturned
     knowledge, and every one of them was undocumented before 2026-08-23.
     """
-    corpus = "\n".join(
-        p.read_text(encoding="utf-8", errors="ignore") for p in SKILLS.rglob("*.md")
-    )
-    for op in ("belief_as_of", "staleness_impact", "changes_since",
-               "contradictions", "mission_guard"):
+    corpus = "\n".join(p.read_text(encoding="utf-8", errors="ignore") for p in SKILLS.rglob("*.md"))
+    for op in (
+        "belief_as_of",
+        "staleness_impact",
+        "changes_since",
+        "contradictions",
+        "mission_guard",
+    ):
         assert op in corpus, f"no skill mentions {op}"

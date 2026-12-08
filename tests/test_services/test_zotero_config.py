@@ -102,9 +102,7 @@ def test_load_corrupt_file_raises_zotero_config_error(tmp_path):
 
 def test_save_writes_file_with_mode_0600(tmp_path):
     svc = ZoteroConfigService(config_dir=tmp_path)
-    svc.save_config(
-        ZoteroConfig(api_key="abc", library_id="1", library_type="user"), actor="pi"
-    )
+    svc.save_config(ZoteroConfig(api_key="abc", library_id="1", library_type="user"), actor="pi")
     p = tmp_path / "zotero_config.json"
     assert p.exists()
     mode = stat.S_IMODE(os.stat(p).st_mode)
@@ -113,12 +111,8 @@ def test_save_writes_file_with_mode_0600(tmp_path):
 
 def test_save_creates_pre_flight_backup_on_second_save(tmp_path):
     svc = ZoteroConfigService(config_dir=tmp_path)
-    svc.save_config(
-        ZoteroConfig(api_key="first", library_id="1"), actor="pi"
-    )
-    svc.save_config(
-        ZoteroConfig(api_key="second", library_id="1"), actor="pi"
-    )
+    svc.save_config(ZoteroConfig(api_key="first", library_id="1"), actor="pi")
+    svc.save_config(ZoteroConfig(api_key="second", library_id="1"), actor="pi")
     backup_path = tmp_path / "zotero_config.backup.json"
     assert backup_path.exists()
     backup_body = json.loads(backup_path.read_text())
@@ -130,17 +124,13 @@ def test_save_creates_pre_flight_backup_on_second_save(tmp_path):
 
 def test_save_no_backup_on_first_save(tmp_path):
     svc = ZoteroConfigService(config_dir=tmp_path)
-    svc.save_config(
-        ZoteroConfig(api_key="first", library_id="1"), actor="pi"
-    )
+    svc.save_config(ZoteroConfig(api_key="first", library_id="1"), actor="pi")
     assert not (tmp_path / "zotero_config.backup.json").exists()
 
 
 def test_save_stamps_provenance_fields(tmp_path):
     svc = ZoteroConfigService(config_dir=tmp_path)
-    saved = svc.save_config(
-        ZoteroConfig(api_key="k", library_id="1"), actor="pi"
-    )
+    saved = svc.save_config(ZoteroConfig(api_key="k", library_id="1"), actor="pi")
     assert saved.updated_by == "pi"
     assert saved.updated_at is not None
     # ISO8601 Zulu format
@@ -190,9 +180,7 @@ async def test_test_config_handles_401_403_response(tmp_path, monkeypatch):
 
     monkeypatch.setattr(httpx, "AsyncClient", _StubClient)
     svc = ZoteroConfigService(config_dir=tmp_path)
-    result = await svc.test_config(
-        ZoteroConfig(api_key="bad", library_id="1", library_type="user")
-    )
+    result = await svc.test_config(ZoteroConfig(api_key="bad", library_id="1", library_type="user"))
     assert result["ok"] is False
     assert "401" in result["detail"] or "403" in result["detail"]
 

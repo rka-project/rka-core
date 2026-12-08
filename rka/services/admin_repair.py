@@ -165,8 +165,7 @@ async def _validate_pair(
     if old_id == new_id:
         return (
             False,
-            f"old and new decision are the same ({old_id}) — "
-            f"a decision cannot supersede itself",
+            f"old and new decision are the same ({old_id}) — a decision cannot supersede itself",
             None,
             None,
         )
@@ -217,16 +216,23 @@ async def _find_affected_entries(
 ) -> set[str]:
     """Use the same typed discovery as live supersession."""
     from rka.services.lifecycle import find_affected_entries
+
     return await find_affected_entries(db, project_id, old_id)
 
 
 def _now_iso() -> str:
     from datetime import datetime, timezone
+
     return datetime.now(tz=timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 async def _repair_one_pair(
-    db: Database, project_id: str, old_id: str, new_id: str, actor: str, dry_run: bool,
+    db: Database,
+    project_id: str,
+    old_id: str,
+    new_id: str,
+    actor: str,
+    dry_run: bool,
 ) -> PairReport:
     # Validate and apply in the same snapshot; a parallel live transition cannot
     # change the pair between discovery and mutation.
@@ -259,7 +265,9 @@ async def _repair_one_pair_locked(
     state and reports WOULD/ALREADY markers.
     """
     report = PairReport(
-        old_decision_id=old_id, new_decision_id=new_id, project_id=project_id,
+        old_decision_id=old_id,
+        new_decision_id=new_id,
+        project_id=project_id,
     )
 
     ok, msg, old_row, new_row = await _validate_pair(db, project_id, old_id, new_id)
@@ -272,9 +280,7 @@ async def _repair_one_pair_locked(
     old_scope = old_row.get("scope_version") or 1
     expected_new_scope = old_scope + 1
 
-    cur_new_scope = await db.fetchone(
-        "SELECT scope_version FROM decisions WHERE id = ?", [new_id]
-    )
+    cur_new_scope = await db.fetchone("SELECT scope_version FROM decisions WHERE id = ?", [new_id])
     cur_new_scope_v = (cur_new_scope or {}).get("scope_version") or 1
     needs_scope_bump = cur_new_scope_v != expected_new_scope
 
@@ -293,9 +299,7 @@ async def _repair_one_pair_locked(
     affected = await _find_affected_entries(db, project_id, old_id)
 
     review_id = _deterministic_review_id(old_id, new_id)
-    existing_review = await db.fetchone(
-        "SELECT id FROM review_queue WHERE id = ?", [review_id]
-    )
+    existing_review = await db.fetchone("SELECT id FROM review_queue WHERE id = ?", [review_id])
     needs_review = (existing_review is None) and bool(affected)
 
     needs_event = needs_fk or needs_scope_bump or needs_link or needs_review
@@ -378,9 +382,13 @@ async def _repair_one_pair_locked(
         if affected:
             cascade_now = _now_iso()
             from rka.services.lifecycle import apply_decision_impact
-            await apply_decision_impact(db, project_id, old_id, new_id, actor, cascade_now, reflag=False)
+
+            await apply_decision_impact(
+                db, project_id, old_id, new_id, actor, cascade_now, reflag=False
+            )
             report.add(
-                "staleness_cascade", "DONE",
+                "staleness_cascade",
+                "DONE",
                 f"cascaded across {len(affected)} entries",
             )
         else:
@@ -392,12 +400,15 @@ async def _repair_one_pair_locked(
                    (id, item_type, item_id, flag, context, priority, project_id)
                    VALUES (?, 'decision', ?, 're_distill_review', ?, 60, ?)""",
                 [
-                    review_id, new_id,
-                    json.dumps({
-                        "old_decision_id": old_id,
-                        "affected_entries": sorted(affected),
-                        "repair_source": "rka admin repair-supersedes",
-                    }),
+                    review_id,
+                    new_id,
+                    json.dumps(
+                        {
+                            "old_decision_id": old_id,
+                            "affected_entries": sorted(affected),
+                            "repair_source": "rka admin repair-supersedes",
+                        }
+                    ),
                     project_id,
                 ],
             )
@@ -414,21 +425,25 @@ async def _repair_one_pair_locked(
                     details, project_id)
                    VALUES (?, 'decision_superseded', 'decision', ?, ?, ?, ?, ?)""",
                 [
-                    event_id, old_id, actor,
-                    f"Backfilled supersede link {old_id} -> {new_id} "
-                    f"(admin repair v2.7.0.6)",
-                    json.dumps({
-                        "new_decision_id": new_id,
-                        "affected_entries": len(affected),
-                        "repair_source": "rka admin repair-supersedes",
-                    }),
+                    event_id,
+                    old_id,
+                    actor,
+                    f"Backfilled supersede link {old_id} -> {new_id} (admin repair v2.7.0.6)",
+                    json.dumps(
+                        {
+                            "new_decision_id": new_id,
+                            "affected_entries": len(affected),
+                            "repair_source": "rka admin repair-supersedes",
+                        }
+                    ),
                     project_id,
                 ],
             )
             report.add("decision_superseded_event", "DONE", f"event_id={event_id}")
         else:
             report.add(
-                "decision_superseded_event", "ALREADY",
+                "decision_superseded_event",
+                "ALREADY",
                 "no mutation this run — event already covered by prior pass",
             )
 
@@ -462,15 +477,22 @@ async def repair_orphan_supersedes(
     reports: list[PairReport] = []
     for old_id, new_id in mapping.items():
         report = await _repair_one_pair(
-            db=db, project_id=project_id, old_id=old_id, new_id=new_id,
-            actor=actor, dry_run=dry_run,
+            db=db,
+            project_id=project_id,
+            old_id=old_id,
+            new_id=new_id,
+            actor=actor,
+            dry_run=dry_run,
         )
         reports.append(report)
     return reports
 
 
 def render_pair_reports(
-    reports: list[PairReport], *, dry_run: bool, json_output: bool,
+    reports: list[PairReport],
+    *,
+    dry_run: bool,
+    json_output: bool,
 ) -> str:
     """Format PairReports for CLI output. JSON mode emits a parseable
     list-of-dicts; text mode emits a human-readable table-ish layout."""
@@ -485,8 +507,7 @@ def render_pair_reports(
                     "rolled_back": r.rolled_back,
                     "failure_reason": r.failure_reason,
                     "steps": [
-                        {"name": s.name, "state": s.state, "detail": s.detail}
-                        for s in r.steps
+                        {"name": s.name, "state": s.state, "detail": s.detail} for s in r.steps
                     ],
                 }
                 for r in reports
@@ -503,10 +524,10 @@ def render_pair_reports(
         for s in r.steps:
             marker = {
                 "WOULD": "  [.] ",
-                "DONE":  "  [+] ",
+                "DONE": "  [+] ",
                 "ALREADY": "  [=] ",
                 "SKIPPED": "  [/] ",
-                "FAILED":  "  [!] ",
+                "FAILED": "  [!] ",
             }.get(s.state, "  [?] ")
             line = f"{marker}{s.name}: {s.state}"
             if s.detail:

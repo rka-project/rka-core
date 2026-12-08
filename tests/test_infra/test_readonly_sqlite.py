@@ -24,7 +24,10 @@ async def test_read_snapshot_sees_committed_wal_but_not_later_commits(tmp_path):
             writer.execute("INSERT INTO samples VALUES (2)")
             assert await reader.fetchall("SELECT value FROM samples") == [{"value": 1}]
         async with readonly_sqlite(source) as reader:
-            assert await reader.fetchall("SELECT value FROM samples ORDER BY value") == [{"value": 1}, {"value": 2}]
+            assert await reader.fetchall("SELECT value FROM samples ORDER BY value") == [
+                {"value": 1},
+                {"value": 2},
+            ]
     finally:
         writer.close()
 
@@ -81,14 +84,18 @@ async def test_inspection_reads_are_row_size_bounded(tmp_path):
 
 def test_fixed_image_artifact_precedes_incompatible_wrapper(tmp_path, monkeypatch):
     from rka.infra import readonly_sqlite as module
+
     artifact = tmp_path / "vec0.so"
     artifact.touch()
     monkeypatch.setattr(module, "_CORE_IMAGE_VEC", artifact)
     calls = []
+
     class Connection:
         def enable_load_extension(self, value):
             calls.append(value)
+
         def load_extension(self, path):
             calls.append(path)
+
     assert module._load_vec(Connection())
     assert calls == [True, str(artifact), False]

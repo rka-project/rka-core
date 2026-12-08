@@ -30,18 +30,10 @@ from rka.services.manuscript_native import ManuscriptNotFoundError, NativeManusc
 SOURCE_SCHEMA_VERSION = "rka.manuscript-source/v1"
 SOURCE_PROPOSAL_SCHEMA_VERSION = "rka.manuscript-source-proposal/v1"
 _SOURCE_SUFFIXES = {".md": "markdown", ".markdown": "markdown", ".tex": "latex"}
-_SOURCE_STATUSES = {
-    "proposed", "applied", "rejected", "conflicted", "superseded", "expired"
-}
-_MARKDOWN_ANCHOR_RE = re.compile(
-    r"^\s*<!--\s*rka:unit\s+(mun_[0-9A-Z]+)\s+(begin|end)\s*-->\s*$"
-)
-_LATEX_ANCHOR_RE = re.compile(
-    r"^\s*%\s*rka:unit\s+(mun_[0-9A-Z]+)\s+(begin|end)\s*$"
-)
-_MARKDOWN_PROVENANCE_RE = re.compile(
-    r"<!--\s*rka:provenance\s+(.+?)\s*-->", re.IGNORECASE
-)
+_SOURCE_STATUSES = {"proposed", "applied", "rejected", "conflicted", "superseded", "expired"}
+_MARKDOWN_ANCHOR_RE = re.compile(r"^\s*<!--\s*rka:unit\s+(mun_[0-9A-Z]+)\s+(begin|end)\s*-->\s*$")
+_LATEX_ANCHOR_RE = re.compile(r"^\s*%\s*rka:unit\s+(mun_[0-9A-Z]+)\s+(begin|end)\s*$")
+_MARKDOWN_PROVENANCE_RE = re.compile(r"<!--\s*rka:provenance\s+(.+?)\s*-->", re.IGNORECASE)
 _LATEX_PROVENANCE_RE = re.compile(r"%\s*rka:provenance\s+(.+?)\s*$", re.IGNORECASE)
 _PROVENANCE_FIELD_RE = re.compile(r"(?:^|\s)(claim|evidence|citation)=([^\s>]+)")
 _SAFE_STORAGE_COMPONENT_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}\Z")
@@ -114,7 +106,11 @@ class ManuscriptSourceService(BaseService):
                     snapshot = self._read_current(workspace, relative)
                 except (OSError, UnicodeError, ValueError) as exc:
                     warnings.append(
-                        {"relative_path": relative, "code": "SOURCE_UNREADABLE", "message": str(exc)}
+                        {
+                            "relative_path": relative,
+                            "code": "SOURCE_UNREADABLE",
+                            "message": str(exc),
+                        }
                     )
                     continue
                 if snapshot[0] is None:
@@ -196,9 +192,9 @@ class ManuscriptSourceService(BaseService):
                     }
                 )
 
-        context = await NativeManuscriptService(
-            self.db, project_id=self.project_id
-        ).get_context(manuscript["id"])
+        context = await NativeManuscriptService(self.db, project_id=self.project_id).get_context(
+            manuscript["id"]
+        )
         claims = {claim["id"]: claim for claim in context["claims"]}
         active_units = [unit for unit in context["units"] if unit["status"] != "removed"]
         allocated_adverse_by_role = {
@@ -273,9 +269,8 @@ class ManuscriptSourceService(BaseService):
                         }
                     )
             for citation in unit.get("citations", []):
-                if (
-                    citation.get("verification_state") != "verified"
-                    or not citation.get("verification_current", False)
+                if citation.get("verification_state") != "verified" or not citation.get(
+                    "verification_current", False
                 ):
                     private_risks.append(
                         {
@@ -358,7 +353,7 @@ class ManuscriptSourceService(BaseService):
                 )
                 opened = None
                 continue
-            body = "".join(lines[opened[1] + 1:index])
+            body = "".join(lines[opened[1] + 1 : index])
             internal_anchors.append(
                 {
                     "unit_id": unit_id,
@@ -557,9 +552,7 @@ class ManuscriptSourceService(BaseService):
                 manuscript["id"], relative_path, source_format, data.content
             )
             if any(item["severity"] == "error" for item in inspection["findings"]):
-                raise ValueError(
-                    "source proposal contains blocking anchor or provenance findings"
-                )
+                raise ValueError("source proposal contains blocking anchor or provenance findings")
 
             proposal_id = generate_id("manuscript_source_proposal")
             async with self.db.transaction():
@@ -575,9 +568,7 @@ class ManuscriptSourceService(BaseService):
                     )
                     context_manifest_id = data.context_manifest_id
                 if data.supersedes_proposal_id:
-                    previous = await self._require_proposal_row(
-                        data.supersedes_proposal_id
-                    )
+                    previous = await self._require_proposal_row(data.supersedes_proposal_id)
                     if previous["status"] not in {"proposed", "conflicted"}:
                         raise ManuscriptSourceConflictError(
                             "only proposed or conflicted source proposals may be superseded"
@@ -586,9 +577,7 @@ class ManuscriptSourceService(BaseService):
                         previous["manuscript_id"] != manuscript["id"]
                         or previous["relative_path"] != relative_path
                     ):
-                        raise ValueError(
-                            "a source proposal may supersede only the same file"
-                        )
+                        raise ValueError("a source proposal may supersede only the same file")
                     close_details = self._assert_not_written_before_close(
                         previous, workspace, action="supersede"
                     )
@@ -753,10 +742,7 @@ class ManuscriptSourceService(BaseService):
                     expected_content_hash=row["base_content_hash"],
                     proposed_content_hash=proposed_hash,
                 )
-                if not (
-                    current_hash == row["base_content_hash"]
-                    and swap_state == "missing"
-                ):
+                if not (current_hash == row["base_content_hash"] and swap_state == "missing"):
                     # A previous attempt may have restored an external object
                     # or retained a displaced inode but failed before the ledger
                     # transition. Preserve every pre-existing recovery object,
@@ -845,9 +831,7 @@ class ManuscriptSourceService(BaseService):
                 data,
                 recovery_path,
                 recovered_after_restart=False,
-                source_recovery_state=self._retention_state_from_swap_state(
-                    swap_state
-                ),
+                source_recovery_state=self._retention_state_from_swap_state(swap_state),
             )
         return await self.get_proposal(proposal_id)
 
@@ -863,9 +847,7 @@ class ManuscriptSourceService(BaseService):
         async with self._source_lock(manuscript["id"], relative_path):
             row = await self._require_proposal_row(proposal_id)
             self._assert_open(row, data.expected_revision)
-            close_details = self._assert_not_written_before_close(
-                row, workspace, action="reject"
-            )
+            close_details = self._assert_not_written_before_close(row, workspace, action="reject")
             async with self.db.transaction():
                 row = await self._require_proposal_row(proposal_id)
                 self._assert_open(row, data.expected_revision)
@@ -926,9 +908,7 @@ class ManuscriptSourceService(BaseService):
         recovery_relative = recovery_path.relative_to(
             Path(self.db.db_path).resolve().parent
         ).as_posix()
-        recovery_details = self._source_recovery_event_details(
-            row, source_recovery_state
-        )
+        recovery_details = self._source_recovery_event_details(row, source_recovery_state)
         async with self.db.transaction():
             current = await self._require_proposal_row(str(row["id"]))
             self._assert_open(current, data.expected_revision)
@@ -994,9 +974,9 @@ class ManuscriptSourceService(BaseService):
             raise ManuscriptSourceConflictError("AI context manuscript revision is stale")
 
     async def _resolve_workspace(self, manuscript_id: str) -> tuple[dict[str, Any], Path]:
-        manuscript = await NativeManuscriptService(
-            self.db, project_id=self.project_id
-        ).get(manuscript_id)
+        manuscript = await NativeManuscriptService(self.db, project_id=self.project_id).get(
+            manuscript_id
+        )
         if manuscript is None:
             raise ManuscriptNotFoundError(f"manuscript {manuscript_id!r} not found")
         record = manuscript.model_dump()
@@ -1054,8 +1034,10 @@ class ManuscriptSourceService(BaseService):
         if "\\" in value:
             raise ManuscriptSourceSecurityError("relative_path must use POSIX separators")
         path = PurePosixPath(value)
-        if path.is_absolute() or not path.parts or any(
-            part in {"", ".", ".."} or part.startswith(".") for part in path.parts
+        if (
+            path.is_absolute()
+            or not path.parts
+            or any(part in {"", ".", ".."} or part.startswith(".") for part in path.parts)
         ):
             raise ManuscriptSourceSecurityError("relative_path is not a safe visible path")
         source_format = _SOURCE_SUFFIXES.get(path.suffix.lower())
@@ -1248,9 +1230,7 @@ class ManuscriptSourceService(BaseService):
         current_path = parent
         try:
             for component in ("manuscript-source-recovery", *components):
-                if component in {".", ".."} or not _SAFE_STORAGE_COMPONENT_RE.fullmatch(
-                    component
-                ):
+                if component in {".", ".."} or not _SAFE_STORAGE_COMPONENT_RE.fullmatch(component):
                     raise ManuscriptSourceSecurityError(
                         "source recovery path contains an unsafe component"
                     )
@@ -1284,9 +1264,7 @@ class ManuscriptSourceService(BaseService):
             raise
 
     def _recovery_manifest_path(self, row: Mapping[str, Any]) -> Path:
-        return self._recovery_root().joinpath(
-            *self._recovery_components(row), "manifest.json"
-        )
+        return self._recovery_root().joinpath(*self._recovery_components(row), "manifest.json")
 
     def _write_recovery(
         self,
@@ -1296,9 +1274,7 @@ class ManuscriptSourceService(BaseService):
         manifest_path: Path,
     ) -> None:
         components = self._recovery_components(row)
-        directory_fd, directory = self._open_recovery_directory(
-            components, create=True
-        )
+        directory_fd, directory = self._open_recovery_directory(components, create=True)
         if directory / "manifest.json" != manifest_path:
             os.close(directory_fd)
             raise ManuscriptSourceSecurityError("source recovery path changed")
@@ -1313,9 +1289,7 @@ class ManuscriptSourceService(BaseService):
             "before_mode": mode,
             "after_content_hash": row["proposed_content_hash"],
             "displaced_source_path": (
-                self._retained_source_relative_path(row)
-                if before is not None
-                else None
+                self._retained_source_relative_path(row) if before is not None else None
             ),
             "created_at": _now(),
         }
@@ -1325,9 +1299,7 @@ class ManuscriptSourceService(BaseService):
                     directory_fd, "before.bin", missing_ok=True
                 )
                 if existing_before is None:
-                    self._write_new_durable_at(
-                        directory_fd, "before.bin", before, mode=0o600
-                    )
+                    self._write_new_durable_at(directory_fd, "before.bin", before, mode=0o600)
                 elif _sha256(existing_before) != _sha256(before):
                     raise ManuscriptSourceSecurityError(
                         "existing source recovery copy does not match the current base"
@@ -1400,9 +1372,7 @@ class ManuscriptSourceService(BaseService):
         try:
             file_stat = os.fstat(fd)
             if not stat.S_ISREG(file_stat.st_mode):
-                raise ManuscriptSourceSecurityError(
-                    "source recovery entry is not a regular file"
-                )
+                raise ManuscriptSourceSecurityError("source recovery entry is not a regular file")
             if file_stat.st_size > 32 * 1024 * 1024:
                 raise ManuscriptSourceSecurityError("source recovery entry is oversized")
             chunks: list[bytes] = []
@@ -1425,9 +1395,7 @@ class ManuscriptSourceService(BaseService):
             try:
                 if directory / "manifest.json" != path:
                     return False
-                raw = self._read_managed_file(
-                    directory_fd, "manifest.json", missing_ok=False
-                )
+                raw = self._read_managed_file(directory_fd, "manifest.json", missing_ok=False)
             finally:
                 os.close(directory_fd)
             assert raw is not None
@@ -1490,9 +1458,7 @@ class ManuscriptSourceService(BaseService):
                     raise ManuscriptSourceConflictError(
                         "source appeared immediately before creation; current and "
                         "proposed versions were preserved",
-                        recovery_state=(
-                            None if proposal_swap_owned else "retained_proposal"
-                        ),
+                        recovery_state=(None if proposal_swap_owned else "retained_proposal"),
                     ) from exc
                 os.unlink(swap_name, dir_fd=parent_fd)
                 proposal_swap_owned = False
@@ -1506,9 +1472,7 @@ class ManuscriptSourceService(BaseService):
                     raise ManuscriptSourceConflictError(
                         "source changed immediately before replacement; current and "
                         "proposed versions were preserved",
-                        recovery_state=(
-                            None if proposal_swap_owned else "retained_proposal"
-                        ),
+                        recovery_state=(None if proposal_swap_owned else "retained_proposal"),
                     ) from exc
                 raise
             exchanged = True

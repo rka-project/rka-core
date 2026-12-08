@@ -19,16 +19,38 @@ from rka.services.notes import NoteService
 
 STANDARD_CASES = [
     ("claim", ClaimService, {"content": " \t alpha  beta\n "}, "alpha  beta"),
-    ("journal", NoteService, {"content": " alpha  beta \n", "summary": "\t gamma "}, "alpha  beta gamma"),
-    ("decision", DecisionService, {"question": " alpha  beta \n", "rationale": "\t gamma "}, "alpha  beta gamma"),
-    ("literature", LiteratureService, {"title": " alpha  beta \n", "abstract": "\t gamma "}, "alpha  beta gamma"),
-    ("mission", MissionService, {"objective": " alpha  beta \n", "context": "\t gamma "}, "alpha  beta gamma"),
+    (
+        "journal",
+        NoteService,
+        {"content": " alpha  beta \n", "summary": "\t gamma "},
+        "alpha  beta gamma",
+    ),
+    (
+        "decision",
+        DecisionService,
+        {"question": " alpha  beta \n", "rationale": "\t gamma "},
+        "alpha  beta gamma",
+    ),
+    (
+        "literature",
+        LiteratureService,
+        {"title": " alpha  beta \n", "abstract": "\t gamma "},
+        "alpha  beta gamma",
+    ),
+    (
+        "mission",
+        MissionService,
+        {"objective": " alpha  beta \n", "context": "\t gamma "},
+        "alpha  beta gamma",
+    ),
 ]
 
 
 @pytest.mark.parametrize("entity_type,service_class,row,expected", STANDARD_CASES)
 @pytest.mark.asyncio
-async def test_ordinary_worker_and_backfill_document_parity(entity_type, service_class, row, expected):
+async def test_ordinary_worker_and_backfill_document_parity(
+    entity_type, service_class, row, expected
+):
     original = dict(row)
     database = AsyncMock()
     database.fetchone.return_value = row
@@ -70,9 +92,14 @@ async def test_coverage_uses_recipe_not_sqlite_whitespace(db, empty_text):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("claims", [None, "[]", "{}", "null", "invalid json", '[{"other": "value"}]'])
+@pytest.mark.parametrize(
+    "claims", [None, "[]", "{}", "null", "invalid json", '[{"other": "value"}]']
+)
 async def test_empty_figure_claims_do_not_block_readiness(db, claims):
-    await db.execute("INSERT INTO figures (id, claims, project_id) VALUES ('fig_empty', ?, 'proj_default')", [claims])
+    await db.execute(
+        "INSERT INTO figures (id, claims, project_id) VALUES ('fig_empty', ?, 'proj_default')",
+        [claims],
+    )
     state = EmbeddingIndexState(1, "synthetic", "synthetic", 768, "reindexing")
     assert _ENTITY_BACKFILL_CONFIGS["figure"].compose_text({"claims": claims}) == ""
     assert await _active_index_has_full_coverage(db, state)
@@ -85,13 +112,24 @@ async def test_artifact_and_figure_builders_keep_backfill_parity():
 
     embeddings = AsyncMock()
     service = ArtifactService(AsyncMock(), embeddings=embeddings)
-    artifact = {"filename": "Synthetic.pdf", "filetype": "pdf", "mime": "application/pdf", "metadata": {"z": 2, "a": "合成"}}
+    artifact = {
+        "filename": "Synthetic.pdf",
+        "filetype": "pdf",
+        "mime": "application/pdf",
+        "metadata": {"z": 2, "a": "合成"},
+    }
     await service._embed_artifact("art_synthetic", **artifact)
     expected_artifact = 'Synthetic.pdf\nfiletype: pdf\nmime: application/pdf\nmetadata: {"a": "\\u5408\\u6210", "z": 2}'
     assert embeddings.embed_and_store.call_args.args[2] == expected_artifact
-    figure = {"caption": " caption ", "summary": "summary", "claims": [{"claim": f" claim {i} "} for i in range(7)]}
+    figure = {
+        "caption": " caption ",
+        "summary": "summary",
+        "claims": [{"claim": f" claim {i} "} for i in range(7)],
+    }
     await service._embed_figure("fig_synthetic", **figure)
-    expected_figure = "caption:  caption \nsummary: summary\nclaims: claim 0; claim 1; claim 2; claim 3; claim 4"
+    expected_figure = (
+        "caption:  caption \nsummary: summary\nclaims: claim 0; claim 1; claim 2; claim 3; claim 4"
+    )
     assert embeddings.embed_and_store.call_args.args[2] == expected_figure
     for entity_type, row, expected, json_field in [
         ("artifact", artifact, expected_artifact, "metadata"),
@@ -107,7 +145,9 @@ async def test_artifact_and_figure_builders_keep_backfill_parity():
 
 @pytest.mark.asyncio
 async def test_invalid_figure_is_not_mistaken_for_empty(db):
-    await db.execute("INSERT INTO figures (id, claims, project_id) VALUES ('fig_invalid', '[{\"claim\": 7}]', 'proj_default')")
+    await db.execute(
+        "INSERT INTO figures (id, claims, project_id) VALUES ('fig_invalid', '[{\"claim\": 7}]', 'proj_default')"
+    )
     state = EmbeddingIndexState(1, "synthetic", "synthetic", 768, "reindexing")
     assert not await _active_index_has_full_coverage(db, state)
 
@@ -139,13 +179,27 @@ class RecordingBackend:
 
 
 async def seed_seven_documents(db):
-    await db.execute("INSERT INTO journal (id, type, content, summary, source, project_id) VALUES ('doc_journal', 'note', '  alpha  beta ', ' gamma ', 'pi', 'proj_default')")
-    await db.execute("INSERT INTO claims (id, source_entry_id, claim_type, content, project_id) VALUES ('doc_claim', 'doc_journal', 'observation', '  claim text  ', 'proj_default')")
-    await db.execute("INSERT INTO decisions (id, phase, question, rationale, decided_by, project_id) VALUES ('doc_decision', 'test', ' question ', ' rationale ', 'pi', 'proj_default')")
-    await db.execute("INSERT INTO literature (id, title, abstract, project_id) VALUES ('doc_literature', ' title ', ' abstract ', 'proj_default')")
-    await db.execute("INSERT INTO missions (id, phase, objective, context, project_id) VALUES ('doc_mission', 'test', ' objective ', ' context ', 'proj_default')")
-    await db.execute("INSERT INTO artifacts (id, filename, filepath, metadata, project_id) VALUES ('doc_artifact', 'synthetic.pdf', 'not-read', '{\"b\": 2, \"a\": 1}', 'proj_default')")
-    await db.execute("INSERT INTO figures (id, artifact_id, caption, claims, project_id) VALUES ('doc_figure', 'doc_artifact', ' caption ', '[{\"claim\": \" figure claim \"}]', 'proj_default')")
+    await db.execute(
+        "INSERT INTO journal (id, type, content, summary, source, project_id) VALUES ('doc_journal', 'note', '  alpha  beta ', ' gamma ', 'pi', 'proj_default')"
+    )
+    await db.execute(
+        "INSERT INTO claims (id, source_entry_id, claim_type, content, project_id) VALUES ('doc_claim', 'doc_journal', 'observation', '  claim text  ', 'proj_default')"
+    )
+    await db.execute(
+        "INSERT INTO decisions (id, phase, question, rationale, decided_by, project_id) VALUES ('doc_decision', 'test', ' question ', ' rationale ', 'pi', 'proj_default')"
+    )
+    await db.execute(
+        "INSERT INTO literature (id, title, abstract, project_id) VALUES ('doc_literature', ' title ', ' abstract ', 'proj_default')"
+    )
+    await db.execute(
+        "INSERT INTO missions (id, phase, objective, context, project_id) VALUES ('doc_mission', 'test', ' objective ', ' context ', 'proj_default')"
+    )
+    await db.execute(
+        "INSERT INTO artifacts (id, filename, filepath, metadata, project_id) VALUES ('doc_artifact', 'synthetic.pdf', 'not-read', '{\"b\": 2, \"a\": 1}', 'proj_default')"
+    )
+    await db.execute(
+        "INSERT INTO figures (id, artifact_id, caption, claims, project_id) VALUES ('doc_figure', 'doc_artifact', ' caption ', '[{\"claim\": \" figure claim \"}]', 'proj_default')"
+    )
     await db.commit()
 
 
@@ -163,7 +217,9 @@ async def test_seven_types_store_identical_hashes_via_ordinary_worker_and_bulk(d
     artifacts = ArtifactService(db, embeddings=embeddings)
     originals = {}
     for entity_type, spec in DOCUMENT_SPECS.items():
-        row = await db.fetchone(f"SELECT * FROM {spec.source_table} WHERE id = ?", [f"doc_{entity_type}"])
+        row = await db.fetchone(
+            f"SELECT * FROM {spec.source_table} WHERE id = ?", [f"doc_{entity_type}"]
+        )
         originals[entity_type] = {field: row[field] for field in spec.fields}
         if entity_type == "artifact":
             await artifacts._embed_artifact(f"doc_{entity_type}", **originals[entity_type])
@@ -171,7 +227,9 @@ async def test_seven_types_store_identical_hashes_via_ordinary_worker_and_bulk(d
             await artifacts._embed_figure(f"doc_{entity_type}", **originals[entity_type])
         else:
             await ordinary._sync_embedding(entity_type, f"doc_{entity_type}", row)
-    original_hashes = await db.fetchall("SELECT entity_type, entity_id, content_hash FROM embedding_metadata ORDER BY entity_type")
+    original_hashes = await db.fetchall(
+        "SELECT entity_type, entity_id, content_hash FROM embedding_metadata ORDER BY entity_type"
+    )
     assert len(original_hashes) == 7 and len(backend.calls) == 7
     for entity_type, service_class, _, _ in STANDARD_CASES:
         await service_class(db, embeddings=embeddings).process_embedding_job(f"doc_{entity_type}")
@@ -184,11 +242,21 @@ async def test_seven_types_store_identical_hashes_via_ordinary_worker_and_bulk(d
     await db.commit()
     result = await BackfillService(db=db, embeddings=embeddings).run_backfill(register_job())
     assert result.state == "complete" and result.processed == 7
-    assert await db.fetchall("SELECT entity_type, entity_id, content_hash FROM embedding_metadata ORDER BY entity_type") == original_hashes
-    checks = [check async for check in iter_stored_document_checks(db, model_name="synthetic", dimensions=768)]
+    assert (
+        await db.fetchall(
+            "SELECT entity_type, entity_id, content_hash FROM embedding_metadata ORDER BY entity_type"
+        )
+        == original_hashes
+    )
+    checks = [
+        check
+        async for check in iter_stored_document_checks(db, model_name="synthetic", dimensions=768)
+    ]
     assert len(checks) == 7 and all(check.status == "verified" for check in checks)
     for entity_type, spec in DOCUMENT_SPECS.items():
-        row = await db.fetchone(f"SELECT * FROM {spec.source_table} WHERE id = ?", [f"doc_{entity_type}"])
+        row = await db.fetchone(
+            f"SELECT * FROM {spec.source_table} WHERE id = ?", [f"doc_{entity_type}"]
+        )
         assert {field: row[field] for field in spec.fields} == originals[entity_type]
         assert backend.calls.count(compose_document(entity_type, row)) == 2
 

@@ -23,8 +23,13 @@ async def list_audit(
     svc: AuditService = Depends(get_scoped_audit_service),
 ):
     return await svc.list(
-        action=action, entity_type=entity_type, entity_id=entity_id,
-        actor=actor, since=since, limit=limit, offset=offset,
+        action=action,
+        entity_type=entity_type,
+        entity_id=entity_id,
+        actor=actor,
+        since=since,
+        limit=limit,
+        offset=offset,
     )
 
 

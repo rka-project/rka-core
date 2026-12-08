@@ -32,7 +32,9 @@ async def _journal(db, entry_id: str, content: str = "Measured latency was 42 ms
     await db.commit()
 
 
-def _candidate(entry_id: str, statement: str = "Latency was 42 ms.") -> InterpretationCandidateCreate:
+def _candidate(
+    entry_id: str, statement: str = "Latency was 42 ms."
+) -> InterpretationCandidateCreate:
     return InterpretationCandidateCreate(
         source_type="journal",
         source_id=entry_id,
@@ -180,9 +182,7 @@ async def test_disposition_preserves_candidate_and_append_only_history(db) -> No
 
     reviewing = await service.triage(
         candidate.id,
-        InterpretationTriage(
-            action="start_review", expected_revision=1, actor="brain"
-        ),
+        InterpretationTriage(action="start_review", expected_revision=1, actor="brain"),
     )
     rejected = await service.triage(
         candidate.id,
@@ -197,7 +197,9 @@ async def test_disposition_preserves_candidate_and_append_only_history(db) -> No
     assert rejected.disposition == "rejected"
     assert rejected.statement == candidate.statement
     assert [event.action for event in rejected.review_events] == [
-        "created", "start_review", "reject"
+        "created",
+        "start_review",
+        "reject",
     ]
 
     reopened = await service.triage(
@@ -308,9 +310,7 @@ async def test_promotion_and_revocation_preserve_lineage_without_support_inferen
     assert revoked.review_status == "pending"
     assert revoked.active_claim_id is None
     assert revoked.promotions[0].status == "revoked"
-    assert (await db.fetchone("SELECT stale FROM claims WHERE id = ?", [claim["id"]]))[
-        "stale"
-    ] == 1
+    assert (await db.fetchone("SELECT stale FROM claims WHERE id = ?", [claim["id"]]))["stale"] == 1
 
 
 @pytest.mark.asyncio

@@ -53,6 +53,7 @@ async def create_interpretation_candidate(
     except Exception as exc:
         _raise_interpretation_error(exc)
 
+
 @router.get("/interpretations", response_model=list[InterpretationCandidate])
 async def list_interpretation_candidates(
     review_status: ReviewStatus | None = None,

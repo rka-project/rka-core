@@ -48,12 +48,25 @@ async def _seed(api_client: httpx.AsyncClient) -> dict[str, str]:
     executor, one PI directive with no tags."""
     created: dict[str, str] = {}
     specs = {
-        "both": {"content": "carries a and b", "type": "note", "source": "brain",
-                 "tags": ["rwf-stop-pivot", "rwf-v0"]},
-        "only_a": {"content": "carries a", "type": "note", "source": "executor",
-                   "tags": ["rwf-stop-pivot"]},
-        "pi_plain": {"content": "PI said so", "type": "directive", "source": "pi",
-                     "verbatim_input": "PI said so", "capture_mode": "agent_restatement"},
+        "both": {
+            "content": "carries a and b",
+            "type": "note",
+            "source": "brain",
+            "tags": ["rwf-stop-pivot", "rwf-v0"],
+        },
+        "only_a": {
+            "content": "carries a",
+            "type": "note",
+            "source": "executor",
+            "tags": ["rwf-stop-pivot"],
+        },
+        "pi_plain": {
+            "content": "PI said so",
+            "type": "directive",
+            "source": "pi",
+            "verbatim_input": "PI said so",
+            "capture_mode": "agent_restatement",
+        },
     }
     for key, body in specs.items():
         resp = await api_client.post("/api/notes", json=body)

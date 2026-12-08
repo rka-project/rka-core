@@ -9,16 +9,25 @@ from pydantic import ValidationError
 from rka.infra.database import Database
 from rka.models.journal import JournalAttributionCorrection, JournalEntryCreate, JournalEntryUpdate
 from rka.services.notes import (
-    JournalAttributionConflict, JournalAttributionError, NoteNotFoundError, NoteService,
+    JournalAttributionConflict,
+    JournalAttributionError,
+    NoteNotFoundError,
+    NoteService,
 )
 
 
 def correction(**overrides):
-    return JournalAttributionCorrection.model_validate({
-        "expected_revision": 0, "request_id": "test-1", "actor": "executor",
-        "reason": "Rechecked original", "source": "pi", "verbatim_input": "Exact quote A",
-        **overrides,
-    })
+    return JournalAttributionCorrection.model_validate(
+        {
+            "expected_revision": 0,
+            "request_id": "test-1",
+            "actor": "executor",
+            "reason": "Rechecked original",
+            "source": "pi",
+            "verbatim_input": "Exact quote A",
+            **overrides,
+        }
+    )
 
 
 @pytest.mark.asyncio
@@ -34,9 +43,14 @@ async def test_correction_history_retry_and_independent_content_edits(db):
     assert first.actor == "executor" and first.actor_basis == "caller_asserted"
     await svc.update(note.id, JournalEntryUpdate(content="Ordinary edit", tags=["later"]))
     assert (await svc.get(note.id)).attribution_revision == 1
-    second = await svc.correct_attribution(note.id, correction(
-        expected_revision=1, request_id="test-2", verbatim_input="Exact quote B",
-    ))
+    second = await svc.correct_attribution(
+        note.id,
+        correction(
+            expected_revision=1,
+            request_id="test-2",
+            verbatim_input="Exact quote B",
+        ),
+    )
     assert await svc.correct_attribution(note.id, correction()) == first
     assert await svc.attribution_history(note.id) == [first, second]
     assert await svc.attribution_history(note.id, limit=1) == [first]
@@ -47,10 +61,16 @@ async def test_correction_history_retry_and_independent_content_edits(db):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("changed", [
-    {"reason": "Different reason"}, {"actor": "pi"}, {"source": "brain"},
-    {"verbatim_input": "Different quote"}, {"expected_revision": 1},
-])
+@pytest.mark.parametrize(
+    "changed",
+    [
+        {"reason": "Different reason"},
+        {"actor": "pi"},
+        {"source": "brain"},
+        {"verbatim_input": "Different quote"},
+        {"expected_revision": 1},
+    ],
+)
 async def test_request_id_reuse_rejects_different_intent(db, changed):
     svc = NoteService(db)
     note = await svc.create(JournalEntryCreate(content="Synthetic"))
@@ -66,13 +86,17 @@ async def test_concurrent_corrections_have_one_winner_and_retry_is_unique(db):
     note = await svc.create(JournalEntryCreate(content="Synthetic"))
     results = await asyncio.gather(
         svc.correct_attribution(note.id, correction()),
-        svc.correct_attribution(note.id, correction(request_id="other", verbatim_input="Competing quote")),
+        svc.correct_attribution(
+            note.id, correction(request_id="other", verbatim_input="Competing quote")
+        ),
         return_exceptions=True,
     )
     assert sum(isinstance(result, JournalAttributionConflict) for result in results) == 1
     assert len(await svc.attribution_history(note.id)) == 1
     other = await svc.create(JournalEntryCreate(content="Exact retry"))
-    retries = await asyncio.gather(*(svc.correct_attribution(other.id, correction()) for _ in range(4)))
+    retries = await asyncio.gather(
+        *(svc.correct_attribution(other.id, correction()) for _ in range(4))
+    )
     assert all(result == retries[0] for result in retries)
     assert len(await svc.attribution_history(other.id)) == 1
 
@@ -93,7 +117,12 @@ async def test_failed_audit_rolls_back_ledger_and_current_attribution(db, monkey
         await svc.correct_attribution(note.id, correction())
     assert await svc.get(note.id) == note
     assert await svc.attribution_history(note.id) == []
-    assert await db.fetchone("SELECT id FROM audit_log WHERE action='update' AND entity_id=?", [note.id]) is None
+    assert (
+        await db.fetchone(
+            "SELECT id FROM audit_log WHERE action='update' AND entity_id=?", [note.id]
+        )
+        is None
+    )
 
 
 @pytest.mark.asyncio
@@ -144,7 +173,9 @@ async def test_ordinary_update_and_direct_sql_cannot_bypass_correction(db):
         with pytest.raises(ValidationError, match="correct_note_attribution"):
             JournalEntryUpdate(**{field: value})
         with pytest.raises(JournalAttributionError, match="correct_note_attribution"):
-            await svc.update(note.id, JournalEntryUpdate.model_construct(**{field: value}, content="not written"))
+            await svc.update(
+                note.id, JournalEntryUpdate.model_construct(**{field: value}, content="not written")
+            )
         with pytest.raises(sqlite3.IntegrityError, match="revision-guarded"):
             await db.execute(f"UPDATE journal SET {field}=? WHERE id=?", [value, note.id])
     assert await svc.get(note.id) == note
@@ -159,21 +190,39 @@ async def test_history_is_immutable_and_nullable_original_can_be_corrected(db):
     assert first.before_source == "pi" and first.before_verbatim_input is None
     assert first.after_verbatim_input is None
     with pytest.raises(sqlite3.IntegrityError, match="immutable"):
-        await db.execute("UPDATE journal_attribution_revisions SET reason='rewritten' WHERE id=?", [first.id])
+        await db.execute(
+            "UPDATE journal_attribution_revisions SET reason='rewritten' WHERE id=?", [first.id]
+        )
     with pytest.raises(sqlite3.IntegrityError, match="project-authorized"):
         await db.execute("DELETE FROM journal_attribution_revisions WHERE id=?", [first.id])
     with pytest.raises(JournalAttributionError, match="must change"):
-        await svc.correct_attribution(note.id, correction(
-            expected_revision=1, request_id="noop", source="brain", verbatim_input=None,
-        ))
+        await svc.correct_attribution(
+            note.id,
+            correction(
+                expected_revision=1,
+                request_id="noop",
+                source="brain",
+                verbatim_input=None,
+            ),
+        )
 
 
-@pytest.mark.parametrize("changed", [
-    {"reason": " \n"}, {"reason": "x" * 4001}, {"expected_revision": -1},
-    {"expected_revision": True}, {"expected_revision": "0"}, {"request_id": ""},
-    {"request_id": "bad\n"}, {"request_id": "x" * 129}, {"actor": "admin"},
-    {"source": "pi", "verbatim_input": None}, {"source": "pi", "verbatim_input": " \n"},
-])
+@pytest.mark.parametrize(
+    "changed",
+    [
+        {"reason": " \n"},
+        {"reason": "x" * 4001},
+        {"expected_revision": -1},
+        {"expected_revision": True},
+        {"expected_revision": "0"},
+        {"request_id": ""},
+        {"request_id": "bad\n"},
+        {"request_id": "x" * 129},
+        {"actor": "admin"},
+        {"source": "pi", "verbatim_input": None},
+        {"source": "pi", "verbatim_input": " \n"},
+    ],
+)
 def test_correction_validation(changed):
     with pytest.raises(ValidationError):
         correction(**changed)

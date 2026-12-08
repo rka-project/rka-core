@@ -45,9 +45,10 @@ async def test_historical_job_status_remains_project_and_manuscript_scoped(db) -
     assert status["canonical_manuscript_id"] == first.id
     assert status["requested_manuscript_id"] == first.id
     assert await service.get_status(second.id, job_id) is None
-    assert await ReferenceValidationService(
-        db, project_id="proj_other"
-    ).get_status(first.id, job_id) is None
+    assert (
+        await ReferenceValidationService(db, project_id="proj_other").get_status(first.id, job_id)
+        is None
+    )
 
 
 @pytest.mark.asyncio
@@ -62,16 +63,19 @@ async def test_worker_drains_pre_split_job_without_running_writer(db) -> None:
     )
     assert await worker.run_once() is True
 
-    status = await ReferenceValidationService(
-        db, project_id=PROJECT_ID
-    ).get_status(manuscript.id, job_id)
+    status = await ReferenceValidationService(db, project_id=PROJECT_ID).get_status(
+        manuscript.id, job_id
+    )
     assert status is not None
     assert status["status"] == "completed"
     assert status["result"] == {
         "outcome": "skipped",
         "reason": "writer_runtime_moved",
     }
-    assert await db.fetchone(
-        "SELECT id FROM reference_validation_attestations WHERE validation_job_id = ?",
-        [job_id],
-    ) is None
+    assert (
+        await db.fetchone(
+            "SELECT id FROM reference_validation_attestations WHERE validation_job_id = ?",
+            [job_id],
+        )
+        is None
+    )

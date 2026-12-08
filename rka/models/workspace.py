@@ -10,8 +10,10 @@ from pydantic import BaseModel, Field
 
 # ---------- Enums ----------
 
+
 class FileCategory(str, Enum):
     """Extension-based file category."""
+
     markdown = "markdown"
     text = "text"
     bibtex = "bibtex"
@@ -24,6 +26,7 @@ class FileCategory(str, Enum):
 
 class ContentHint(str, Enum):
     """Content heuristic classification for text-based files."""
+
     meeting_notes = "meeting_notes"
     paper_manuscript = "paper_manuscript"
     brainstorm = "brainstorm"
@@ -37,6 +40,7 @@ class ContentHint(str, Enum):
 
 class IngestionTarget(str, Enum):
     """How a file should be ingested into the knowledge base."""
+
     ingest_document = "ingest_document"
     import_bibtex = "import_bibtex"
     journal_entry = "journal_entry"
@@ -46,8 +50,10 @@ class IngestionTarget(str, Enum):
 
 # ---------- Scan models ----------
 
+
 class ScannedFile(BaseModel):
     """A single file discovered during workspace scanning."""
+
     path: str
     relative_path: str
     filename: str
@@ -67,6 +73,7 @@ class ScannedFile(BaseModel):
 
 class ScanSummary(BaseModel):
     """Summary statistics for a workspace scan."""
+
     by_category: dict[str, int] = Field(default_factory=dict)
     by_target: dict[str, int] = Field(default_factory=dict)
     by_content_hint: dict[str, int] = Field(default_factory=dict)
@@ -77,6 +84,7 @@ class ScanSummary(BaseModel):
 
 class ScanCapabilities(BaseModel):
     """Available optional features during scanning."""
+
     pymupdf_available: bool = False
     python_docx_available: bool = False
     llm_available: bool = False
@@ -84,6 +92,7 @@ class ScanCapabilities(BaseModel):
 
 class ScanManifest(BaseModel):
     """Result of scanning a workspace folder."""
+
     scan_id: str
     root_path: str
     total_files_found: int
@@ -96,8 +105,10 @@ class ScanManifest(BaseModel):
 
 # ---------- Request / Response models ----------
 
+
 class WorkspaceScanRequest(BaseModel):
     """Request body for POST /workspace/scan."""
+
     folder_path: str
     ignore_patterns: list[str] = Field(default_factory=list)
     include_preview: bool = True
@@ -108,6 +119,7 @@ class WorkspaceScanRequest(BaseModel):
 
 class WorkspaceIngestRequest(BaseModel):
     """Request body for POST /workspace/ingest."""
+
     manifest: ScanManifest
     skip_files: list[str] = Field(
         default_factory=list,
@@ -124,6 +136,7 @@ class WorkspaceIngestRequest(BaseModel):
 
 class IngestResult(BaseModel):
     """Result for a single file ingestion."""
+
     relative_path: str
     category: str
     ingestion_target: str
@@ -135,6 +148,7 @@ class IngestResult(BaseModel):
 
 class WorkspaceIngestResponse(BaseModel):
     """Response from workspace ingestion."""
+
     scan_id: str
     total_processed: int
     total_created: int
@@ -145,8 +159,10 @@ class WorkspaceIngestResponse(BaseModel):
 
 # ---------- Review models (for Brain handoff) ----------
 
+
 class ReviewSuggestion(BaseModel):
     """A suggested next action for the Brain."""
+
     priority: Literal["high", "medium", "low"] = "medium"
     action: str
     details: str
@@ -154,6 +170,7 @@ class ReviewSuggestion(BaseModel):
 
 class BootstrapReview(BaseModel):
     """Post-bootstrap summary for Brain to start reorganization."""
+
     scan_id: str
     total_entries_created: int
     entries_by_type: dict[str, int] = Field(default_factory=dict)
@@ -170,8 +187,10 @@ class BootstrapReview(BaseModel):
 
 # ---------- Host-side scan models ----------
 
+
 class HostScannedFile(BaseModel):
     """A file pre-scanned on the host MCP side."""
+
     relative_path: str
     filename: str
     extension: str
@@ -187,6 +206,7 @@ class HostScannedFile(BaseModel):
 
 class HostScanRequest(BaseModel):
     """Request body for POST /workspace/scan/from-host."""
+
     root_path: str
     files: list[HostScannedFile] = Field(max_length=2000)
     total_files_found: int
@@ -195,6 +215,7 @@ class HostScanRequest(BaseModel):
 
 class IngestFileRequest(BaseModel):
     """Request body for POST /workspace/ingest/with-content -- one file."""
+
     scan_id: str
     relative_path: str
     filename: str

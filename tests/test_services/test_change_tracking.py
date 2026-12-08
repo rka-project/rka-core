@@ -231,31 +231,22 @@ async def test_tag_and_claim_edge_changes_map_to_writer_claim_and_file(db) -> No
     assert impact["requested_manuscript_id"] == "jrn_bound"
     assert impact["impact_state"] == "relevant_changes"
     assert impact["changed_evidence_claim_ids"] == ["clm_bound"]
-    assert {
-        (item["entity_type"], item["entity_id"])
-        for item in impact["changed_sources"]
-    } >= {
+    assert {(item["entity_type"], item["entity_id"]) for item in impact["changed_sources"]} >= {
         ("claim", "clm_bound"),
         ("claim", "clm_neighbor"),
         ("journal", "jrn_bound"),
     }
 
-    assert [item["id"] for item in impact["affected_manuscript_claims"]] == [
-        "mcl_cursor"
-    ]
+    assert [item["id"] for item in impact["affected_manuscript_claims"]] == ["mcl_cursor"]
     affected_claim = impact["affected_manuscript_claims"][0]
     assert affected_claim["local_key"] == "C1"
     assert affected_claim["current_version"] == 1
     assert affected_claim["evidence_claim_ids"] == ["clm_bound"]
 
     assert [item["id"] for item in impact["affected_units"]] == ["mun_cursor"]
-    assert impact["file_locations"] == [
-        "sections/results.tex#bounded-result"
-    ]
+    assert impact["file_locations"] == ["sections/results.tex#bounded-result"]
     assert impact["artifact_refs"] == ["figures/bounded-result.pdf"]
-    assert {
-        item["source_table"] for item in impact["relevant_changes"]
-    } == {"tags", "claim_edges"}
+    assert {item["source_table"] for item in impact["relevant_changes"]} == {"tags", "claim_edges"}
 
 
 @pytest.mark.asyncio
@@ -287,14 +278,12 @@ async def test_canonical_reference_attestation_is_manuscript_wide(db) -> None:
     )
     await db.commit()
 
-    impact = await ChangeTrackingService(
-        db, project_id=project_id
-    ).get_manuscript_impact("man_cursor", since_cursor=baseline)
+    impact = await ChangeTrackingService(db, project_id=project_id).get_manuscript_impact(
+        "man_cursor", since_cursor=baseline
+    )
 
     assert impact["impact_state"] == "relevant_changes"
-    assert [item["id"] for item in impact["affected_manuscript_claims"]] == [
-        "mcl_cursor"
-    ]
+    assert [item["id"] for item in impact["affected_manuscript_claims"]] == ["mcl_cursor"]
     assert [item["id"] for item in impact["affected_units"]] == ["mun_cursor"]
     assert impact["file_locations"] == ["sections/results.tex#bounded-result"]
 
@@ -338,18 +327,14 @@ async def test_typed_citation_change_maps_to_exact_unit_and_adjacent_claim(db) -
     )
     await db.commit()
 
-    impact = await ChangeTrackingService(
-        db, project_id=project_id
-    ).get_manuscript_impact("man_cursor", since_cursor=baseline)
+    impact = await ChangeTrackingService(db, project_id=project_id).get_manuscript_impact(
+        "man_cursor", since_cursor=baseline
+    )
     assert impact["impact_state"] == "relevant_changes"
     assert [item["id"] for item in impact["affected_units"]] == ["mun_cursor"]
-    assert [item["id"] for item in impact["affected_manuscript_claims"]] == [
-        "mcl_cursor"
-    ]
+    assert [item["id"] for item in impact["affected_manuscript_claims"]] == ["mcl_cursor"]
     citation_change = next(
-        item
-        for item in impact["relevant_changes"]
-        if item["entity_type"] == "manuscript_citation"
+        item for item in impact["relevant_changes"] if item["entity_type"] == "manuscript_citation"
     )
     assert citation_change["affected_unit_ids"] == ["mun_cursor"]
 
@@ -401,14 +386,11 @@ async def test_active_reference_literature_change_is_manuscript_wide(db) -> None
     ).get_manuscript_impact("man_cursor", since_cursor=baseline)
     assert impact["impact_state"] == "relevant_changes"
     assert impact["relevant_changes"][0]["manuscript_wide"] is True
-    assert [item["id"] for item in impact["affected_manuscript_claims"]] == [
-        "mcl_cursor"
-    ]
+    assert [item["id"] for item in impact["affected_manuscript_claims"]] == ["mcl_cursor"]
     assert [item["id"] for item in impact["affected_units"]] == ["mun_cursor"]
-    assert {
-        (item["entity_type"], item["entity_id"])
-        for item in impact["changed_sources"]
-    } >= {("literature", "lit_reference_impact")}
+    assert {(item["entity_type"], item["entity_id"]) for item in impact["changed_sources"]} >= {
+        ("literature", "lit_reference_impact")
+    }
 
 
 @pytest.mark.asyncio
@@ -461,21 +443,17 @@ async def test_native_unit_and_decision_changes_map_through_current_topology(db)
     )
     await db.commit()
 
-    impact = await ChangeTrackingService(
-        db, project_id=project_id
-    ).get_manuscript_impact("man_cursor", since_cursor=baseline)
+    impact = await ChangeTrackingService(db, project_id=project_id).get_manuscript_impact(
+        "man_cursor", since_cursor=baseline
+    )
 
     assert impact["impact_state"] == "relevant_changes"
-    assert [item["id"] for item in impact["affected_manuscript_claims"]] == [
-        "mcl_cursor"
-    ]
+    assert [item["id"] for item in impact["affected_manuscript_claims"]] == ["mcl_cursor"]
     assert [item["id"] for item in impact["affected_units"]] == ["mun_cursor"]
-    assert impact["file_locations"] == [
-        "sections/results.tex#updated-location"
-    ]
-    assert {
-        item["source_table"] for item in impact["changed_native_entities"]
-    } == {"manuscript_units"}
+    assert impact["file_locations"] == ["sections/results.tex#updated-location"]
+    assert {item["source_table"] for item in impact["changed_native_entities"]} == {
+        "manuscript_units"
+    }
 
 
 @pytest.mark.asyncio
@@ -512,10 +490,13 @@ async def test_change_event_rolls_back_with_owning_semantic_write(db) -> None:
             raise RuntimeError("abort semantic write")
 
     assert await _latest_cursor(db) == baseline
-    assert await db.fetchone(
-        """SELECT 1 FROM tags
+    assert (
+        await db.fetchone(
+            """SELECT 1 FROM tags
            WHERE tag = 'rolled-back' AND entity_id = 'jrn_rolled_back'"""
-    ) is None
+        )
+        is None
+    )
 
 
 @pytest.mark.asyncio
@@ -648,22 +629,17 @@ async def test_experiment_locator_change_maps_through_reviewed_claim_to_writer(d
     )
     await db.commit()
 
-    impact = await ChangeTrackingService(
-        db, project_id=project_id
-    ).get_manuscript_impact("man_cursor", since_cursor=baseline)
+    impact = await ChangeTrackingService(db, project_id=project_id).get_manuscript_impact(
+        "man_cursor", since_cursor=baseline
+    )
 
     assert impact["impact_state"] == "relevant_changes"
     assert impact["changed_evidence_claim_ids"] == ["clm_bound"]
-    assert [item["id"] for item in impact["affected_manuscript_claims"]] == [
-        "mcl_cursor"
-    ]
+    assert [item["id"] for item in impact["affected_manuscript_claims"]] == ["mcl_cursor"]
     assert [item["id"] for item in impact["affected_units"]] == ["mun_cursor"]
     assert impact["file_locations"] == ["sections/results.tex#bounded-result"]
     assert impact["relevant_changes"][0]["source_table"] == "evidence_locators"
-    assert {
-        (item["entity_type"], item["entity_id"])
-        for item in impact["changed_sources"]
-    } >= {
+    assert {(item["entity_type"], item["entity_id"]) for item in impact["changed_sources"]} >= {
         ("evidence_locator", "elc_impact"),
         ("experiment_observation", "obs_impact"),
         ("claim", "clm_bound"),

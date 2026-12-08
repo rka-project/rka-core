@@ -137,9 +137,7 @@ async def test_academic_readiness_blocks_only_explicit_claim_bearing_units(
     outlines = ManuscriptOutlineService(db_with_project, project_id="proj_default")
 
     advisory = await outlines.get_outline(manuscript_id)
-    dimensions = {
-        item["name"]: item for item in advisory["academic_readiness"]["dimensions"]
-    }
+    dimensions = {item["name"]: item for item in advisory["academic_readiness"]["dimensions"]}
     assert advisory["academic_readiness"]["ready"] is True
     assert dimensions["claim_boundaries"]["verdict"] == "warn"
     assert dimensions["claim_boundaries"]["blocking"] is False
@@ -147,9 +145,7 @@ async def test_academic_readiness_blocks_only_explicit_claim_bearing_units(
 
     spine = _spine(evidence_id)
     spine["units"][0]["unit_role"] = "argument_block"
-    spine["claims"][0]["unit_links"] = [
-        {"unit_key": "METHOD", "relationship": "advances"}
-    ]
+    spine["claims"][0]["unit_links"] = [{"unit_key": "METHOD", "relationship": "advances"}]
     await native.upsert_argument_spine(
         manuscript_id,
         expected_revision=2,
@@ -209,8 +205,7 @@ async def test_outline_exposes_unallocated_claim_adverse_evidence_as_private_adv
     ).get_outline(manuscript.id)
     claim = outline["units"][0]["claims"][0]
     assert {
-        (item["role"], item["evidence_claim_id"])
-        for item in claim["unallocated_adverse_evidence"]
+        (item["role"], item["evidence_claim_id"]) for item in claim["unallocated_adverse_evidence"]
     } == {
         ("qualifier", qualifier_id),
         ("counterevidence", counterevidence_id),
@@ -240,21 +235,25 @@ def test_condense_rejects_colliding_typed_metadata(db_with_project, conflict_kin
         "status": "active",
         "parent_unit_key": None,
         "evidence": {
-            "support": [{
-                "evidence_claim_id": "clm_shared",
-                "supported_proposition": "Parent proposition.",
-                "warrant": "Parent warrant.",
-            }],
+            "support": [
+                {
+                    "evidence_claim_id": "clm_shared",
+                    "supported_proposition": "Parent proposition.",
+                    "warrant": "Parent warrant.",
+                }
+            ],
             "qualifier": [],
             "counterevidence": [],
         },
-        "citations": [{
-            "citation_key": "author2026",
-            "citation_role": "baseline",
-            "supported_proposition": "Prior baseline.",
-            "verification_state": "verified",
-            "comparison_axis": "latency",
-        }],
+        "citations": [
+            {
+                "citation_key": "author2026",
+                "citation_role": "baseline",
+                "supported_proposition": "Prior baseline.",
+                "verification_state": "verified",
+                "comparison_axis": "latency",
+            }
+        ],
     }
     child = {
         "unit_id": "CHILD",

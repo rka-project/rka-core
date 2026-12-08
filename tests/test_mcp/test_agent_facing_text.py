@@ -59,10 +59,15 @@ async def test_query_scan_passes_its_top_level_options_to_the_handler(monkeypatc
         return "{}"
 
     monkeypatch.setattr(verb_dispatch, "_legacy", lambda name: handler)
-    await verb_dispatch.dispatch_query_typed(QueryWorkspaceScanArgs(
-        project_id="prj_x", filters={"folder_path": "/data/ws"},
-        ignore_patterns=["*.log"], max_file_size_mb=5, use_llm=False,
-    ))
+    await verb_dispatch.dispatch_query_typed(
+        QueryWorkspaceScanArgs(
+            project_id="prj_x",
+            filters={"folder_path": "/data/ws"},
+            ignore_patterns=["*.log"],
+            max_file_size_mb=5,
+            use_llm=False,
+        )
+    )
     assert seen["folder_path"] == "/data/ws"
     assert seen["ignore_patterns"] == ["*.log"]
     assert seen["max_file_size_mb"] == 5 and seen["use_llm"] is False
@@ -94,11 +99,20 @@ _PROSE_COUNT = re.compile(
 )
 
 
-@pytest.mark.parametrize("text", [
-    "<250 tokens", "250 tokens", "89 operations", "81 typed operations",
-    "164 total operations", "89 ops", "250-token", "about 1k tokens",
-    "all 83 write/lifecycle operations",
-])
+@pytest.mark.parametrize(
+    "text",
+    [
+        "<250 tokens",
+        "250 tokens",
+        "89 operations",
+        "81 typed operations",
+        "164 total operations",
+        "89 ops",
+        "250-token",
+        "about 1k tokens",
+        "all 83 write/lifecycle operations",
+    ],
+)
 def test_prose_count_pattern_catches_the_forms_it_guards(text: str) -> None:
     assert _PROSE_COUNT.search(text), text
 
@@ -146,7 +160,8 @@ async def test_help_and_describe_are_described_by_what_they_document() -> None:
 
 def test_skills_do_not_load_a_tool_that_is_already_on() -> None:
     always_on = {
-        name for name, record in server._TOOL_REGISTRY.items()
+        name
+        for name, record in server._TOOL_REGISTRY.items()
         if record["tier"] == server._TIER_ALWAYS_ON and name not in server._DEMOTED_NAVIGATORS
     }
     assert "rka_read_skill" in always_on

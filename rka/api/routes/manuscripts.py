@@ -65,7 +65,9 @@ class ManuscriptRegisterRequest(BaseModel):
     venue: str = Field(..., description="Target venue (CHI, EMNLP, USENIX, etc.)")
     title: str = Field(..., description="Manuscript title (PI authored)")
     abstract: str | None = Field(default=None, description="Manuscript abstract (PI authored)")
-    sections: list[str] | None = Field(default=None, description="Initial section ids; outlined status by default")
+    sections: list[str] | None = Field(
+        default=None, description="Initial section ids; outlined status by default"
+    )
 
 
 class ArgumentSpineUpsertRequest(BaseModel):
@@ -94,9 +96,7 @@ class ManuscriptMetadataUpdateRequest(BaseModel):
     workspace_ref: str | None = None
 
     def to_domain(self) -> ManuscriptUpdate:
-        return ManuscriptUpdate.model_validate(
-            self.model_dump(exclude_unset=True)
-        )
+        return ManuscriptUpdate.model_validate(self.model_dump(exclude_unset=True))
 
 
 class ClaimRatificationRequest(BaseModel):
@@ -241,11 +241,13 @@ async def get_manuscript(
     native_record = await native.get(manuscript_id)
     if native_record is not None and manuscript_id.startswith("man_"):
         result = native_record.model_dump()
-        result.update({
-            "canonical_id": native_record.id,
-            "requested_id": manuscript_id,
-            "deprecated_id": False,
-        })
+        result.update(
+            {
+                "canonical_id": native_record.id,
+                "requested_id": manuscript_id,
+                "deprecated_id": False,
+            }
+        )
         return result
 
     manuscript = await svc.get(manuscript_id)
@@ -255,11 +257,13 @@ async def get_manuscript(
             detail=f"Manuscript {manuscript_id} not found (or not tagged 'manuscript')",
         )
     canonical_id = await native.resolve_id(manuscript_id)
-    manuscript.update({
-        "canonical_id": canonical_id,
-        "requested_id": manuscript_id,
-        "deprecated_id": canonical_id is not None,
-    })
+    manuscript.update(
+        {
+            "canonical_id": canonical_id,
+            "requested_id": manuscript_id,
+            "deprecated_id": canonical_id is not None,
+        }
+    )
     return manuscript
 
 
@@ -611,9 +615,7 @@ async def record_manuscript_verification_attestation(
 async def get_reference_validation_status(
     manuscript_id: str,
     job_id: str,
-    svc: ReferenceValidationService = Depends(
-        get_scoped_reference_validation_service
-    ),
+    svc: ReferenceValidationService = Depends(get_scoped_reference_validation_service),
 ) -> dict[str, Any]:
     """Return project- and manuscript-scoped status for a historical job."""
     result = await svc.get_status(manuscript_id, job_id)

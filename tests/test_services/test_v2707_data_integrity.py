@@ -65,10 +65,13 @@ async def test_auto_tag_failure_rolls_back_partial_replacement(db, monkeypatch):
     with pytest.raises(RuntimeError, match="injected second tag failure"):
         await service.process_auto_tag_job("jrn_tags")
 
-    assert await db.fetchall(
-        "SELECT tag FROM tags WHERE entity_type = 'journal' AND entity_id = ?",
-        ["jrn_tags"],
-    ) == []
+    assert (
+        await db.fetchall(
+            "SELECT tag FROM tags WHERE entity_type = 'journal' AND entity_id = ?",
+            ["jrn_tags"],
+        )
+        == []
+    )
 
 
 @pytest.mark.asyncio
@@ -140,14 +143,20 @@ async def test_interpretation_extraction_batch_rolls_back_if_later_candidate_fai
     with pytest.raises(RuntimeError, match="injected second candidate failure"):
         await service.process_extract_claims_job("jrn_claim_batch")
 
-    assert await db.fetchall(
-        "SELECT id FROM claims WHERE source_entry_id = ?",
-        ["jrn_claim_batch"],
-    ) == []
-    assert await db.fetchall(
-        "SELECT id FROM interpretation_candidates WHERE source_id = ?",
-        ["jrn_claim_batch"],
-    ) == []
+    assert (
+        await db.fetchall(
+            "SELECT id FROM claims WHERE source_entry_id = ?",
+            ["jrn_claim_batch"],
+        )
+        == []
+    )
+    assert (
+        await db.fetchall(
+            "SELECT id FROM interpretation_candidates WHERE source_id = ?",
+            ["jrn_claim_batch"],
+        )
+        == []
+    )
 
 
 @pytest.mark.asyncio
@@ -277,10 +286,13 @@ async def test_cluster_review_failure_rolls_back_synthesis(db, monkeypatch):
         "synthesis": "old synthesis",
         "confidence": "emerging",
     }
-    assert await db.fetchall(
-        "SELECT id FROM review_queue WHERE item_id = ?",
-        ["ecl_atomic"],
-    ) == []
+    assert (
+        await db.fetchall(
+            "SELECT id FROM review_queue WHERE item_id = ?",
+            ["ecl_atomic"],
+        )
+        == []
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -293,26 +305,24 @@ async def test_claim_update_resyncs_fts(db):
     await _seed_journal(db, "jrn_c", "evidence source")
     svc = ClaimService(db, project_id=_PROJECT)
     claim = await svc.create(
-        ClaimCreate(source_entry_id="jrn_c", claim_type="evidence",
-                    content="original claim text", confidence=0.8)
+        ClaimCreate(
+            source_entry_id="jrn_c",
+            claim_type="evidence",
+            content="original claim text",
+            confidence=0.8,
+        )
     )
     # FTS should find the original text.
-    hit = await db.fetchone(
-        "SELECT id FROM fts_claims WHERE fts_claims MATCH 'original'"
-    )
+    hit = await db.fetchone("SELECT id FROM fts_claims WHERE fts_claims MATCH 'original'")
     assert hit is not None and hit["id"] == claim.id
 
     # Update the content.
     await svc.update(claim.id, ClaimUpdate(content="completely different wording"))
 
     # Old text gone from FTS; new text present.
-    old_hit = await db.fetchone(
-        "SELECT id FROM fts_claims WHERE fts_claims MATCH 'original'"
-    )
+    old_hit = await db.fetchone("SELECT id FROM fts_claims WHERE fts_claims MATCH 'original'")
     assert old_hit is None, "stale FTS row should be gone after content update"
-    new_hit = await db.fetchone(
-        "SELECT id FROM fts_claims WHERE fts_claims MATCH 'wording'"
-    )
+    new_hit = await db.fetchone("SELECT id FROM fts_claims WHERE fts_claims MATCH 'wording'")
     assert new_hit is not None and new_hit["id"] == claim.id
 
 
@@ -322,13 +332,12 @@ async def test_claim_update_non_content_does_not_touch_fts(db):
     await _seed_journal(db, "jrn_d", "keepme text")
     svc = ClaimService(db, project_id=_PROJECT)
     claim = await svc.create(
-        ClaimCreate(source_entry_id="jrn_d", claim_type="evidence",
-                    content="keepme text", confidence=0.5)
+        ClaimCreate(
+            source_entry_id="jrn_d", claim_type="evidence", content="keepme text", confidence=0.5
+        )
     )
     await svc.update(claim.id, ClaimUpdate(verified=True))
-    hit = await db.fetchone(
-        "SELECT id FROM fts_claims WHERE fts_claims MATCH 'keepme'"
-    )
+    hit = await db.fetchone("SELECT id FROM fts_claims WHERE fts_claims MATCH 'keepme'")
     assert hit is not None and hit["id"] == claim.id
 
 
@@ -345,8 +354,9 @@ async def test_sync_fts_failure_preserves_existing_row(db, monkeypatch):
     await _seed_journal(db, "jrn_e", "findable text")
     svc = ClaimService(db, project_id=_PROJECT)
     claim = await svc.create(
-        ClaimCreate(source_entry_id="jrn_e", claim_type="evidence",
-                    content="findable text", confidence=0.5)
+        ClaimCreate(
+            source_entry_id="jrn_e", claim_type="evidence", content="findable text", confidence=0.5
+        )
     )
     assert await db.fetchone("SELECT id FROM fts_claims WHERE id = ?", [claim.id])
 
@@ -437,9 +447,7 @@ async def test_reshape_failure_leaves_old_table_intact(db, monkeypatch):
     from rka.services import embedding_reshape
 
     # Confirm vec_claims exists at some dim first.
-    before = await db.fetchone(
-        "SELECT name FROM sqlite_master WHERE name = 'vec_claims'"
-    )
+    before = await db.fetchone("SELECT name FROM sqlite_master WHERE name = 'vec_claims'")
     assert before is not None
 
     real_execute = db.execute
@@ -455,9 +463,7 @@ async def test_reshape_failure_leaves_old_table_intact(db, monkeypatch):
         await embedding_reshape.reshape_vec_table(db, "vec_claims", dim=99)
     monkeypatch.setattr(db, "execute", real_execute)
 
-    after = await db.fetchone(
-        "SELECT name FROM sqlite_master WHERE name = 'vec_claims'"
-    )
+    after = await db.fetchone("SELECT name FROM sqlite_master WHERE name = 'vec_claims'")
     assert after is not None, (
         "vec_claims must still exist after a failed reshape (DROP rolled back)"
     )
@@ -490,6 +496,7 @@ async def test_backfill_leaves_pending_when_vec_unavailable(db, monkeypatch):
     @dataclass
     class FakeEmbedder:
         dim: int = 4
+
         async def embed_batch(self, texts, *, is_query: bool = False):
             return [[float(i)] * self.dim for i in range(len(texts))]
 
@@ -497,9 +504,7 @@ async def test_backfill_leaves_pending_when_vec_unavailable(db, monkeypatch):
     status = register_job()
     await svc.run_backfill(status, entity_types=("claim",))
 
-    row = await db.fetchone(
-        "SELECT embedding_pending FROM claims WHERE id = 'clm_pending'"
-    )
+    row = await db.fetchone("SELECT embedding_pending FROM claims WHERE id = 'clm_pending'")
     assert row["embedding_pending"] == 1, (
         "pending flag must remain set when no vector was written (vec unavailable)"
     )
@@ -521,6 +526,7 @@ async def test_store_embedding_skips_metadata_when_vec_unavailable(db, monkeypat
 
     class _Backend:
         dim = 8
+
         async def embed(self, text, is_query: bool = False):
             return [0.1] * 8
 
@@ -530,12 +536,8 @@ async def test_store_embedding_skips_metadata_when_vec_unavailable(db, monkeypat
 
     await es.store_embedding("journal", "jrn_g", "embed me", project_id=_PROJECT)
 
-    meta = await db.fetchone(
-        "SELECT entity_id FROM embedding_metadata WHERE entity_id = 'jrn_g'"
-    )
-    assert meta is None, (
-        "metadata must NOT be written when no vector was stored (vec unavailable)"
-    )
+    meta = await db.fetchone("SELECT entity_id FROM embedding_metadata WHERE entity_id = 'jrn_g'")
+    assert meta is None, "metadata must NOT be written when no vector was stored (vec unavailable)"
 
 
 # ---------------------------------------------------------------------------
@@ -551,14 +553,17 @@ async def test_reindex_rebuilds_fts(db):
     # decision instead which does sync, then drop its fts row.)
     svc = DecisionService(db, project_id=_PROJECT)
     dec = await svc.create(
-        DecisionCreate(question="findable decision question", phase="design",
-                       decided_by="brain", chosen="x", rationale="r",
-                       related_journal=["jrn_h"])
+        DecisionCreate(
+            question="findable decision question",
+            phase="design",
+            decided_by="brain",
+            chosen="x",
+            rationale="r",
+            related_journal=["jrn_h"],
+        )
     )
     # Confirm it's indexed, then delete the FTS row to simulate drift.
-    assert await db.fetchone(
-        "SELECT id FROM fts_decisions WHERE fts_decisions MATCH 'findable'"
-    )
+    assert await db.fetchone("SELECT id FROM fts_decisions WHERE fts_decisions MATCH 'findable'")
     await db.execute("DELETE FROM fts_decisions WHERE id = ?", [dec.id])
     await db.commit()
     assert not await db.fetchone(
@@ -569,9 +574,7 @@ async def test_reindex_rebuilds_fts(db):
     report = await reindex_fts(db)
     assert report.ok
     assert report.results["decision"] >= 1
-    rebuilt = await db.fetchone(
-        "SELECT id FROM fts_decisions WHERE fts_decisions MATCH 'findable'"
-    )
+    rebuilt = await db.fetchone("SELECT id FROM fts_decisions WHERE fts_decisions MATCH 'findable'")
     assert rebuilt is not None and rebuilt["id"] == dec.id
 
 
@@ -596,8 +599,14 @@ async def test_supersede_bookkeeping_atomic_rollback(db, monkeypatch):
     await _seed_journal(db, "jrn_s", "supersede source")
     svc = DecisionService(db, project_id=_PROJECT)
     old = await svc.create(
-        DecisionCreate(question="original q", phase="design", decided_by="brain",
-                       chosen="a", rationale="r", related_journal=["jrn_s"])
+        DecisionCreate(
+            question="original q",
+            phase="design",
+            decided_by="brain",
+            chosen="a",
+            rationale="r",
+            related_journal=["jrn_s"],
+        )
     )
 
     # Make the events INSERT (inside the bookkeeping txn) fail.
@@ -612,9 +621,13 @@ async def test_supersede_bookkeeping_atomic_rollback(db, monkeypatch):
     with pytest.raises(RuntimeError):
         await svc.supersede_decision(
             old.id,
-            DecisionSupersedeBody(question="new q", decided_by="brain",
-                                  chosen="b", rationale="r2",
-                                  related_journal=["jrn_s"]),
+            DecisionSupersedeBody(
+                question="new q",
+                decided_by="brain",
+                chosen="b",
+                rationale="r2",
+                related_journal=["jrn_s"],
+            ),
             actor="brain",
         )
     monkeypatch.setattr(db, "execute", real_execute)
@@ -629,8 +642,7 @@ async def test_supersede_bookkeeping_atomic_rollback(db, monkeypatch):
     assert old_row["superseded_by"] is None
     # No supersedes entity-link should persist.
     link = await db.fetchone(
-        "SELECT id FROM entity_links WHERE link_type = 'supersedes' "
-        "AND target_id = ?", [old.id]
+        "SELECT id FROM entity_links WHERE link_type = 'supersedes' AND target_id = ?", [old.id]
     )
     assert link is None
 
@@ -642,13 +654,24 @@ async def test_supersede_happy_path_still_works(db):
     await _seed_journal(db, "jrn_t2", "src2")
     svc = DecisionService(db, project_id=_PROJECT)
     old = await svc.create(
-        DecisionCreate(question="q1", phase="design", decided_by="brain",
-                       chosen="a", rationale="r", related_journal=["jrn_t"])
+        DecisionCreate(
+            question="q1",
+            phase="design",
+            decided_by="brain",
+            chosen="a",
+            rationale="r",
+            related_journal=["jrn_t"],
+        )
     )
     new = await svc.supersede_decision(
         old.id,
-        DecisionSupersedeBody(question="q2", decided_by="brain", chosen="b",
-                              rationale="r2", related_journal=["jrn_t2"]),
+        DecisionSupersedeBody(
+            question="q2",
+            decided_by="brain",
+            chosen="b",
+            rationale="r2",
+            related_journal=["jrn_t2"],
+        ),
         actor="brain",
     )
     old_row = await db.fetchone(
@@ -657,18 +680,16 @@ async def test_supersede_happy_path_still_works(db):
     )
     assert old_row["status"] == "superseded"
     assert old_row["superseded_by"] == new.id
-    new_row = await db.fetchone(
-        "SELECT scope_version FROM decisions WHERE id = ?", [new.id]
-    )
+    new_row = await db.fetchone("SELECT scope_version FROM decisions WHERE id = ?", [new.id])
     assert new_row["scope_version"] == 2
     link = await db.fetchone(
         "SELECT id FROM entity_links WHERE link_type = 'supersedes' "
-        "AND source_id = ? AND target_id = ?", [new.id, old.id]
+        "AND source_id = ? AND target_id = ?",
+        [new.id, old.id],
     )
     assert link is not None
     event = await db.fetchone(
-        "SELECT id FROM events WHERE event_type = 'decision_superseded' "
-        "AND entity_id = ?", [old.id]
+        "SELECT id FROM events WHERE event_type = 'decision_superseded' AND entity_id = ?", [old.id]
     )
     assert event is not None
     assert new.phase == "design"  # inherited

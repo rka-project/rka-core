@@ -33,9 +33,7 @@ def test_default_database_lives_under_home_data_dir(monkeypatch, tmp_path: Path)
     assert Path(config.database_url) == tmp_path / ".rka" / "rka.db"
 
 
-def test_data_dir_override_also_moves_the_default_database(
-    monkeypatch, tmp_path: Path
-) -> None:
+def test_data_dir_override_also_moves_the_default_database(monkeypatch, tmp_path: Path) -> None:
     _clear_runtime_env(monkeypatch)
     data_dir = tmp_path / "shared-state"
     monkeypatch.setenv("RKA_DATA_DIR", str(data_dir))
@@ -46,9 +44,7 @@ def test_data_dir_override_also_moves_the_default_database(
     assert Path(config.database_url) == data_dir / "rka.db"
 
 
-def test_new_data_dir_is_created_with_private_permissions(
-    monkeypatch, tmp_path: Path
-) -> None:
+def test_new_data_dir_is_created_with_private_permissions(monkeypatch, tmp_path: Path) -> None:
     _clear_runtime_env(monkeypatch)
     data_dir = tmp_path / "new" / "private-state"
     monkeypatch.setenv("RKA_DATA_DIR", str(data_dir))
@@ -106,9 +102,7 @@ def test_explicit_relative_database_preserves_project_local_behavior(
     assert Path(config.database_url) == project_dir / "custom.db"
 
 
-def test_default_database_survives_config_round_trip(
-    monkeypatch, tmp_path: Path
-) -> None:
+def test_default_database_survives_config_round_trip(monkeypatch, tmp_path: Path) -> None:
     _clear_runtime_env(monkeypatch)
     data_dir = tmp_path / "round-trip"
     original = RKAConfig(_env_file=None, data_dir=data_dir)
@@ -119,9 +113,7 @@ def test_default_database_survives_config_round_trip(
     assert restored.database_url == original.database_url == str(data_dir / "rka.db")
 
 
-def test_default_database_is_independent_of_current_directory(
-    monkeypatch, tmp_path: Path
-) -> None:
+def test_default_database_is_independent_of_current_directory(monkeypatch, tmp_path: Path) -> None:
     _clear_runtime_env(monkeypatch)
     data_dir = tmp_path / "stable"
     monkeypatch.setenv("RKA_DATA_DIR", str(data_dir))

@@ -52,12 +52,14 @@ async def test_rest_create_preview_apply_and_schema(patch_client: httpx.AsyncCli
             "intent": "Rename manuscript.",
             "reason": "Clearer framing.",
             "created_by": "web_ui",
-            "operations": [{
-                "operation": "manuscript_metadata_update",
-                "manuscript_id": manuscript_id,
-                "expected_revision": 1,
-                "title": "After",
-            }],
+            "operations": [
+                {
+                    "operation": "manuscript_metadata_update",
+                    "manuscript_id": manuscript_id,
+                    "expected_revision": 1,
+                    "title": "After",
+                }
+            ],
         },
     )
     assert created.status_code == 201
@@ -95,12 +97,14 @@ async def test_rest_rejects_ai_proposal_without_prepared_manifest(
             "provider": "chatgpt",
             "model": "host-model",
             "boundary": "host_conversation",
-            "operations": [{
-                "operation": "manuscript_metadata_update",
-                "manuscript_id": "man_missing",
-                "expected_revision": 1,
-                "title": "Candidate",
-            }],
+            "operations": [
+                {
+                    "operation": "manuscript_metadata_update",
+                    "manuscript_id": "man_missing",
+                    "expected_revision": 1,
+                    "title": "Candidate",
+                }
+            ],
         },
     )
     assert response.status_code == 422
@@ -125,12 +129,14 @@ async def test_mcp_transport_cannot_apply_or_reject_proposals(
             "intent": "Rename manuscript.",
             "reason": "Prepared for a human reviewer.",
             "created_by": "web_ui",
-            "operations": [{
-                "operation": "manuscript_metadata_update",
-                "manuscript_id": manuscript_id,
-                "expected_revision": 1,
-                "title": "After review",
-            }],
+            "operations": [
+                {
+                    "operation": "manuscript_metadata_update",
+                    "manuscript_id": manuscript_id,
+                    "expected_revision": 1,
+                    "title": "After review",
+                }
+            ],
         },
     )
     assert created.status_code == 201
@@ -143,12 +149,14 @@ async def test_mcp_transport_cannot_apply_or_reject_proposals(
             "intent": "Falsely claim human authorship.",
             "reason": "Exercise the provenance guard.",
             "created_by": "executor",
-            "operations": [{
-                "operation": "manuscript_metadata_update",
-                "manuscript_id": manuscript_id,
-                "expected_revision": 1,
-                "title": "Misattributed",
-            }],
+            "operations": [
+                {
+                    "operation": "manuscript_metadata_update",
+                    "manuscript_id": manuscript_id,
+                    "expected_revision": 1,
+                    "title": "Misattributed",
+                }
+            ],
         },
     )
     assert misattributed.status_code == 403
@@ -171,7 +179,5 @@ async def test_mcp_transport_cannot_apply_or_reject_proposals(
         json=transition,
     )
     assert mismatched_reviewer.status_code == 403
-    current = await patch_client.get(
-        f"/api/manuscripts/{manuscript_id}", headers=HEADERS
-    )
+    current = await patch_client.get(f"/api/manuscripts/{manuscript_id}", headers=HEADERS)
     assert current.json()["title"] == "Before review"

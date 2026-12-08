@@ -64,9 +64,7 @@ async def test_migration_022_flags_existing_claims_pending(db):
     # inserted AFTER the migration so embedding_pending stays 0 by the
     # DEFAULT clause. Verify the default is 0 (so new claims get 0 until
     # the reshape service runs again).
-    row = await db.fetchone(
-        "SELECT embedding_pending FROM claims WHERE id = 'clm_t4'"
-    )
+    row = await db.fetchone("SELECT embedding_pending FROM claims WHERE id = 'clm_t4'")
     assert row["embedding_pending"] == 0
 
 
@@ -113,9 +111,7 @@ async def test_reshape_marks_all_claims_pending(db):
     assert pending >= 2
 
     # All claims should now have embedding_pending = 1.
-    row = await db.fetchone(
-        "SELECT COUNT(*) AS n FROM claims WHERE embedding_pending = 1"
-    )
+    row = await db.fetchone("SELECT COUNT(*) AS n FROM claims WHERE embedding_pending = 1")
     assert int(row["n"]) >= 2
 
 
@@ -130,8 +126,7 @@ async def test_reshape_idempotent_when_dim_matches(db):
 
     vec = struct.pack("768f", *([0.1] * 768))
     await db.execute(
-        "INSERT OR REPLACE INTO vec_claims "
-        "(id, project_id, embedding) VALUES (?, ?, ?)",
+        "INSERT OR REPLACE INTO vec_claims (id, project_id, embedding) VALUES (?, ?, ?)",
         ["clm_marker", "proj_default", vec],
     )
     await db.commit()
@@ -139,9 +134,7 @@ async def test_reshape_idempotent_when_dim_matches(db):
     await reshape_vec_claims(db, dim=768)
 
     # Marker survives because reshape took the idempotent fast-path.
-    row = await db.fetchone(
-        "SELECT id FROM vec_claims WHERE id = 'clm_marker'"
-    )
+    row = await db.fetchone("SELECT id FROM vec_claims WHERE id = 'clm_marker'")
     assert row is not None
 
 
@@ -153,17 +146,14 @@ async def test_reshape_drops_existing_rows_on_dim_change(db):
 
     vec = struct.pack("768f", *([0.1] * 768))
     await db.execute(
-        "INSERT OR REPLACE INTO vec_claims "
-        "(id, project_id, embedding) VALUES (?, ?, ?)",
+        "INSERT OR REPLACE INTO vec_claims (id, project_id, embedding) VALUES (?, ?, ?)",
         ["clm_to_be_dropped", "proj_default", vec],
     )
     await db.commit()
 
     await reshape_vec_claims(db, dim=4096)  # different dim → drop + recreate
 
-    row = await db.fetchone(
-        "SELECT id FROM vec_claims WHERE id = 'clm_to_be_dropped'"
-    )
+    row = await db.fetchone("SELECT id FROM vec_claims WHERE id = 'clm_to_be_dropped'")
     assert row is None, "row from the old vec_claims must NOT survive a dim change"
 
 
@@ -268,8 +258,12 @@ async def test_reshape_all_vec_tables_if_needed_iterates_every_table(db):
     results = await reshape_all_vec_tables_if_needed(db, dim=4096)
 
     expected_tables = {
-        "vec_claims", "vec_journal", "vec_decisions",
-        "vec_literature", "vec_missions", "vec_artifacts",
+        "vec_claims",
+        "vec_journal",
+        "vec_decisions",
+        "vec_literature",
+        "vec_missions",
+        "vec_artifacts",
     }
     assert set(results.keys()) == expected_tables
 
@@ -292,9 +286,7 @@ async def test_reshape_all_vec_tables_if_needed_idempotent_no_op(db):
     await reshape_all_vec_tables_if_needed(db, dim=4096)
     results = await reshape_all_vec_tables_if_needed(db, dim=4096)
     for table_name, (did_reshape, _pending) in results.items():
-        assert did_reshape is False, (
-            f"second call must be a no-op for {table_name}"
-        )
+        assert did_reshape is False, f"second call must be a no-op for {table_name}"
 
 
 @pytest.mark.asyncio

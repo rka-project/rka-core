@@ -106,9 +106,7 @@ class TestTheImportReturnsEarly:
     async def test_the_rows_are_already_durable(self, client):
         """202 must not mean "queued" — the import itself is done."""
         body = (await _import(client)).json()
-        listed = await client.get(
-            "/api/notes", headers={"X-RKA-Project": body["project_id"]}
-        )
+        listed = await client.get("/api/notes", headers={"X-RKA-Project": body["project_id"]})
         assert listed.status_code == 200
         assert len(listed.json()) == 3
 

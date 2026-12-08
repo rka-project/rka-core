@@ -115,8 +115,7 @@ async def test_run_backfill_processes_all_pending_claims(db):
     # If sqlite-vec is available, vec_claims should now hold rows for every id.
     if db.vec_available:
         row = await db.fetchone(
-            "SELECT COUNT(*) AS n FROM vec_claims WHERE id IN "
-            "(" + ",".join(["?"] * len(ids)) + ")",
+            "SELECT COUNT(*) AS n FROM vec_claims WHERE id IN (" + ",".join(["?"] * len(ids)) + ")",
             ids,
         )
         assert row["n"] == 7
@@ -147,7 +146,15 @@ async def test_run_backfill_progress_callback_receives_status(db):
     assert len(captured) >= 3
     final = captured[-1]
     # Snapshot shape matches A15 spec
-    assert {"job_id", "state", "processed", "total", "started_at", "elapsed_seconds", "error"} <= set(final)
+    assert {
+        "job_id",
+        "state",
+        "processed",
+        "total",
+        "started_at",
+        "elapsed_seconds",
+        "error",
+    } <= set(final)
     assert final["state"] == "complete"
     assert final["processed"] == 5
     assert final["total"] == 5
@@ -238,9 +245,7 @@ async def test_run_backfill_resumes_remaining_after_partial_completion(db):
     clear_registry()
     await _setup_vec_claims_at_dim(db, dim=4)
     await _insert_journal(db, jid="jrn_t5_resume")
-    ids = await _insert_pending_claims(
-        db, jid="jrn_t5_resume", count=6, prefix="clm_t5_resume_"
-    )
+    ids = await _insert_pending_claims(db, jid="jrn_t5_resume", count=6, prefix="clm_t5_resume_")
 
     # First run: explode on the 5th claim's text. Batch size 2 means the
     # first two batches (claims 000-003) succeed, third batch (004-005) fails.
@@ -402,9 +407,7 @@ class _AllTypesEmbedder:
     fail_on_text: str | None = None
     calls: list[list[str]] = field(default_factory=list)
 
-    async def embed_batch(
-        self, texts: list[str], *, is_query: bool = False
-    ) -> list[list[float]]:
+    async def embed_batch(self, texts: list[str], *, is_query: bool = False) -> list[list[float]]:
         self.calls.append(list(texts))
         if self.fail_on_text is not None and any(self.fail_on_text in t for t in texts):
             raise RuntimeError(f"deliberate fault on text containing {self.fail_on_text!r}")
@@ -436,8 +439,7 @@ async def _seed_literature(db, *, lid: str) -> None:
 
 async def _seed_mission(db, *, mid: str) -> None:
     await db.execute(
-        "INSERT INTO missions (id, phase, objective, context) "
-        "VALUES (?, 'design', ?, ?)",
+        "INSERT INTO missions (id, phase, objective, context) VALUES (?, 'design', ?, ?)",
         [mid, f"objective-{mid}", f"context-{mid}"],
     )
 
@@ -455,6 +457,7 @@ async def _reshape_all_to(db, dim: int) -> None:
     if not db.vec_available:
         return
     from rka.services.embedding_reshape import reshape_all_vec_tables_if_needed
+
     await reshape_all_vec_tables_if_needed(db, dim=dim)
 
 
@@ -472,9 +475,7 @@ async def test_run_backfill_iterates_all_six_default_entity_types(db):
     await _seed_mission(db, mid="mis_all_a")
 
     status = register_job()
-    svc = BackfillService(
-        db=db, embeddings=_AllTypesEmbedder(dim=4), batch_size=4
-    )
+    svc = BackfillService(db=db, embeddings=_AllTypesEmbedder(dim=4), batch_size=4)
     result = await svc.run_backfill(status)  # default: all six types
 
     assert result.state == "complete"
@@ -490,8 +491,7 @@ async def test_run_backfill_iterates_all_six_default_entity_types(db):
     assert await _metadata_count_for(db, "mission") == 1
     # Recorded model + dim reflect the active embedder, not stale data.
     row = await db.fetchone(
-        "SELECT model_name, dimensions FROM embedding_metadata "
-        "WHERE entity_type='journal' LIMIT 1"
+        "SELECT model_name, dimensions FROM embedding_metadata WHERE entity_type='journal' LIMIT 1"
     )
     assert row["model_name"] == "fake-embedder-v0"
     assert int(row["dimensions"]) == 4
@@ -509,9 +509,7 @@ async def test_run_backfill_restricts_to_named_entity_types(db):
     await _seed_journal(db, jid="jrn_restrict_extra")
 
     status = register_job()
-    svc = BackfillService(
-        db=db, embeddings=_AllTypesEmbedder(dim=4), batch_size=2
-    )
+    svc = BackfillService(db=db, embeddings=_AllTypesEmbedder(dim=4), batch_size=2)
     result = await svc.run_backfill(status, entity_types=("journal",))
 
     assert result.state == "complete"
@@ -607,9 +605,7 @@ async def test_e2e_reshape_then_backfill_clears_stale_metadata(db):
     # Backfill repopulates.
     clear_registry()
     status = register_job()
-    svc = BackfillService(
-        db=db, embeddings=_AllTypesEmbedder(dim=4), batch_size=4
-    )
+    svc = BackfillService(db=db, embeddings=_AllTypesEmbedder(dim=4), batch_size=4)
     result = await svc.run_backfill(status)
 
     assert result.state == "complete"
@@ -762,15 +758,21 @@ async def test_row_write_failure_rolls_back_vector_metadata_and_pending_flag(
     result = await service.run_backfill(status, entity_types=("claim",))
 
     assert result.processed == 0
-    assert await db.fetchone(
-        "SELECT id FROM vec_claims WHERE id = ?",
-        [claim_id],
-    ) is None
-    assert await db.fetchone(
-        """SELECT entity_id FROM embedding_metadata
+    assert (
+        await db.fetchone(
+            "SELECT id FROM vec_claims WHERE id = ?",
+            [claim_id],
+        )
+        is None
+    )
+    assert (
+        await db.fetchone(
+            """SELECT entity_id FROM embedding_metadata
            WHERE entity_type = 'claim' AND entity_id = ?""",
-        [claim_id],
-    ) is None
+            [claim_id],
+        )
+        is None
+    )
     pending = await db.fetchone(
         "SELECT embedding_pending FROM claims WHERE id = ?",
         [claim_id],

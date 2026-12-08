@@ -43,23 +43,25 @@ async def test_change_and_manuscript_impact_routes_are_project_scoped(
                 json={
                     "expected_revision": 1,
                     "spine": {
-                        "claims": [{
-                            "claim_id": "C1",
-                            "claim_type": "methodological",
-                            "status": "active",
-                            "text": "The method isolates the evaluated factor.",
-                            "allowed_wording": "The evaluated factor is isolated.",
-                            "prohibited_wording": [
-                                "The method proves universal isolation."
-                            ],
-                            "manuscript_units": ["M1"],
-                        }],
-                        "units": [{
-                            "unit_id": "M1",
-                            "kind": "method",
-                            "location": "sections/method.tex#factor",
-                            "status": "drafted",
-                        }],
+                        "claims": [
+                            {
+                                "claim_id": "C1",
+                                "claim_type": "methodological",
+                                "status": "active",
+                                "text": "The method isolates the evaluated factor.",
+                                "allowed_wording": "The evaluated factor is isolated.",
+                                "prohibited_wording": ["The method proves universal isolation."],
+                                "manuscript_units": ["M1"],
+                            }
+                        ],
+                        "units": [
+                            {
+                                "unit_id": "M1",
+                                "kind": "method",
+                                "location": "sections/method.tex#factor",
+                                "status": "drafted",
+                            }
+                        ],
                     },
                 },
             )
@@ -99,10 +101,7 @@ async def test_change_and_manuscript_impact_routes_are_project_scoped(
             impact = impact_response.json()
             assert impact["schema_version"] == "rka-manuscript-impact/v1"
             assert impact["impact_state"] == "relevant_changes"
-            assert [
-                item["local_key"]
-                for item in impact["affected_manuscript_claims"]
-            ] == ["C1"]
+            assert [item["local_key"] for item in impact["affected_manuscript_claims"]] == ["C1"]
             assert impact["file_locations"] == ["sections/method.tex#factor"]
 
             missing = await client.get(

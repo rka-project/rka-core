@@ -69,9 +69,13 @@ class TestDecisionUpdatePersistence:
 
     @pytest_asyncio.fixture
     async def decision_id(self, svc: DecisionService) -> str:
-        rec = await svc.create(DecisionCreate(
-            question="test", phase="design", decided_by="executor",
-        ))
+        rec = await svc.create(
+            DecisionCreate(
+                question="test",
+                phase="design",
+                decided_by="executor",
+            )
+        )
         return rec.id
 
     async def test_assumptions_persists(self, svc: DecisionService, decision_id: str):
@@ -98,7 +102,9 @@ class TestDecisionUpdatePersistence:
         assert after.updated_at > before_updated
 
     async def test_rationale_persists_working_anchor(
-        self, svc: DecisionService, decision_id: str,
+        self,
+        svc: DecisionService,
+        decision_id: str,
     ):
         """Working-anchor regression: rationale was always working."""
         await asyncio.sleep(1.05)
@@ -124,22 +130,32 @@ class TestMissionUpdatePersistence:
 
     @pytest_asyncio.fixture
     async def mission_id(self, svc: MissionService) -> str:
-        rec = await svc.create(MissionCreate(
-            phase="design", objective="test mission",
-        ))
+        rec = await svc.create(
+            MissionCreate(
+                phase="design",
+                objective="test mission",
+            )
+        )
         return rec.id
 
     @pytest_asyncio.fixture
     async def decision_id(self, project_db: Database) -> str:
         """A decision to use as motivated_by_decision target."""
         dec_svc = DecisionService(project_db, project_id=PROJECT_ID)
-        rec = await dec_svc.create(DecisionCreate(
-            question="motivating", phase="design", decided_by="executor",
-        ))
+        rec = await dec_svc.create(
+            DecisionCreate(
+                question="motivating",
+                phase="design",
+                decided_by="executor",
+            )
+        )
         return rec.id
 
     async def test_motivated_by_decision_persists(
-        self, svc: MissionService, mission_id: str, decision_id: str,
+        self,
+        svc: MissionService,
+        mission_id: str,
+        decision_id: str,
     ):
         """REGRESSION: motivated_by_decision was silently stripped pre-fix."""
         before = await svc.get(mission_id)
@@ -159,21 +175,27 @@ class TestMissionUpdatePersistence:
         assert after.context == "bg context"
 
     async def test_acceptance_criteria_persists(
-        self, svc: MissionService, mission_id: str,
+        self,
+        svc: MissionService,
+        mission_id: str,
     ):
         await svc.update(mission_id, MissionUpdate(acceptance_criteria="ac"))
         after = await svc.get(mission_id)
         assert after.acceptance_criteria == "ac"
 
     async def test_scope_boundaries_persists(
-        self, svc: MissionService, mission_id: str,
+        self,
+        svc: MissionService,
+        mission_id: str,
     ):
         await svc.update(mission_id, MissionUpdate(scope_boundaries="sb"))
         after = await svc.get(mission_id)
         assert after.scope_boundaries == "sb"
 
     async def test_checkpoint_triggers_persists(
-        self, svc: MissionService, mission_id: str,
+        self,
+        svc: MissionService,
+        mission_id: str,
     ):
         await svc.update(mission_id, MissionUpdate(checkpoint_triggers="ct"))
         after = await svc.get(mission_id)
@@ -190,7 +212,9 @@ class TestMissionUpdatePersistence:
         assert set(after.tags) == {"alpha", "beta"}
 
     async def test_objective_persists_working_anchor(
-        self, svc: MissionService, mission_id: str,
+        self,
+        svc: MissionService,
+        mission_id: str,
     ):
         """Working-anchor regression: objective was always working."""
         await svc.update(mission_id, MissionUpdate(objective="new obj"))
@@ -198,7 +222,9 @@ class TestMissionUpdatePersistence:
         assert after.objective == "new obj"
 
     async def test_tasks_persists_working_anchor(
-        self, svc: MissionService, mission_id: str,
+        self,
+        svc: MissionService,
+        mission_id: str,
     ):
         """Working-anchor regression: tasks was always working."""
         await svc.update(
@@ -232,7 +258,10 @@ class TestJournalEntryUpdatePersistence:
         return rec.id
 
     async def test_related_mission_persists_working_anchor(
-        self, svc: NoteService, entry_id: str, project_db: Database,
+        self,
+        svc: NoteService,
+        entry_id: str,
+        project_db: Database,
     ):
         """Confirmed working in the audit; protect against regression."""
         # Seed a mission to point at.

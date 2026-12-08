@@ -129,9 +129,7 @@ def _read_coeff(env_var: str, default: float) -> float:
     try:
         return float(raw)
     except ValueError:
-        logger.warning(
-            "Invalid float in %s=%r; falling back to default %s", env_var, raw, default
-        )
+        logger.warning("Invalid float in %s=%r; falling back to default %s", env_var, raw, default)
         return default
 
 
@@ -148,12 +146,8 @@ def _reload_coefficients_from_env() -> None:
     _W_IMPORTANCE = _read_coeff("RKA_CTX_W_IMP", _DEFAULT_W_IMPORTANCE)
     _W_CENTRALITY = _read_coeff("RKA_CTX_W_CENT", _DEFAULT_W_CENTRALITY)
     _W_RECENCY = _read_coeff("RKA_CTX_W_RECENCY", _DEFAULT_W_RECENCY)
-    _PI_SOURCE_LIFT_NORMALIZED = _read_coeff(
-        "RKA_CTX_PI_LIFT", _DEFAULT_PI_SOURCE_LIFT_NORMALIZED
-    )
-    _RECENCY_SHAPE_N = _read_coeff(
-        "RKA_CTX_RECENCY_SHAPE_N", _DEFAULT_RECENCY_SHAPE_N
-    )
+    _PI_SOURCE_LIFT_NORMALIZED = _read_coeff("RKA_CTX_PI_LIFT", _DEFAULT_PI_SOURCE_LIFT_NORMALIZED)
+    _RECENCY_SHAPE_N = _read_coeff("RKA_CTX_RECENCY_SHAPE_N", _DEFAULT_RECENCY_SHAPE_N)
 
 
 _W_IMPORTANCE: float = _read_coeff("RKA_CTX_W_IMP", _DEFAULT_W_IMPORTANCE)
@@ -162,9 +156,8 @@ _W_RECENCY: float = _read_coeff("RKA_CTX_W_RECENCY", _DEFAULT_W_RECENCY)
 _PI_SOURCE_LIFT_NORMALIZED: float = _read_coeff(
     "RKA_CTX_PI_LIFT", _DEFAULT_PI_SOURCE_LIFT_NORMALIZED
 )
-_RECENCY_SHAPE_N: float = _read_coeff(
-    "RKA_CTX_RECENCY_SHAPE_N", _DEFAULT_RECENCY_SHAPE_N
-)
+_RECENCY_SHAPE_N: float = _read_coeff("RKA_CTX_RECENCY_SHAPE_N", _DEFAULT_RECENCY_SHAPE_N)
+
 
 def _compute_recency_score(days: float, shape_n: float) -> float:
     """Pure ``1 / (1 + days / shape_n)`` clamped to [0, 1].
@@ -239,6 +232,7 @@ def _read_bundle_k() -> int:
             _DEFAULT_BUNDLE_K,
         )
         return _DEFAULT_BUNDLE_K
+
 
 # Importance band normalized to [0, 1]. Mirrors _sort_key's importance map
 # divided by the critical=4 ceiling.
@@ -344,9 +338,7 @@ class ContextEngine:
             pinned = [e for e in candidates if self._is_pinned_entry(e)]
             if pinned:
                 pinned_ids = {e["id"] for e in pinned}
-                candidates = pinned + [
-                    e for e in candidates if e["id"] not in pinned_ids
-                ]
+                candidates = pinned + [e for e in candidates if e["id"] not in pinned_ids]
 
         # Phase-3.1 T2 (post-rank-merge, always-on): cap the bundle to
         # top-K by weighted-sum / search-relevance score. Entities surfaced
@@ -375,9 +367,7 @@ class ContextEngine:
         # bundle cap, so hydrate any still-missing IDs directly.  The lookup is
         # project-scoped: a foreign-project ID is ignored rather than leaked.
         missing_anchor_ids = [
-            entity_id
-            for entity_id in requested_anchor_ids
-            if entity_id not in head_ids
+            entity_id for entity_id in requested_anchor_ids if entity_id not in head_ids
         ]
         if missing_anchor_ids:
             direct_extras = await self._hydrate_context_ids(
@@ -403,11 +393,7 @@ class ContextEngine:
                 "v2.5.3 / dec_01KRSMMCS8MD7KQDBS0E2DVKBQ)."
             )
         else:
-            anchor_note = (
-                f" + UNION with {len(extras)} anchor-aware-tool extras"
-                if extras
-                else ""
-            )
+            anchor_note = f" + UNION with {len(extras)} anchor-aware-tool extras" if extras else ""
             package.note = (
                 f"Importance-ranked context: weighted-sum of "
                 f"journal.importance, entity_links centrality, and recency "
@@ -446,9 +432,7 @@ class ContextEngine:
         Used by the overview-path weighted-sum. The PI-source lift preserves
         the pre-v2.5.3 +5/40 = +0.125 magnitude (dec_01KRSMMCS8MD7KQDBS0E2DVKBQ).
         """
-        imp = _IMPORTANCE_BAND_NORMALIZED.get(
-            entry.get("importance") or "normal", 0.5
-        )
+        imp = _IMPORTANCE_BAND_NORMALIZED.get(entry.get("importance") or "normal", 0.5)
         if entry.get("source") == "pi":
             imp += _PI_SOURCE_LIFT_NORMALIZED
         return imp
@@ -466,9 +450,7 @@ class ContextEngine:
             return 0.0
         try:
             # SQLite default format: 'YYYY-MM-DDTHH:MM:SSZ'.
-            ts = datetime.strptime(raw, "%Y-%m-%dT%H:%M:%SZ").replace(
-                tzinfo=timezone.utc
-            )
+            ts = datetime.strptime(raw, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
         except ValueError:
             return 0.0
         delta = (datetime.now(timezone.utc) - ts).total_seconds() / 86400.0
@@ -490,11 +472,7 @@ class ContextEngine:
         imp = cls._importance_band_normalized(entry)
         centrality = float(entry.get("centrality_degree") or 0)
         recency = cls._recency_score(entry)
-        return (
-            _W_IMPORTANCE * imp
-            + _W_CENTRALITY * math.log1p(centrality)
-            + _W_RECENCY * recency
-        )
+        return _W_IMPORTANCE * imp + _W_CENTRALITY * math.log1p(centrality) + _W_RECENCY * recency
 
     @classmethod
     def _topic_sort_key(cls, entry: dict) -> tuple[int, float, float]:
@@ -702,7 +680,7 @@ class ContextEngine:
         if etype == "journal":
             pi_tag = " [PI]" if entry.get("source") == "pi" else ""
             verbatim = entry.get("verbatim_input")
-            verbatim_line = f"\n  PI said: \"{verbatim[:200]}\"" if verbatim else ""
+            verbatim_line = f'\n  PI said: "{verbatim[:200]}"' if verbatim else ""
             return (
                 f"[{entry.get('type', 'note')}|{entry.get('confidence', '?')}|"
                 f"{entry.get('importance', 'normal')}]{pi_tag} {eid}: "
@@ -719,6 +697,7 @@ class ContextEngine:
             # Affordance B (Mission B): apply STALE prefix when cluster is
             # flagged needs_reprocessing. Single helper, four call sites.
             from rka.services.rendering import with_staleness_prefix
+
             label = entry.get("label") or "?"
             synthesis = (entry.get("synthesis") or "")[:max_len]
             decorated = with_staleness_prefix(synthesis, entry.get("needs_reprocessing"))

@@ -20,7 +20,8 @@ async def seed(backend) -> dict:
     pid = backend["project_id"]
     async with backend["client"](pid) as rest:
         decision = await rest.post(
-            "/api/decisions", json={"question": "Is latency acceptable?", "phase": "test", "decided_by": "pi"}
+            "/api/decisions",
+            json={"question": "Is latency acceptable?", "phase": "test", "decided_by": "pi"},
         )
         assert decision.status_code == 201, decision.text
     experiment = await execute("create_experiment", pid)
@@ -30,16 +31,23 @@ async def seed(backend) -> dict:
     )
     observation = await execute("record_experiment_observation", pid, run_id=run["id"])
     return {
-        "pid": pid, "decision": decision.json()["id"], "experiment": experiment["id"],
-        "run": run["id"], "observation": observation["id"],
+        "pid": pid,
+        "decision": decision.json()["id"],
+        "experiment": experiment["id"],
+        "run": run["id"],
+        "observation": observation["id"],
     }
 
 
 async def create_mission(ids: dict, **extra) -> tuple[bool, str]:
     return await call(
-        "rka_execute", operation="create_mission", project_id=ids["pid"], phase="test",
+        "rka_execute",
+        operation="create_mission",
+        project_id=ids["pid"],
+        phase="test",
         objective="Measure latency under the frozen workload.",
-        motivated_by_decision=ids["decision"], **extra,
+        motivated_by_decision=ids["decision"],
+        **extra,
     )
 
 
@@ -68,9 +76,7 @@ PROVENANCE = {
 
 async def test_mission_records_who_runs_it_and_which_experiment(backend):
     ids = await seed(backend)
-    is_error, text = await create_mission(
-        ids, **PROVENANCE, linked_experiment_id=ids["experiment"]
-    )
+    is_error, text = await create_mission(ids, **PROVENANCE, linked_experiment_id=ids["experiment"])
     assert not is_error, text
     mis = mission_id(text)
 
@@ -119,8 +125,12 @@ async def test_update_moves_the_single_experiment_link(backend):
     mis = mission_id(text)
     second = (await execute("create_experiment", ids["pid"]))["id"]
     is_error, text = await call(
-        "rka_execute", operation="update_mission", project_id=ids["pid"], mission_id=mis,
-        linked_experiment_id=second, executor_target="claude_code",
+        "rka_execute",
+        operation="update_mission",
+        project_id=ids["pid"],
+        mission_id=mis,
+        linked_experiment_id=second,
+        executor_target="claude_code",
     )
     assert not is_error, text
     read = await query("mission", ids["pid"], id=mis)
@@ -132,11 +142,16 @@ async def test_update_moves_the_single_experiment_link(backend):
 
 def report_args(ids: dict, mis: str, **overrides) -> dict:
     return {
-        "operation": "submit_report", "project_id": ids["pid"], "mission_id": mis,
+        "operation": "submit_report",
+        "project_id": ids["pid"],
+        "mission_id": mis,
         "summary": "Ran the frozen workload once.",
         "executor_meta": {
-            "tool": "codex", "model": "synthetic-model", "session_id": "thread-123",
-            "exit_status": "completed", "commands_run": ["pytest -q", "python bench.py"],
+            "tool": "codex",
+            "model": "synthetic-model",
+            "session_id": "thread-123",
+            "exit_status": "completed",
+            "commands_run": ["pytest -q", "python bench.py"],
         },
         "commit_sha": SHA_HEAD,
         "modified_files": ["bench.py", "results/metrics.json"],
@@ -194,7 +209,9 @@ async def test_identical_report_retry_is_accepted_and_a_different_one_is_not(bac
     assert not (await call("rka_execute", **first))[0]
     is_error, text = await call("rka_execute", **report_args(ids, mis, commit_sha=SHA_BASE))
     assert is_error and "cannot be overwritten" in text
-    assert json.loads(json.dumps(await query("report", ids["pid"], id=mis)))["run_ids"] == [ids["run"]]
+    assert json.loads(json.dumps(await query("report", ids["pid"], id=mis)))["run_ids"] == [
+        ids["run"]
+    ]
 
 
 async def test_a_plain_report_still_works(backend):
@@ -202,7 +219,10 @@ async def test_a_plain_report_still_works(backend):
     _, text = await create_mission(ids)
     mis = mission_id(text)
     is_error, text = await call(
-        "rka_execute", operation="submit_report", project_id=ids["pid"], mission_id=mis,
+        "rka_execute",
+        operation="submit_report",
+        project_id=ids["pid"],
+        mission_id=mis,
         summary="Nothing structured to report.",
     )
     assert not is_error, text
@@ -231,7 +251,9 @@ async def test_empty_string_unlinks_the_experiment_and_null_leaves_it(backend):
     _, text = await create_mission(ids, linked_experiment_id=ids["experiment"])
     mis = mission_id(text)
     async with backend["client"](ids["pid"]) as rest:
-        unchanged = await rest.put(f"/api/missions/{mis}", json={"linked_experiment_id": None, "phase": "test"})
+        unchanged = await rest.put(
+            f"/api/missions/{mis}", json={"linked_experiment_id": None, "phase": "test"}
+        )
         assert unchanged.status_code == 200
         assert unchanged.json()["linked_experiment_id"] == ids["experiment"]
         cleared = await rest.put(f"/api/missions/{mis}", json={"linked_experiment_id": ""})
@@ -261,7 +283,8 @@ async def test_setting_the_same_experiment_again_keeps_the_existing_edge(backend
     assert len(before) == 1
     async with backend["client"](ids["pid"]) as rest:
         again = await rest.put(
-            f"/api/missions/{mis}", params={"actor": "pi"},
+            f"/api/missions/{mis}",
+            params={"actor": "pi"},
             json={"linked_experiment_id": ids["experiment"]},
         )
         assert again.status_code == 200, again.text
@@ -277,17 +300,24 @@ async def test_provenance_dicts_cannot_override_the_tools_own_arguments(backend)
     mis = mission_id(text)
     with pytest.raises(ValueError, match="unsupported key"):
         await server.rka_update_mission(
-            mis, provenance_fields={"status": "cancelled", "objective": "INJECTED"},
+            mis,
+            provenance_fields={"status": "cancelled", "objective": "INJECTED"},
             project_id=ids["pid"],
         )
     with pytest.raises(ValueError, match="unsupported key"):
         await server.rka_submit_report(
-            mis, summary="real", execution={"summary": "OVERRIDDEN"}, project_id=ids["pid"],
+            mis,
+            summary="real",
+            execution={"summary": "OVERRIDDEN"},
+            project_id=ids["pid"],
         )
     with pytest.raises(ValueError, match="unsupported key"):
         await server.rka_create_mission(
-            "test", "real", motivated_by_decision=ids["decision"],
-            provenance_fields={"objective": "INJECTED"}, project_id=ids["pid"],
+            "test",
+            "real",
+            motivated_by_decision=ids["decision"],
+            provenance_fields={"objective": "INJECTED"},
+            project_id=ids["pid"],
         )
     read = await query("mission", ids["pid"], id=mis)
     assert read["status"] == "pending" and read["report"] is None
@@ -312,9 +342,13 @@ async def test_the_same_commit_in_another_case_is_the_same_report(backend):
 async def test_prefixed_content_hash_is_accepted(backend):
     ids = await seed(backend)
     _, text = await create_mission(ids)
-    args = report_args(ids, mission_id(text), artifact_refs=[
-        {"path": "results/metrics.json", "content_hash": "sha256:" + "ab" * 32},
-    ])
+    args = report_args(
+        ids,
+        mission_id(text),
+        artifact_refs=[
+            {"path": "results/metrics.json", "content_hash": "sha256:" + "ab" * 32},
+        ],
+    )
     is_error, text = await call("rka_execute", **args)
     assert not is_error, text
 
@@ -343,7 +377,10 @@ async def test_typed_update_can_unlink_the_experiment(backend):
     _, text = await create_mission(ids, linked_experiment_id=ids["experiment"])
     mis = mission_id(text)
     is_error, text = await call(
-        "rka_execute", operation="update_mission", project_id=ids["pid"], mission_id=mis,
+        "rka_execute",
+        operation="update_mission",
+        project_id=ids["pid"],
+        mission_id=mis,
         linked_experiment_id="",
     )
     assert not is_error, text

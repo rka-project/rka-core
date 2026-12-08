@@ -168,15 +168,15 @@ class LiteratureService(BaseService):
         )
         return [await self._row_to_model(row) for row in rows]
 
-    async def update(self, lit_id: str, data: LiteratureUpdate, actor: str = "system") -> Literature:
+    async def update(
+        self, lit_id: str, data: LiteratureUpdate, actor: str = "system"
+    ) -> Literature:
         """Update a literature entry."""
         dump = data.model_dump(exclude_none=True)
         tags = dump.pop("tags", None)
         replace_related_decisions = "related_decisions" in dump
         if replace_related_decisions:
-            dump["related_decisions"] = self._canonical_link_ids(
-                dump["related_decisions"]
-            )
+            dump["related_decisions"] = self._canonical_link_ids(dump["related_decisions"])
 
         updates = {}
         for field, value in dump.items():
@@ -192,8 +192,7 @@ class LiteratureService(BaseService):
             )
             if owned is None:
                 raise LiteratureNotFoundError(
-                    f"literature {lit_id!r} not found in project "
-                    f"{self.project_id}"
+                    f"literature {lit_id!r} not found in project {self.project_id}"
                 )
 
             if tags is not None:
@@ -214,8 +213,7 @@ class LiteratureService(BaseService):
             )
             if cursor.rowcount != 1:  # pragma: no cover - protected by write lock
                 raise LiteratureNotFoundError(
-                    f"literature {lit_id!r} not found in project "
-                    f"{self.project_id}"
+                    f"literature {lit_id!r} not found in project {self.project_id}"
                 )
 
             if replace_related_decisions:
@@ -239,8 +237,7 @@ class LiteratureService(BaseService):
 
             if any(f in updates for f in ("title", "abstract", "notes")):
                 row = await self.db.fetchone(
-                    "SELECT title, abstract, notes FROM literature "
-                    "WHERE id = ? AND project_id = ?",
+                    "SELECT title, abstract, notes FROM literature WHERE id = ? AND project_id = ?",
                     [lit_id, self.project_id],
                 )
                 if row:
@@ -332,5 +329,7 @@ class LiteratureService(BaseService):
         if not text:
             return {"outcome": "skipped", "reason": "empty"}
 
-        await self.embeddings.embed_and_store("literature", lit_id, text, project_id=self.project_id)
+        await self.embeddings.embed_and_store(
+            "literature", lit_id, text, project_id=self.project_id
+        )
         return {"outcome": "updated", "char_count": len(text)}

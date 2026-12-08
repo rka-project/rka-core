@@ -132,9 +132,7 @@ async def test_test_endpoint_returns_connection_test_result_shape(api_client):
 
 
 @pytest.mark.asyncio
-async def test_test_endpoint_uses_saved_secret_when_client_omits_it(
-    api_client, monkeypatch
-):
+async def test_test_endpoint_uses_saved_secret_when_client_omits_it(api_client, monkeypatch):
     client, data_dir = api_client
     svc = EmbeddingConfigService(config_dir=data_dir)
     svc.save_config(
@@ -361,9 +359,9 @@ async def test_populated_cross_dimension_put_is_non_destructive(api_client, monk
     assert app.state.embeddings is previous_embeddings
     assert app.state.search.embeddings is previous_search_embeddings
     assert latest_status() is None
-    assert await db.fetchone(
-        "SELECT id FROM vec_claims WHERE id = 'clm_existing'"
-    ) == {"id": "clm_existing"}
+    assert await db.fetchone("SELECT id FROM vec_claims WHERE id = 'clm_existing'") == {
+        "id": "clm_existing"
+    }
 
 
 @pytest.mark.asyncio
@@ -414,9 +412,7 @@ async def test_cross_dimension_put_rechecks_after_writer_lock(api_client, monkey
     assert response.status_code == 409
     assert response.json()["error"] == "embedding_offline_reindex_required"
     assert not (data_dir / "embedding_config.json").exists()
-    assert await db.fetchone(
-        "SELECT id FROM vec_claims WHERE id = 'clm_late'"
-    ) is None
+    assert await db.fetchone("SELECT id FROM vec_claims WHERE id = 'clm_late'") is None
     assert latest_status() is None
 
 
@@ -465,9 +461,10 @@ async def test_put_commit_failure_restores_exact_config_and_runtime(api_client, 
     assert response.status_code == 500
     assert response.json()["error"] == "embedding_config_update_failed"
     assert svc.config_path.read_bytes() == before
-    assert await db.fetchone(
-        "SELECT generation FROM embedding_index_state WHERE singleton = 1"
-    ) is None
+    assert (
+        await db.fetchone("SELECT generation FROM embedding_index_state WHERE singleton = 1")
+        is None
+    )
     assert app.state.embeddings is previous_embeddings
     assert app.state.search.embeddings is previous_search_embeddings
     assert latest_status() is None
@@ -513,9 +510,10 @@ async def test_put_cancellation_restores_newly_created_config(api_client, monkey
         )
 
     assert not (data_dir / "embedding_config.json").exists()
-    assert await db.fetchone(
-        "SELECT generation FROM embedding_index_state WHERE singleton = 1"
-    ) is None
+    assert (
+        await db.fetchone("SELECT generation FROM embedding_index_state WHERE singleton = 1")
+        is None
+    )
     assert app.state.embeddings is previous_embeddings
     assert latest_status() is None
 
@@ -551,7 +549,8 @@ async def test_backfill_status_returns_snapshot_for_known_job(api_client):
 
     client, _ = api_client
     job_id = await JobQueue(client._transport.app.state.db).enqueue(
-        "embedding_backfill", payload={"generation": 1},
+        "embedding_backfill",
+        payload={"generation": 1},
     )
     clear_registry()
     r = await client.get(
@@ -750,9 +749,7 @@ async def test_backfill_trigger_returns_job_when_backend_present(api_client):
     assert body["job_id"]
     assert body["entity_types"] == ["claim"]
 
-    status = await client.get(
-        f"/api/config/embedding/backfill/status?job_id={body['job_id']}"
-    )
+    status = await client.get(f"/api/config/embedding/backfill/status?job_id={body['job_id']}")
     assert status.status_code == 200
 
 
@@ -781,9 +778,7 @@ async def test_manual_backfill_resumes_failed_bound_generation(api_client):
         model_name="stub",
         dim=768,
     )
-    await db.execute(
-        "UPDATE embedding_index_state SET status = 'failed' WHERE singleton = 1"
-    )
+    await db.execute("UPDATE embedding_index_state SET status = 'failed' WHERE singleton = 1")
     stub = _Stub()
     stub.index_generation = reconciled.state.generation
     stub.space_signature = reconciled.state.space_signature
@@ -796,6 +791,7 @@ async def test_manual_backfill_resumes_failed_bound_generation(api_client):
     assert state is not None
     assert state.status == "reindexing"  # API only requests work
     from rka.services.worker import EnrichmentWorker
+
     assert await EnrichmentWorker(db=db, embeddings=stub).run_once()
     assert (await get_embedding_index_state(db)).status == "ready"
 

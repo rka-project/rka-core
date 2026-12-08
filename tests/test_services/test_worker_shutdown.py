@@ -44,14 +44,18 @@ async def test_shutdown_drains_current_job_without_claiming_next(db, monkeypatch
     await asyncio.sleep(0)
     finish.set()
     await asyncio.wait_for(task, 2)
-    assert (await db.fetchone("SELECT status FROM jobs WHERE id=?", [first]))["status"] == "completed"
+    assert (await db.fetchone("SELECT status FROM jobs WHERE id=?", [first]))[
+        "status"
+    ] == "completed"
     row = await db.fetchone("SELECT status,attempts FROM jobs WHERE id=?", [second])
     assert row == {"status": "pending", "attempts": 0}
 
 
 @pytest.mark.asyncio
 @pytest.mark.parametrize("max_attempts,expected", [(5, "pending"), (1, "failed")])
-async def test_drain_deadline_cancels_through_durable_queue(db, monkeypatch, max_attempts, expected):
+async def test_drain_deadline_cancels_through_durable_queue(
+    db, monkeypatch, max_attempts, expected
+):
     stop, started = asyncio.Event(), asyncio.Event()
     runner = EnrichmentWorker(db=db, embeddings_enabled=False)
     job_id = await runner.queue.enqueue("synthetic_drain", max_attempts=max_attempts)
@@ -70,9 +74,15 @@ async def test_drain_deadline_cancels_through_durable_queue(db, monkeypatch, max
     stop.set()
     await asyncio.wait_for(task, 2)
     assert cleaned == [True]
-    row = await db.fetchone("SELECT status,last_error,lease_token,attempts FROM jobs WHERE id=?", [job_id])
-    assert row == {"status": expected, "last_error": "embedding_worker_interrupted",
-                   "lease_token": None, "attempts": 1}
+    row = await db.fetchone(
+        "SELECT status,last_error,lease_token,attempts FROM jobs WHERE id=?", [job_id]
+    )
+    assert row == {
+        "status": expected,
+        "last_error": "embedding_worker_interrupted",
+        "lease_token": None,
+        "attempts": 1,
+    }
 
 
 @pytest.mark.asyncio
@@ -103,8 +113,11 @@ async def test_parent_cancellation_cleans_up_job_and_heartbeat(db, monkeypatch):
     with pytest.raises(asyncio.CancelledError):
         await task
     row = await db.fetchone("SELECT status,last_error,lease_token FROM jobs WHERE id=?", [job_id])
-    assert row == {"status": "pending", "last_error": "embedding_worker_interrupted",
-                   "lease_token": None}
+    assert row == {
+        "status": "pending",
+        "last_error": "embedding_worker_interrupted",
+        "lease_token": None,
+    }
     assert not (asyncio.all_tasks() - before)
 
 
@@ -155,6 +168,7 @@ async def test_embedded_thread_does_not_replace_host_signals():
         async def run():
             with worker_shutdown_signals(asyncio.Event()):
                 pass
+
         asyncio.run(run())
 
     before = signal.getsignal(signal.SIGTERM)
@@ -169,7 +183,7 @@ def test_real_cli_signal_releases_database_and_requeues(tmp_path, sig, busy, onc
     # A synthetic worker method avoids any network/model and records readiness
     # only after CLI signal registration. No production state or process is used.
     marker = tmp_path / "ready"
-    code = '''
+    code = """
 import asyncio, os
 from pathlib import Path
 from rka.cli import main
@@ -195,16 +209,30 @@ if os.environ["TEST_ONCE"] == "1":
     EnrichmentWorker.run_once = run_once
     args.append("--once")
 main(args)
-'''
-    env = {key: value for key, value in os.environ.items()
-           if not key.startswith("RKA_") and key not in {"PYTHONPATH", "PYTHONHOME"}}
-    env.update(RKA_DATA_DIR=str(tmp_path), RKA_EMBEDDINGS_ENABLED="false",
-               RKA_JOB_SHUTDOWN_GRACE_SECONDS="0.05", PYTHONUNBUFFERED="1",
-               PYTHONPATH=str(Path(__file__).resolve().parents[2]),
-               TEST_READY=str(marker), TEST_BUSY="1" if busy else "0",
-               TEST_ONCE="1" if once else "0")
-    process = subprocess.Popen([sys.executable, "-c", code], cwd=tmp_path, env=env,
-                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+"""
+    env = {
+        key: value
+        for key, value in os.environ.items()
+        if not key.startswith("RKA_") and key not in {"PYTHONPATH", "PYTHONHOME"}
+    }
+    env.update(
+        RKA_DATA_DIR=str(tmp_path),
+        RKA_EMBEDDINGS_ENABLED="false",
+        RKA_JOB_SHUTDOWN_GRACE_SECONDS="0.05",
+        PYTHONUNBUFFERED="1",
+        PYTHONPATH=str(Path(__file__).resolve().parents[2]),
+        TEST_READY=str(marker),
+        TEST_BUSY="1" if busy else "0",
+        TEST_ONCE="1" if once else "0",
+    )
+    process = subprocess.Popen(
+        [sys.executable, "-c", code],
+        cwd=tmp_path,
+        env=env,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+    )
     try:
         deadline = time.monotonic() + 20
         while not marker.exists() and process.poll() is None and time.monotonic() < deadline:
@@ -216,6 +244,7 @@ main(args)
         import sqlite3
 
         from rka.infra.runtime_lease import RuntimeLease
+
         lease = RuntimeLease(tmp_path / "rka.db", maintenance=True)
         with lease, sqlite3.connect(tmp_path / "rka.db") as conn:
             assert conn.execute("PRAGMA integrity_check").fetchone()[0] == "ok"

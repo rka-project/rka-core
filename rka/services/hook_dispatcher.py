@@ -142,8 +142,13 @@ class HookDispatcher:
                 depth=depth,
             )
         return await self._execute_brain_notify(
-            hook_id, project_id, handler_config, payload, depth,
-            event=event, hook_name=hook_name,
+            hook_id,
+            project_id,
+            handler_config,
+            payload,
+            depth,
+            event=event,
+            hook_name=hook_name,
         )
 
     async def _execute_brain_notify(
@@ -258,15 +263,17 @@ class HookDispatcher:
         )
         ids: list[str] = []
         for row in rows:
-            ids.append(await self._log_execution(
-                hook_id=row["id"],
-                project_id=project_id,
-                payload=payload,
-                handler_result=None,
-                status="aborted_depth_limit",
-                error_message=f"depth {depth} >= MAX_DEPTH ({MAX_DEPTH})",
-                depth=depth,
-            ))
+            ids.append(
+                await self._log_execution(
+                    hook_id=row["id"],
+                    project_id=project_id,
+                    payload=payload,
+                    handler_result=None,
+                    status="aborted_depth_limit",
+                    error_message=f"depth {depth} >= MAX_DEPTH ({MAX_DEPTH})",
+                    depth=depth,
+                )
+            )
         return ids
 
     @staticmethod
@@ -290,10 +297,7 @@ class HookDispatcher:
             except (KeyError, IndexError, ValueError):
                 return template
         if isinstance(template, dict):
-            return {
-                k: HookDispatcher._interpolate_content(v, payload)
-                for k, v in template.items()
-            }
+            return {k: HookDispatcher._interpolate_content(v, payload) for k, v in template.items()}
         if isinstance(template, list):
             return [HookDispatcher._interpolate_content(v, payload) for v in template]
         return template

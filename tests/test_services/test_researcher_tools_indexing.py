@@ -23,8 +23,7 @@ from rka.services.researcher_tools import ResearcherToolsService
 
 async def _project(db: Database, pid: str) -> None:
     await db.execute(
-        "INSERT OR IGNORE INTO projects (id, name, description, created_by) "
-        "VALUES (?, ?, ?, ?)",
+        "INSERT OR IGNORE INTO projects (id, name, description, created_by) VALUES (?, ?, ?, ?)",
         [pid, pid, pid, "system"],
     )
     await db.commit()
@@ -71,16 +70,16 @@ class TestAnRqConclusionIsSearchable:
         await db.commit()
 
         await svc.advance_rq(
-            "dec_rq", status="answered",
+            "dec_rq",
+            status="answered",
             conclusion="The pelagic sampler drifts by 4% per hour.",
         )
 
         rows = await db.fetchall(
-            "SELECT id FROM fts_journal WHERE fts_journal MATCH ?", ["pelagic"],
+            "SELECT id FROM fts_journal WHERE fts_journal MATCH ?",
+            ["pelagic"],
         )
-        assert rows, (
-            "the recorded answer to a research question is not searchable"
-        )
+        assert rows, "the recorded answer to a research question is not searchable"
 
     @pytest.mark.asyncio
     async def test_it_is_queued_for_embedding_too(self, db: Database):
@@ -99,7 +98,8 @@ class TestAnRqConclusionIsSearchable:
         await svc.advance_rq("dec_rq2", status="answered", conclusion="Yes.")
 
         jobs = await db.fetchall(
-            "SELECT job_type FROM jobs WHERE project_id = ?", ["prj_rt"],
+            "SELECT job_type FROM jobs WHERE project_id = ?",
+            ["prj_rt"],
         )
         assert "note_embed" in {j["job_type"] for j in jobs}
 
@@ -111,19 +111,18 @@ class TestPaperProcessingIsSearchable:
         svc = _svc(db)
 
         await db.execute(
-            "INSERT INTO literature (id, project_id, title, status) "
-            "VALUES (?, ?, ?, 'read')",
+            "INSERT INTO literature (id, project_id, title, status) VALUES (?, ?, ?, 'read')",
             ["lit_x", "prj_rt", "A paper"],
         )
         await db.commit()
 
         await svc.process_paper(
             "lit_x",
-            annotations=[{"passage": "Quorble resonance is measurable.",
-                          "claim_type": "result"}],
+            annotations=[{"passage": "Quorble resonance is measurable.", "claim_type": "result"}],
             summary="Notes on quorble.",
         )
 
         assert await db.fetchall(
-            "SELECT id FROM fts_claims WHERE fts_claims MATCH ?", ["quorble"],
+            "SELECT id FROM fts_claims WHERE fts_claims MATCH ?",
+            ["quorble"],
         ), "claims extracted from a paper are not searchable"

@@ -58,43 +58,66 @@ async def test_note_update_rejects_unowned_target_without_side_effects(
                 ),
             )
         else:
-            await service.correct_attribution(target_id, JournalAttributionCorrection(
-                source="pi", verbatim_input="Must not be written",
-                expected_revision=0, request_id="unowned", actor="executor", reason="Scope probe",
-            ))
+            await service.correct_attribution(
+                target_id,
+                JournalAttributionCorrection(
+                    source="pi",
+                    verbatim_input="Must not be written",
+                    expected_revision=0,
+                    request_id="unowned",
+                    actor="executor",
+                    reason="Scope probe",
+                ),
+            )
 
     assert db.conn.total_changes == changes_before
-    assert await db.fetchone(
-        "SELECT id FROM journal_attribution_revisions WHERE journal_id=?", [target_id],
-    ) is None
+    assert (
+        await db.fetchone(
+            "SELECT id FROM journal_attribution_revisions WHERE journal_id=?",
+            [target_id],
+        )
+        is None
+    )
     assert await db.fetchone(
         "SELECT content, source FROM journal WHERE id = ?",
         [foreign.id],
     ) == {"content": "foreign note source", "source": "executor"}
-    assert await db.fetchone(
-        """SELECT tag FROM tags
+    assert (
+        await db.fetchone(
+            """SELECT tag FROM tags
            WHERE project_id = ? AND entity_type = 'journal'
              AND entity_id = ?""",
-        [PROJECT_ID, target_id],
-    ) is None
-    assert await db.fetchone(
-        """SELECT id FROM entity_links
+            [PROJECT_ID, target_id],
+        )
+        is None
+    )
+    assert (
+        await db.fetchone(
+            """SELECT id FROM entity_links
            WHERE project_id = ? AND source_type = 'journal'
              AND source_id = ?""",
-        [PROJECT_ID, target_id],
-    ) is None
-    assert await db.fetchone(
-        """SELECT id FROM events
+            [PROJECT_ID, target_id],
+        )
+        is None
+    )
+    assert (
+        await db.fetchone(
+            """SELECT id FROM events
            WHERE project_id = ? AND entity_type = 'journal'
              AND entity_id = ?""",
-        [PROJECT_ID, target_id],
-    ) is None
-    assert await db.fetchone(
-        """SELECT id FROM audit_log
+            [PROJECT_ID, target_id],
+        )
+        is None
+    )
+    assert (
+        await db.fetchone(
+            """SELECT id FROM audit_log
            WHERE project_id = ? AND entity_type = 'journal'
              AND entity_id = ? AND action = 'update'""",
-        [PROJECT_ID, target_id],
-    ) is None
+            [PROJECT_ID, target_id],
+        )
+        is None
+    )
 
 
 @pytest.mark.asyncio
@@ -132,30 +155,42 @@ async def test_decision_update_rejects_unowned_target_without_side_effects(
         "SELECT question, status FROM decisions WHERE id = ?",
         [foreign.id],
     ) == {"question": "foreign decision source", "status": "active"}
-    assert await db.fetchone(
-        """SELECT tag FROM tags
+    assert (
+        await db.fetchone(
+            """SELECT tag FROM tags
            WHERE project_id = ? AND entity_type = 'decision'
              AND entity_id = ?""",
-        [PROJECT_ID, target_id],
-    ) is None
-    assert await db.fetchone(
-        """SELECT id FROM entity_links
+            [PROJECT_ID, target_id],
+        )
+        is None
+    )
+    assert (
+        await db.fetchone(
+            """SELECT id FROM entity_links
            WHERE project_id = ? AND source_type = 'decision'
              AND source_id = ?""",
-        [PROJECT_ID, target_id],
-    ) is None
-    assert await db.fetchone(
-        """SELECT id FROM events
+            [PROJECT_ID, target_id],
+        )
+        is None
+    )
+    assert (
+        await db.fetchone(
+            """SELECT id FROM events
            WHERE project_id = ? AND entity_type = 'decision'
              AND entity_id = ? AND event_type = 'decision_abandoned'""",
-        [PROJECT_ID, target_id],
-    ) is None
-    assert await db.fetchone(
-        """SELECT id FROM audit_log
+            [PROJECT_ID, target_id],
+        )
+        is None
+    )
+    assert (
+        await db.fetchone(
+            """SELECT id FROM audit_log
            WHERE project_id = ? AND entity_type = 'decision'
              AND entity_id = ? AND action = 'update'""",
-        [PROJECT_ID, target_id],
-    ) is None
+            [PROJECT_ID, target_id],
+        )
+        is None
+    )
 
 
 @pytest.mark.asyncio
@@ -189,30 +224,42 @@ async def test_literature_update_rejects_unowned_target_without_side_effects(
         "SELECT title, status FROM literature WHERE id = ?",
         [foreign.id],
     ) == {"title": "foreign literature source", "status": "to_read"}
-    assert await db.fetchone(
-        """SELECT tag FROM tags
+    assert (
+        await db.fetchone(
+            """SELECT tag FROM tags
            WHERE project_id = ? AND entity_type = 'literature'
              AND entity_id = ?""",
-        [PROJECT_ID, target_id],
-    ) is None
-    assert await db.fetchone(
-        """SELECT id FROM entity_links
+            [PROJECT_ID, target_id],
+        )
+        is None
+    )
+    assert (
+        await db.fetchone(
+            """SELECT id FROM entity_links
            WHERE project_id = ? AND source_type = 'literature'
              AND source_id = ?""",
-        [PROJECT_ID, target_id],
-    ) is None
-    assert await db.fetchone(
-        """SELECT id FROM events
+            [PROJECT_ID, target_id],
+        )
+        is None
+    )
+    assert (
+        await db.fetchone(
+            """SELECT id FROM events
            WHERE project_id = ? AND entity_type = 'literature'
              AND entity_id = ? AND event_type = 'literature_cited'""",
-        [PROJECT_ID, target_id],
-    ) is None
-    assert await db.fetchone(
-        """SELECT id FROM audit_log
+            [PROJECT_ID, target_id],
+        )
+        is None
+    )
+    assert (
+        await db.fetchone(
+            """SELECT id FROM audit_log
            WHERE project_id = ? AND entity_type = 'literature'
              AND entity_id = ? AND action = 'update'""",
-        [PROJECT_ID, target_id],
-    ) is None
+            [PROJECT_ID, target_id],
+        )
+        is None
+    )
 
 
 @pytest.mark.asyncio
@@ -221,9 +268,7 @@ async def test_literature_update_preserves_same_second_metadata_order(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     service = LiteratureService(db, project_id=PROJECT_ID)
-    literature = await service.create(
-        LiteratureCreate(title="same-second freshness")
-    )
+    literature = await service.create(LiteratureCreate(title="same-second freshness"))
     validation_completed_at = "2026-07-23T10:00:00.000000Z"
     metadata_updated_at = "2026-07-23T10:00:00.000001Z"
     monkeypatch.setattr(
@@ -238,6 +283,7 @@ async def test_literature_update_preserves_same_second_metadata_order(
     )
 
     assert updated.updated_at == metadata_updated_at
+
     def parse(value: str) -> datetime:
         return datetime.fromisoformat(value.replace("Z", "+00:00"))
 
@@ -274,9 +320,12 @@ async def test_summary_bless_rejects_unowned_target_without_audit(
         "SELECT blessed, content FROM exploration_summaries WHERE id = ?",
         [foreign_id],
     ) == {"blessed": 0, "content": "foreign summary"}
-    assert await db.fetchone(
-        """SELECT id FROM audit_log
+    assert (
+        await db.fetchone(
+            """SELECT id FROM audit_log
            WHERE project_id = ? AND entity_type = 'summary'
              AND entity_id = ? AND action = 'update'""",
-        [PROJECT_ID, target_id],
-    ) is None
+            [PROJECT_ID, target_id],
+        )
+        is None
+    )

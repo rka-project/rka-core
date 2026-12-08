@@ -15,15 +15,39 @@ async def graph_svc(db: Database) -> GraphService:
     # Seed entities
     await db.execute(
         "INSERT INTO journal (id, type, content, source, confidence, phase, project_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
-        ["jrn_001", "finding", "Side-channel observation on IoT", "pi", "hypothesis", "phase_1", "proj_default"],
+        [
+            "jrn_001",
+            "finding",
+            "Side-channel observation on IoT",
+            "pi",
+            "hypothesis",
+            "phase_1",
+            "proj_default",
+        ],
     )
     await db.execute(
         "INSERT INTO journal (id, type, content, source, confidence, phase, project_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
-        ["jrn_002", "insight", "Amplification factor is sqrt(n)", "brain", "tested", "phase_1", "proj_default"],
+        [
+            "jrn_002",
+            "insight",
+            "Amplification factor is sqrt(n)",
+            "brain",
+            "tested",
+            "phase_1",
+            "proj_default",
+        ],
     )
     await db.execute(
         "INSERT INTO decisions (id, question, rationale, decided_by, status, phase, project_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
-        ["dec_001", "Statistical vs ML approach", "Balance accuracy", "brain", "active", "phase_1", "proj_default"],
+        [
+            "dec_001",
+            "Statistical vs ML approach",
+            "Balance accuracy",
+            "brain",
+            "active",
+            "phase_1",
+            "proj_default",
+        ],
     )
     await db.execute(
         "INSERT INTO missions (id, objective, phase, status, project_id) VALUES (?, ?, ?, ?, ?)",
@@ -37,15 +61,42 @@ async def graph_svc(db: Database) -> GraphService:
     # Seed entity_links
     await db.execute(
         "INSERT INTO entity_links (id, source_type, source_id, link_type, target_type, target_id, created_by, project_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-        ["lnk_001", "journal", "jrn_001", "references", "decision", "dec_001", "brain", "proj_default"],
+        [
+            "lnk_001",
+            "journal",
+            "jrn_001",
+            "references",
+            "decision",
+            "dec_001",
+            "brain",
+            "proj_default",
+        ],
     )
     await db.execute(
         "INSERT INTO entity_links (id, source_type, source_id, link_type, target_type, target_id, created_by, project_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-        ["lnk_002", "journal", "jrn_001", "cites", "literature", "lit_001", "brain", "proj_default"],
+        [
+            "lnk_002",
+            "journal",
+            "jrn_001",
+            "cites",
+            "literature",
+            "lit_001",
+            "brain",
+            "proj_default",
+        ],
     )
     await db.execute(
         "INSERT INTO entity_links (id, source_type, source_id, link_type, target_type, target_id, created_by, project_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-        ["lnk_003", "decision", "dec_001", "triggered", "mission", "mis_001", "brain", "proj_default"],
+        [
+            "lnk_003",
+            "decision",
+            "dec_001",
+            "triggered",
+            "mission",
+            "mis_001",
+            "brain",
+            "proj_default",
+        ],
     )
 
     # Different project data for isolation checks
@@ -132,7 +183,15 @@ class TestEgoGraphClaimEdges:
         """GraphService seeded with a cluster and two member claims via claim_edges."""
         await db.execute(
             "INSERT INTO journal (id, type, content, source, confidence, phase, project_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
-            ["jrn_src", "finding", "Source entry for test claims", "brain", "hypothesis", "phase_1", "proj_default"],
+            [
+                "jrn_src",
+                "finding",
+                "Source entry for test claims",
+                "brain",
+                "hypothesis",
+                "phase_1",
+                "proj_default",
+            ],
         )
         await db.execute(
             "INSERT INTO evidence_clusters (id, label, project_id) VALUES (?, ?, ?)",
@@ -193,7 +252,9 @@ class TestStats:
 
 class TestCondensedView:
     @pytest.mark.asyncio
-    async def test_refresh_condensed_view_materializes_keynodes(self, graph_svc: GraphService, db: Database):
+    async def test_refresh_condensed_view_materializes_keynodes(
+        self, graph_svc: GraphService, db: Database
+    ):
         payload = await graph_svc.refresh_condensed_view(top_per_kind=3, min_importance=0.4)
 
         assert payload["view"] == "condensed"
@@ -226,9 +287,7 @@ class TestCondensedView:
         previous_keynodes = await db.fetchall(
             "SELECT id FROM keynodes WHERE blessed = 0 ORDER BY id"
         )
-        previous_views = await db.fetchall(
-            "SELECT id FROM graph_views ORDER BY id"
-        )
+        previous_views = await db.fetchall("SELECT id FROM graph_views ORDER BY id")
 
         real_execute = db.execute
 
@@ -247,12 +306,11 @@ class TestCondensedView:
                 min_importance=0.4,
             )
 
-        assert await db.fetchall(
-            "SELECT id FROM keynodes WHERE blessed = 0 ORDER BY id"
-        ) == previous_keynodes
-        assert await db.fetchall(
-            "SELECT id FROM graph_views ORDER BY id"
-        ) == previous_views
+        assert (
+            await db.fetchall("SELECT id FROM keynodes WHERE blessed = 0 ORDER BY id")
+            == previous_keynodes
+        )
+        assert await db.fetchall("SELECT id FROM graph_views ORDER BY id") == previous_views
 
 
 class TestGuessType:
@@ -361,9 +419,7 @@ class TestClusterServiceAnswersLinkHook:
     """
 
     @pytest.mark.asyncio
-    async def test_cluster_service_creates_entity_link_alongside_fk(
-        self, db: Database
-    ):
+    async def test_cluster_service_creates_entity_link_alongside_fk(self, db: Database):
         from rka.models import EvidenceClusterCreate
         from rka.services.clusters import ClusterService
 
@@ -455,15 +511,21 @@ class TestClusterServiceAnswersLinkHook:
                 )
             )
 
-        assert await db.fetchone(
-            "SELECT id FROM evidence_clusters WHERE label = ?",
-            ["Foreign-RQ cluster must not persist"],
-        ) is None
-        assert await db.fetchone(
-            """SELECT id FROM entity_links
+        assert (
+            await db.fetchone(
+                "SELECT id FROM evidence_clusters WHERE label = ?",
+                ["Foreign-RQ cluster must not persist"],
+            )
+            is None
+        )
+        assert (
+            await db.fetchone(
+                """SELECT id FROM entity_links
                WHERE source_type = 'cluster' AND target_id = ?""",
-            [rq_id],
-        ) is None
+                [rq_id],
+            )
+            is None
+        )
 
     @pytest.mark.asyncio
     async def test_cluster_update_replaces_then_clears_answers_projection(
@@ -514,13 +576,16 @@ class TestClusterServiceAnswersLinkHook:
             EvidenceClusterUpdate(research_question_id=None),
         )
         assert cleared.research_question_id is None
-        assert await db.fetchall(
-            """SELECT target_id FROM entity_links
+        assert (
+            await db.fetchall(
+                """SELECT target_id FROM entity_links
                WHERE project_id = 'proj_default'
                  AND source_type = 'cluster' AND source_id = ?
                  AND link_type = 'answers' AND target_type = 'decision'""",
-            [cluster.id],
-        ) == []
+                [cluster.id],
+            )
+            == []
+        )
 
     @pytest.mark.asyncio
     async def test_cluster_update_rejects_foreign_cluster(
@@ -561,11 +626,14 @@ class TestClusterServiceAnswersLinkHook:
             "synthesis": "must remain unchanged",
             "project_id": "proj_foreign",
         }
-        assert await db.fetchone(
-            """SELECT id FROM audit_log
+        assert (
+            await db.fetchone(
+                """SELECT id FROM audit_log
                WHERE entity_type = 'cluster' AND entity_id = ?""",
-            [cluster_id],
-        ) is None
+                [cluster_id],
+            )
+            is None
+        )
 
     @pytest.mark.asyncio
     async def test_cluster_update_rowcount_zero_prevents_side_effects(
@@ -587,9 +655,7 @@ class TestClusterServiceAnswersLinkHook:
         await db.commit()
 
         svc = ClusterService(db=db)
-        cluster = await svc.create(
-            EvidenceClusterCreate(label="Zero-row original")
-        )
+        cluster = await svc.create(EvidenceClusterCreate(label="Zero-row original"))
         audit_count = await db.fetchone(
             """SELECT COUNT(*) AS count FROM audit_log
                WHERE entity_type = 'cluster' AND entity_id = ?""",
@@ -623,12 +689,15 @@ class TestClusterServiceAnswersLinkHook:
             "label": "Zero-row original",
             "research_question_id": None,
         }
-        assert await db.fetchall(
-            """SELECT target_id FROM entity_links
+        assert (
+            await db.fetchall(
+                """SELECT target_id FROM entity_links
                WHERE source_type = 'cluster' AND source_id = ?
                  AND link_type = 'answers'""",
-            [cluster.id],
-        ) == []
+                [cluster.id],
+            )
+            == []
+        )
         final_audit_count = await db.fetchone(
             """SELECT COUNT(*) AS count FROM audit_log
                WHERE entity_type = 'cluster' AND entity_id = ?""",
@@ -676,24 +745,36 @@ class TestClusterServiceAnswersLinkHook:
                 )
             )
 
-        assert await db.fetchone(
-            "SELECT id FROM evidence_clusters WHERE label = ?",
-            ["Atomic create cluster"],
-        ) is None
-        assert await db.fetchone(
-            "SELECT id FROM fts_clusters WHERE label = ?",
-            ["Atomic create cluster"],
-        ) is None
-        assert await db.fetchone(
-            """SELECT id FROM entity_links
+        assert (
+            await db.fetchone(
+                "SELECT id FROM evidence_clusters WHERE label = ?",
+                ["Atomic create cluster"],
+            )
+            is None
+        )
+        assert (
+            await db.fetchone(
+                "SELECT id FROM fts_clusters WHERE label = ?",
+                ["Atomic create cluster"],
+            )
+            is None
+        )
+        assert (
+            await db.fetchone(
+                """SELECT id FROM entity_links
                WHERE source_type = 'cluster' AND link_type = 'answers'
                  AND target_id = ?""",
-            [rq_id],
-        ) is None
-        assert await db.fetchone(
-            """SELECT id FROM audit_log
+                [rq_id],
+            )
+            is None
+        )
+        assert (
+            await db.fetchone(
+                """SELECT id FROM audit_log
                WHERE entity_type = 'cluster' AND action = 'create'"""
-        ) is None
+            )
+            is None
+        )
 
     @pytest.mark.asyncio
     async def test_cluster_update_rolls_back_row_indexes_link_and_audit(
@@ -842,22 +923,34 @@ class TestClusterServiceAnswersLinkHook:
         ):
             await service.process_cluster_update_job("clm_cluster_job_source")
 
-        assert await db.fetchone(
-            "SELECT id FROM evidence_clusters WHERE label = ?",
-            ["Atomic job-created cluster"],
-        ) is None
-        assert await db.fetchall(
-            """SELECT id FROM claim_edges
+        assert (
+            await db.fetchone(
+                "SELECT id FROM evidence_clusters WHERE label = ?",
+                ["Atomic job-created cluster"],
+            )
+            is None
+        )
+        assert (
+            await db.fetchall(
+                """SELECT id FROM claim_edges
                WHERE source_claim_id = 'clm_cluster_job_source'"""
-        ) == []
-        assert await db.fetchone(
-            "SELECT id FROM fts_clusters WHERE label = ?",
-            ["Atomic job-created cluster"],
-        ) is None
-        assert await db.fetchone(
-            """SELECT id FROM audit_log
+            )
+            == []
+        )
+        assert (
+            await db.fetchone(
+                "SELECT id FROM fts_clusters WHERE label = ?",
+                ["Atomic job-created cluster"],
+            )
+            is None
+        )
+        assert (
+            await db.fetchone(
+                """SELECT id FROM audit_log
                WHERE entity_type = 'cluster' AND action = 'create'"""
-        ) is None
+            )
+            is None
+        )
 
 
 class TestCollectReportContext:

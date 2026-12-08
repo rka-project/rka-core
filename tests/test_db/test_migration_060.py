@@ -20,7 +20,10 @@ def test_partial_status_upgrade_preserves_state_and_constraints(status):
     with sqlite3.connect(":memory:") as db:
         db.executescript((migrations / "055_add_embedding_index_state.sql").read_text())
         if status:
-            db.execute("INSERT INTO embedding_index_state VALUES (1, 2, 'space', 'model', 1024, ?, 'error retained', '2026-01-01')", [status])
+            db.execute(
+                "INSERT INTO embedding_index_state VALUES (1, 2, 'space', 'model', 1024, ?, 'error retained', '2026-01-01')",
+                [status],
+            )
         before = db.execute("SELECT * FROM embedding_index_state").fetchall()
         db.executescript((migrations / "060_partial_embedding_index.sql").read_text())
         assert db.execute("SELECT * FROM embedding_index_state").fetchall() == before
@@ -36,7 +39,9 @@ def test_partial_status_upgrade_preserves_state_and_constraints(status):
 @pytest.mark.asyncio
 @pytest.mark.parametrize("partial_already_applied", [False, True])
 async def test_060_and_061_coexist_without_rewriting_records_or_receipts(
-    tmp_path, monkeypatch, partial_already_applied,
+    tmp_path,
+    monkeypatch,
+    partial_already_applied,
 ):
     """Cover main's late 060 upgrade and the deployed 060+061 overlay layout."""
     source = Path(__file__).parents[2] / "rka/db/migrations"
@@ -57,8 +62,11 @@ async def test_060_and_061_coexist_without_rewriting_records_or_receipts(
         assert db.vec_available
         notes = NoteService(db)
         intent = JournalEntryCreate(
-            request_id="before-partial-upgrade", type="directive", source="pi",
-            content="Exact synthetic 原话\r\n  Keep spacing.\n", capture_mode="raw_capture",
+            request_id="before-partial-upgrade",
+            type="directive",
+            source="pi",
+            content="Exact synthetic 原话\r\n  Keep spacing.\n",
+            capture_mode="raw_capture",
             tags=["rwf-v0", "rwf-stop-pivot"],
         )
         note = await notes.create(intent)

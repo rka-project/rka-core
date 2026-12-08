@@ -25,9 +25,19 @@ async def db(tmp_path: Path):
 async def test_hooks_table_shape(db: Database):
     rows = await db.fetchall("PRAGMA table_info(hooks)")
     cols = {r["name"] for r in rows}
-    assert {"id", "event", "scope", "project_id", "handler_type",
-            "handler_config", "enabled", "name", "created_by",
-            "created_at", "failure_policy"}.issubset(cols)
+    assert {
+        "id",
+        "event",
+        "scope",
+        "project_id",
+        "handler_type",
+        "handler_config",
+        "enabled",
+        "name",
+        "created_by",
+        "created_at",
+        "failure_policy",
+    }.issubset(cols)
 
 
 @pytest.mark.asyncio
@@ -78,8 +88,15 @@ async def test_hook_executions_status_check(db: Database):
 async def test_brain_notifications_table_and_severity_check(db: Database):
     rows = await db.fetchall("PRAGMA table_info(brain_notifications)")
     cols = {r["name"] for r in rows}
-    assert {"id", "project_id", "hook_id", "created_at", "cleared_at",
-            "content", "severity"}.issubset(cols)
+    assert {
+        "id",
+        "project_id",
+        "hook_id",
+        "created_at",
+        "cleared_at",
+        "content",
+        "severity",
+    }.issubset(cols)
     # Severity CHECK
     with pytest.raises(Exception):
         await db.execute(

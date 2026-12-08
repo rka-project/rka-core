@@ -74,9 +74,7 @@ def test_rka_session_digest_requires_project_id_kwarg():
     """Sibling regression to rka_link_literature_to_zotero: same
     missing-kwarg shape, but worse — referenced project_id as an
     undefined symbol inside the function body, NameError at runtime."""
-    passes, reason = _kwarg_only_with_no_default(
-        mcp_server.rka_session_digest, "project_id"
-    )
+    passes, reason = _kwarg_only_with_no_default(mcp_server.rka_session_digest, "project_id")
     assert passes, f"rka_session_digest v2.6 contract: {reason}"
 
 
@@ -88,33 +86,35 @@ def test_rka_session_digest_requires_project_id_kwarg():
 # Tools that are LEGITIMATELY unscoped (operate across or before any project).
 # Every other @tool()-decorated function that calls _client() must thread a
 # non-empty argument to _client(...).
-_UNSCOPED_TOOLS_ALLOWLIST: frozenset[str] = frozenset({
-    # Cross-project read — lists projects to choose from.
-    "rka_list_projects",
-    # Cross-project by purpose: counts of open work per project, no contents.
-    "rka_portfolio_overview",
-    # Project-creation tool — no project_id YET (creates one).
-    "rka_create_project",
-    # Deprecated no-op in v2.6+ — preserved for backwards-compat error message.
-    "rka_set_project",
-    # Global changelog read — not project-scoped at the REST layer.
-    "rka_get_changelog",
-    # v2.7.0-alpha — unscoped meta verb. Dispatches between scoped and
-    # unscoped actions internally: list_projects/create_project/set_project/
-    # reset/health/help are unscoped; digest/export/generate_claude_md
-    # explicitly check + require project_id at the per-action handler. The
-    # function signature reflects this with `project_id: str | None = None`.
-    "rka_session",
-    # v2.7.0a3 — rka_query dispatches between scoped (most reads) and
-    # unscoped (list_projects, health) operations. The signature is
-    # `project_id: str | None = None` and the body raises a structured
-    # error when project_id is missing on a scoped operation. The
-    # unscoped operations call `_client()` with no argument.
-    "rka_query",
-    # v2.7.0a3 — rka_describe is fully UNSCOPED (no project_id at all);
-    # it returns operation schemas without touching any REST endpoint.
-    "rka_describe",
-})
+_UNSCOPED_TOOLS_ALLOWLIST: frozenset[str] = frozenset(
+    {
+        # Cross-project read — lists projects to choose from.
+        "rka_list_projects",
+        # Cross-project by purpose: counts of open work per project, no contents.
+        "rka_portfolio_overview",
+        # Project-creation tool — no project_id YET (creates one).
+        "rka_create_project",
+        # Deprecated no-op in v2.6+ — preserved for backwards-compat error message.
+        "rka_set_project",
+        # Global changelog read — not project-scoped at the REST layer.
+        "rka_get_changelog",
+        # v2.7.0-alpha — unscoped meta verb. Dispatches between scoped and
+        # unscoped actions internally: list_projects/create_project/set_project/
+        # reset/health/help are unscoped; digest/export/generate_claude_md
+        # explicitly check + require project_id at the per-action handler. The
+        # function signature reflects this with `project_id: str | None = None`.
+        "rka_session",
+        # v2.7.0a3 — rka_query dispatches between scoped (most reads) and
+        # unscoped (list_projects, health) operations. The signature is
+        # `project_id: str | None = None` and the body raises a structured
+        # error when project_id is missing on a scoped operation. The
+        # unscoped operations call `_client()` with no argument.
+        "rka_query",
+        # v2.7.0a3 — rka_describe is fully UNSCOPED (no project_id at all);
+        # it returns operation schemas without touching any REST endpoint.
+        "rka_describe",
+    }
+)
 
 
 def _walk_at_tool_functions():
@@ -126,9 +126,7 @@ def _walk_at_tool_functions():
         if not isinstance(node, (ast.AsyncFunctionDef, ast.FunctionDef)):
             continue
         is_tool = any(
-            isinstance(d, ast.Call)
-            and isinstance(d.func, ast.Name)
-            and d.func.id == "tool"
+            isinstance(d, ast.Call) and isinstance(d.func, ast.Name) and d.func.id == "tool"
             for d in node.decorator_list
         )
         if is_tool:
@@ -171,9 +169,8 @@ def test_every_scoped_tool_threads_project_id_to_client():
                     f"tool is legitimately unscoped add it to "
                     f"_UNSCOPED_TOOLS_ALLOWLIST in this test."
                 )
-    assert not violations, (
-        "v2.6 project-scoping contract violation(s):\n  "
-        + "\n  ".join(violations)
+    assert not violations, "v2.6 project-scoping contract violation(s):\n  " + "\n  ".join(
+        violations
     )
 
 
@@ -197,18 +194,13 @@ def test_every_scoped_tool_declares_project_id_kwarg():
             continue
         sig = inspect.signature(fn)
         if "project_id" not in sig.parameters:
-            violations.append(
-                f"{name}: signature does not declare `project_id` parameter"
-            )
+            violations.append(f"{name}: signature does not declare `project_id` parameter")
             continue
         p = sig.parameters["project_id"]
         if p.kind != inspect.Parameter.KEYWORD_ONLY:
-            violations.append(
-                f"{name}: project_id is {p.kind.name}, expected KEYWORD_ONLY"
-            )
+            violations.append(f"{name}: project_id is {p.kind.name}, expected KEYWORD_ONLY")
     assert not violations, (
-        "v2.6 project-scoping signature contract violation(s):\n  "
-        + "\n  ".join(violations)
+        "v2.6 project-scoping signature contract violation(s):\n  " + "\n  ".join(violations)
     )
 
 
