@@ -57,9 +57,10 @@ servers, and `monkeypatch` for environment variables and module attributes.
 `tests/conftest.py` resets the process-wide MCP session object
 (`rka.mcp.core._session`) before and after every test, so each test sees the
 session of a new MCP process: the first call for a project fires the
-session_start hook. A test that asserts the exact requests a handler makes
-replaces `_maybe_fire_session_start` with `patch_shared`. No Core test needs to
-run on its own. A test that genuinely cannot share the machine (a fixed port
+session_start hook. `tests/test_mcp/test_session_start_hook.py` covers that
+hook. A test that asserts the exact requests a handler makes replaces
+`_maybe_fire_session_start` with `patch_shared`. No Core test needs to run on
+its own. A test that genuinely cannot share the machine (a fixed port
 that production requires, a timing measurement) gets a registered marker and a
 separate `-n 0` step in CI, never a skip.
 
@@ -134,10 +135,10 @@ container replacement is implied by this gate.
 
 The `pytest` workflow installs no LLM-provider SDK. Its Core job restores the
 frontend bundle produced by the web build, runs the Core marker expression
-with four xdist workers (`-n 4`, one per runner vCPU), and executes the full-profile startup smoke gate. The separate `wheel-smoke`
-job builds `rka-core`, installs only that artifact into a fresh environment,
-and runs it from outside the checkout with the base feature profile; its
-platform-specific pytest subsets still run serially. A Docker
-job builds the production image and verifies the dependency boundary inside
-it. The existing `pytest` job name is retained for branch-protection
-compatibility.
+with four xdist workers (`-n 4`, one per runner vCPU), and executes the
+full-profile startup smoke gate. The separate `wheel-smoke` job builds
+`rka-core`, installs only that artifact into a fresh environment, and runs it
+from outside the checkout with the base feature profile; its platform-specific
+pytest subsets still run serially. A Docker job builds the production image
+and verifies the dependency boundary inside it. The existing `pytest` job name
+is retained for branch-protection compatibility.

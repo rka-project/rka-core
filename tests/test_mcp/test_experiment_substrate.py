@@ -48,8 +48,8 @@ def captured_requests(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
     patch_shared(monkeypatch, "_client", client)
     # These tests assert the exact requests a handler makes. The session_start
     # hook fires on the first call for a project in each MCP process; it is
-    # covered by its own tests and would otherwise appear here or not
-    # depending on which tests ran first.
+    # covered in tests/test_mcp/test_session_start_hook.py and would otherwise
+    # appear here or not depending on which tests ran first.
     patch_shared(monkeypatch, "_maybe_fire_session_start", _no_session_start)
     return captured
 
