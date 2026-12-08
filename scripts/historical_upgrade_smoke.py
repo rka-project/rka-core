@@ -109,6 +109,11 @@ def rows(db, table):
     return [dict(row) for row in db.execute(f'SELECT * FROM "{table}" ORDER BY rowid')]
 
 
+def actual_columns(path, table):
+    with connect(path) as db:
+        return {row["name"] for row in db.execute(f'PRAGMA table_info("{table}")')}
+
+
 def snapshot(path, extras=()):
     with connect(path) as db:
         result = {table: rows(db, table) for table in TABLES + tuple(extras)}
@@ -425,10 +430,14 @@ def verify(root, report_dir):
                     f"{version}: historical values changed in {table}"
                 )
             for table in extras:
-                for row in after[table]:
-                    assert all(row[name] is None for name in ADDED_COLUMNS.get(table, ())), (
-                        f"{version}: new {table} columns are not NULL on historical rows"
+                for name in ADDED_COLUMNS.get(table, ()):
+                    assert name in actual_columns(target, table), (
+                        f"{version}: upgraded {table} lacks the new column {name}"
                     )
+                    for row in after[table]:
+                        assert row[name] is None, (
+                            f"{version}: new column {table}.{name} is not NULL on a historical row"
+                        )
             if "embedding_index_state" in extras:
                 assert before["embedding_index_state"], "fixture lacks an index-state row"
                 assert after["embedding_index_state"] == before["embedding_index_state"]
@@ -440,10 +449,15 @@ def verify(root, report_dir):
             actual_schema = schema(target)
             with connect(target) as db:
                 for ledger, triggers in NEW_LEDGERS.items():
-                    assert db.execute(f'SELECT count(*) FROM "{ledger}"').fetchone()[0] == 0
+                    assert ledger in actual_schema, f"{version}: upgraded database lacks {ledger}"
+                    assert db.execute(f'SELECT count(*) FROM "{ledger}"').fetchone()[0] == 0, (
+                        f"{version}: {ledger} is not empty after the upgrade"
+                    )
                     for trigger in triggers:
-                        assert actual_schema[trigger]["type"] == "trigger"
-                        assert actual_schema[trigger]["table"] == ledger
+                        found = actual_schema.get(trigger, {})
+                        assert found.get("type") == "trigger" and found.get("table") == ledger, (
+                            f"{version}: {ledger} lacks the trigger {trigger}"
+                        )
             differences = sorted(
                 key
                 for key in expected_schema.keys() | actual_schema.keys()
