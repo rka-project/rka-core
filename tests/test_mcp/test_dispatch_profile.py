@@ -28,6 +28,7 @@ from rka.mcp.operations_schema import OPERATIONS_SCHEMA, operation_contract_disp
 #   154,747  measured on the seven startup tools before #182
 #   151,976  - rka_load_tools and rka_help (#182, ADR 0019)
 #   154,533  + search_semantic_scholar / search_arxiv (ADR 0019 correction)
+#   154,486  record_literature points search callers to the new operations
 #
 # 160,000 is the ceiling. A change that needs more should remove something
 # first.

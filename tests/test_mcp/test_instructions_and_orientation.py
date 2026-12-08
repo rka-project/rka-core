@@ -28,7 +28,15 @@ from rka.mcp.server import (
 # Instructions and orientation describe the five-tool surface
 # ---------------------------------------------------------------------------
 
-_REMOVED_SURFACE = ("rka_load_tools", "rka_help", "rka_list_tools", "RKA_LEGACY_TOOLS")
+_REMOVED_SURFACE = (
+    "rka_load_tools",
+    "rka_help",
+    "rka_list_tools",
+    "RKA_LEGACY_TOOLS",
+    "rka_export",
+    "rka_generate_claude_md",
+    "rka_set_project",
+)
 
 
 @pytest.mark.parametrize(

@@ -328,7 +328,7 @@ Two Phase O onboarding steps are deliberately retained on Desktop because they e
 | Slash commands (`/orchestrator-*`, `/rka-*`) | Native | Renders as prompts only |
 | Drag-and-drop PDF/DOCX ingest | CLI-first; less ergonomic | Native chat-app file ingest — path of least resistance for Phase O O1 |
 | Native multi-source Deep Research | Not present | Built-in — Phase O O2 was designed around it |
-| Orchestrator daemon compatibility | Daemon subprocess uses `RKA_LEGACY_TOOLS=1` (`claude-agent-sdk` is Code-equivalent) | Cockpit drives daemon over MCP; daemon does not run inside Desktop |
+| Orchestrator daemon compatibility | Daemon subprocess used `RKA_LEGACY_TOOLS=1` before Core 3.1; the switch was removed (ADR 0019) and the shelved daemon was not ported (`claude-agent-sdk` is Code-equivalent) | Cockpit drives daemon over MCP; daemon does not run inside Desktop |
 
 ### Workflow-by-workflow recommendation
 
@@ -738,7 +738,7 @@ The LLM calls `rka_execute(operation="create_project", name="IoT Broker Scalabil
 
 > "We're now working on the IoT Broker Scalability project (prj_01ABC...)"
 
-There is no "switch" command in v2.6+ — `rka_set_project` was a deprecated no-op as of v2.6 and is `tier=deferred` on the v2.7.0 dispatch surface. Project scoping is per-call: every `rka_query` / `rka_execute` operation takes `project_id` as a kwarg and the LLM threads it from conversation memory. If the LLM omits `project_id`, the dispatcher rejects the call at the inputSchema layer — replacing the pre-v2.6 silent-write-to-`proj_default` failure mode with a hard error.
+There is no "switch" command: the old set-project tool was a no-op from v2.6 and was removed in Core 3.1. Project scoping is per-call: every `rka_query` / `rka_execute` operation takes `project_id` as a kwarg and the LLM threads it from conversation memory. If the LLM omits `project_id`, the dispatcher rejects the call at the inputSchema layer — replacing the pre-v2.6 silent-write-to-`proj_default` failure mode with a hard error.
 
 ---
 

@@ -425,7 +425,7 @@ falsified. Call it *before* planning work, not after it fails.
 12. **DON'T** create missions without the structured handoff format — INTENT / BACKGROUND / CONSTRAINTS / ASSUMPTIONS / VERIFICATION in the context field.
 13. **DON'T** skip reviewing the Executor's Backbrief — approve their plan before they begin significant work.
 14. **DON'T** ignore escalation triggers from the Executor — they indicate potential misalignment or invalidated assumptions that need immediate attention.
-15. **DON'T** upgrade RKA without exporting first — use the dashboard export or `GET /api/projects/export` (or explicitly load legacy `rka_export`), inspect the pack, then run `rka_query(args={"operation": "integrity", "project_id": <pinned>})` after import to verify no data was lost.
+15. **DON'T** upgrade RKA without exporting first — use the dashboard export or `GET /api/projects/export`, inspect the pack, then run `rka_query(args={"operation": "integrity", "project_id": <pinned>})` after import to verify no data was lost.
 16. **DON'T** treat `verified=true`, a high numeric confidence, or a strong
     cluster as scientific support — only an explicit current
     `evidence_status` assessment can make a claim eligible for downstream use.

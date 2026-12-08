@@ -14,9 +14,9 @@
 #
 # LLM-driven features (rka_ask, rka_generate_summary) are no longer
 # configured here. The orchestrator's Claude Code SDK path handles LLM
-# access (separate Phase-2 mission). The /api/llm/* REST routes + the
-# rka_ask / rka_generate_summary MCP tools remain in the codebase as a
-# graceful-no-op surface for future re-wiring.
+# access (separate Phase-2 mission). rka_ask was removed in Core 3.1;
+# the generate_summary operation remains as a graceful no-op for future
+# re-wiring.
 #
 # Usage:
 #   docker compose up -d          # start

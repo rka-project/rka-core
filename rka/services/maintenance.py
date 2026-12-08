@@ -338,7 +338,7 @@ class MaintenanceService(BaseService):
             "count": len(rows),
             "ids": [r["id"] for r in rows],
             "description": "Journal entries with no tags",
-            "fix_action": "rka_update_note(id, tags=[...])",
+            "fix_action": "rka_execute(operation='update_note', id=..., tags=[...])",
             "fix_calls_per_item": 1,
         }
 
@@ -359,7 +359,7 @@ class MaintenanceService(BaseService):
             "count": len(rows),
             "ids": [r["id"] for r in rows],
             "description": "Substantive entries with no claims extracted",
-            "fix_action": "Brain reads entry and manually extracts claims via rka_add_note or review",
+            "fix_action": "Brain reads entry and manually extracts claims via rka_execute(operation='extract_claims') or review",
             "fix_calls_per_item": 2,
         }
 
@@ -386,7 +386,7 @@ class MaintenanceService(BaseService):
             "count": len(rows),
             "ids": [r["id"] for r in rows],
             "description": "Evidence clusters with claims but no synthesis, or whose synthesis is stale",
-            "fix_action": "rka_review_cluster(cluster_id, confidence, synthesis)",
+            "fix_action": "rka_execute(operation='review_cluster', cluster_id=..., confidence=..., synthesis=...)",
             "fix_calls_per_item": 1,
         }
 
@@ -403,7 +403,7 @@ class MaintenanceService(BaseService):
             "count": len(rows),
             "ids": [r["id"] for r in rows],
             "description": "Pending contradiction flags in review queue",
-            "fix_action": "rka_resolve_contradiction(cluster_id, resolution)",
+            "fix_action": "rka_execute(operation='resolve_contradiction', cluster_id=..., resolution=...)",
             "fix_calls_per_item": 1,
         }
 
@@ -430,7 +430,7 @@ class MaintenanceService(BaseService):
             "count": len(rows),
             "ids": [r["id"] for r in rows],
             "description": "Journal entries with no cross-references (no related_decisions and no entity_links)",
-            "fix_action": "rka_update_note(id, related_decisions=[...]) or Brain adds links",
+            "fix_action": "rka_execute(operation='update_note', id=..., related_decisions=[...]) or Brain adds links",
             "fix_calls_per_item": 1,
         }
 
@@ -487,7 +487,7 @@ class MaintenanceService(BaseService):
             "count": len(rows),
             "ids": [r["id"] for r in rows],
             "description": "Missions without motivated_by_decision links (excluding tagged 'motivated-by-explained')",
-            "fix_action": "Add motivated_by_decision via rka_update_mission, OR tag 'motivated-by-explained' if the gap is intentional",
+            "fix_action": "Add motivated_by_decision via rka_execute(operation='update_mission'), OR tag 'motivated-by-explained' if the gap is intentional",
             "fix_calls_per_item": 1,
         }
 
@@ -504,7 +504,7 @@ class MaintenanceService(BaseService):
             "count": len(rows),
             "ids": [r["id"] for r in rows],
             "description": "Evidence clusters not assigned to any research question",
-            "fix_action": "rka_review_cluster(cluster_id, ..., research_question_id=dec_id)",
+            "fix_action": "rka_execute(operation='review_cluster', cluster_id=..., research_question_id=dec_id, ...)",
             "fix_calls_per_item": 1,
         }
 

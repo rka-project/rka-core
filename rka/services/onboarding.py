@@ -51,16 +51,18 @@ class OnboardingService(BaseService):
         sections.append("## Session Start Protocol\n")
         if role == "executor":
             sections.append(
-                "1. `rka_get_context()` \u2014 load current project state\n"
-                "2. `rka_get_mission()` \u2014 check for active/pending missions\n"
-                '3. `rka_get_checkpoints(status="open")` \u2014 check for blockers\n'
+                "1. `rka_query(operation='context')` \u2014 load current project state\n"
+                "2. `rka_query(operation='mission')` \u2014 check for active/pending missions\n"
+                "3. `rka_query(operation='checkpoints', filters={'status': 'open'})` "
+                "\u2014 check for blockers\n"
             )
         else:
             sections.append(
-                "1. `rka_get_context()` \u2014 load current project state\n"
-                '2. `rka_get_checkpoints(status="open")` \u2014 resolve Executor blockers first\n'
-                "3. `rka_get_review_queue()` \u2014 items flagged for your attention\n"
-                "4. `rka_get_research_map()` \u2014 see the big picture\n"
+                "1. `rka_query(operation='context')` \u2014 load current project state\n"
+                "2. `rka_query(operation='checkpoints', filters={'status': 'open'})` "
+                "\u2014 resolve Executor blockers first\n"
+                "3. `rka_query(operation='review_queue')` \u2014 items flagged for your attention\n"
+                "4. `rka_query(operation='research_map')` \u2014 see the big picture\n"
             )
 
         # --- Active Research Questions ---
@@ -75,7 +77,9 @@ class OnboardingService(BaseService):
                 )
         else:
             sections.append(
-                'No research questions defined yet. Use `rka_add_decision(kind="research_question")` to create one.'
+                "No research questions defined yet. Use "
+                "`rka_execute(operation='record_decision', kind='research_question', ...)` "
+                "to create one."
             )
         sections.append("")
 
@@ -98,26 +102,30 @@ class OnboardingService(BaseService):
             missions[0]["id"] if missions and missions[0]["status"] == "active" else "{mission_id}"
         )
         sections.append("## Recording Standards (v2.0)\n")
-        sections.append("| Situation | Tool | Parameters |")
+        sections.append(
+            "Every call is `rka_execute(operation=..., project_id=..., ...)`; the "
+            "`rka_describe` tool documents each operation's fields.\n"
+        )
+        sections.append("| Situation | Operation | Parameters |")
         sections.append("|-----------|------|-----------|")
         sections.append(
-            f'| Got a result | `rka_add_note` | `type="note", related_mission="{active_mission_id}"` |'
+            f'| Got a result | `record_note` | `type="note", provenance={{"related_mission": "{active_mission_id}"}}` |'
         )
         sections.append(
-            f'| Ran an experiment/procedure | `rka_add_note` | `type="log", related_mission="{active_mission_id}"` |'
+            f'| Ran an experiment/procedure | `record_note` | `type="log", provenance={{"related_mission": "{active_mission_id}"}}` |'
         )
-        sections.append('| PI/Brain instruction | `rka_add_note` | `type="directive"` |')
-        sections.append("| Hit a decision point | `rka_submit_checkpoint` | `blocking=True` |")
-        sections.append(
-            "| Finished a mission | `rka_submit_report` | Include `related_decisions=[...]` |"
-        )
-        sections.append("| Found a paper | `rka_add_literature` or `rka_enrich_doi` | |")
-        sections.append(
-            "| Made a decision | `rka_add_decision` | Include `related_journal=[...]` |"
-        )
+        sections.append('| PI/Brain instruction | `record_note` | `type="directive"` |')
+        sections.append("| Hit a decision point | `submit_checkpoint` | `blocking=True` |")
+        sections.append("| Finished a mission | `submit_report` | Include `findings=[...]` |")
+        sections.append("| Found a paper | `record_literature`, then `enrich_doi` | |")
+        sections.append("| Made a decision | `record_decision` | Include `related_journal=[...]` |")
         sections.append("")
-        sections.append("**Always set `related_mission` when working on a mission task.**")
-        sections.append("**Always set `related_decisions` when a finding bears on a decision.**\n")
+        sections.append(
+            "**Always set `provenance.related_mission` when working on a mission task.**"
+        )
+        sections.append(
+            "**Always set `provenance.related_decisions` when a finding bears on a decision.**\n"
+        )
 
         # --- Established Tags ---
         tags = await self._get_top_tags()

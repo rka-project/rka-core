@@ -151,6 +151,10 @@ REMOVED_SURFACE = (
     "rka_review",
     "rka_session",
     "rka_ask",
+    # Handlers no typed operation reached; deleted with the surface.
+    "rka_export",
+    "rka_generate_claude_md",
+    "rka_set_project",
 )
 
 
@@ -164,9 +168,9 @@ async def test_startup_text_does_not_point_at_the_removed_surface() -> None:
             assert not _mentions(text, removed), f"{name} mentions removed {removed}"
 
 
-def test_skills_do_not_point_at_the_removed_surface() -> None:
+def test_skills_and_commands_do_not_point_at_the_removed_surface() -> None:
     offenders = []
-    for root in ("rka/skills", "plugin/skills"):
+    for root in ("rka/skills", "plugin/skills", "plugin/commands"):
         for path in sorted((REPO / root).rglob("*.md")):
             text = path.read_text()
             for removed in REMOVED_SURFACE:

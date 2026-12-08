@@ -1706,7 +1706,7 @@ class RecordNoteArgs(ProjectScopedArgs):
             and (self.verbatim_input is None or not str(self.verbatim_input).strip())
         ):
             raise ValueError(
-                "rka_record_note(source='pi'): verbatim_input is required "
+                "rka_execute(operation='record_note', source='pi'): verbatim_input is required "
                 "(preserves PI's exact wording for intellectual attribution)"
             )
         JournalEntryCreate(
@@ -1914,7 +1914,7 @@ class RecordDecisionArgs(ProjectScopedArgs):
         # programmatically via __dict__ mutation).
         if not self.related_journal:
             raise ValueError(
-                "rka_record_decision: related_journal must be a non-empty "
+                "rka_execute(operation='record_decision'): related_journal must be a non-empty "
                 "list — decisions need justifying journal entries "
                 "(provenance discipline preserved from Phase-X²)"
             )
@@ -1927,9 +1927,8 @@ class RecordDecisionArgs(ProjectScopedArgs):
 class RecordLiteratureArgs(ProjectScopedArgs):
     """[ANY] Add a literature entry. Title-based create is the canonical mode.
 
-    For BibTeX bulk-import, use ``import_bibtex`` (separate op). For
-    semantic-scholar / arxiv search modes, use Batch A's literature
-    query path with the appropriate search_source. This op exists for
+    For BibTeX bulk-import, use ``import_bibtex`` (separate op). To find
+    papers, use ``search_semantic_scholar`` or ``search_arxiv``. This op exists for
     title-based create OR doi-only bootstrap (where the row is created
     with a placeholder title to be enriched later via ``enrich_doi``).
     """
@@ -1996,7 +1995,7 @@ class RecordLiteratureArgs(ProjectScopedArgs):
     def _enforce_title_or_doi(self) -> "RecordLiteratureArgs":
         if not self.title and not self.doi:
             raise ValueError(
-                "rka_record_literature: provide one of title or doi "
+                "rka_execute(operation='record_literature'): provide one of title or doi "
                 "(title-based create or doi-only bootstrap)"
             )
         return self
@@ -2629,7 +2628,7 @@ class CreateMissionArgs(MissionProvenanceArgs, ProjectScopedArgs):
         # bypassing the schema.
         if not self.motivated_by_decision:
             raise ValueError(
-                "rka_create_mission: motivated_by_decision required to "
+                "rka_execute(operation='create_mission'): motivated_by_decision required to "
                 "preserve decision->mission causality"
             )
         return self

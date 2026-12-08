@@ -307,7 +307,7 @@ class WorkspaceService:
                     ReviewSuggestion(
                         priority="high",
                         action="No entries found for this scan ID",
-                        details="Run rka_bootstrap_workspace first to ingest files.",
+                        details="Run rka_execute(operation='bootstrap_workspace') first to ingest files.",
                     )
                 ],
             )
