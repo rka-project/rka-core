@@ -285,7 +285,9 @@ All notable changes to RKA are documented here. Format loosely follows
   file, imported in the old definition order; the prompts are in
   `rka/mcp/prompts.py`. `server.py` keeps the startup tools and re-exports
   every name it used to define, so `rka.mcp.server` remains the import path.
-  Function bodies moved verbatim. The tools/list payloads (default,
+  Function bodies moved verbatim, except `reset_session`, which now resets
+  the shared session object in place so every module sees the reset; no
+  behaviour changes. The tools/list payloads (default,
   `RKA_COMPAT_OPERATIONS=1`, `RKA_SKILL_TOOLS=1`), handler registry, prompts,
   server instructions and version, and both contract snapshots are
   unchanged. Tests that replaced a shared helper such as `_client` on the
