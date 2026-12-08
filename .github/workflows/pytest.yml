@@ -39,10 +39,13 @@ jobs:
       - name: Install frontend dependencies
         run: npm ci
 
+      - name: Lint the frontend
+        run: npm run lint
+
       - name: Type-check and build the production frontend
         run: npm run build
 
-      - name: Test runtime search status presentation
+      - name: Run the frontend tests
         run: npm test
 
       - name: Preserve the dashboard bundle for Core startup smoke
