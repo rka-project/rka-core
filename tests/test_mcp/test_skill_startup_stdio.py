@@ -76,4 +76,5 @@ async def test_cold_client_reads_skills_from_the_startup_surface(tmp_path):
             for removed in ("rka_load_tools", "rka_help"):
                 stale = await session.call_tool(removed, {"names": sorted(added)})
                 assert stale.is_error, removed
+                assert [block.text for block in stale.content] == [f"Unknown tool: {removed}"]
     assert not (tmp_path / "unused-data").exists()

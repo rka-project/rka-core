@@ -16,23 +16,47 @@ All notable changes to RKA are documented here. Format loosely follows
   the compact (title-free) input schemas are produced by overriding
   `list_tools()`, and `tests/test_mcp/test_sdk_private_access.py` fails on any
   new private SDK access outside `rka/mcp/sdk_compat.py`.
-  The startup tools, their schemas (154,486 bytes) and the `rka-mcp/v1`
-  snapshot are unchanged, and tool errors keep the text
+  The startup tools, their schemas and the `rka-mcp/v1` snapshot are
+  unchanged (startup schema: 154,486 compact bytes on Python 3.13, 154,978
+  on 3.11/3.12, where docstrings are not dedented by the compiler; the same
+  before and after on each). Tool errors keep the text
   `Error executing tool <name>: <message>`, including for unexpected failures
   such as an unreachable backend, whose message SDK 2.x would otherwise drop.
+  The compatibility notice of a deprecated operation is still sent as an MCP
+  log message, now best effort: the SDK's deprecation warning for server
+  logging is suppressed around that call, so it neither reaches stderr nor,
+  under `-W error`, fails the operation; the `notices` entry in the result is
+  unaffected. SDK 2.x logs each failed tool call at INFO on stderr with its
+  full message; Core raises that logger (`mcp.server.mcpserver.server`) to
+  WARNING. SDK 1.x's per-request INFO line ("Processing request of type ...")
+  is gone in 2.x.
+
   Wire differences on a 2025-era (`initialize`) connection:
   - `initialize` no longer carries `capabilities.experimental: {}`;
   - an unknown JSON-RPC method is answered with `-32601 Method not found`
-    (data: the method name) instead of `-32602 Invalid request parameters`;
+    and the method name in `data`, instead of
+    `-32602 Invalid request parameters` with empty `data`;
+  - `prompts/get` with an unexpected argument still fails with code 0, but
+    the message is only `Error rendering prompt <name>`, without the
+    validation detail;
+  - `resources/read` of an unknown URI fails with `-32602` and
+    `data: {"uri": ...}` instead of code 0 (message unchanged,
+    `Unknown resource: <uri>`);
+  - a request cancelled with `notifications/cancelled` gets no response
+    (1.x answered `{"code": 0, "message": "Request cancelled"}`);
+  - a malformed JSON line or a JSON-RPC batch array no longer produces a
+    `notifications/message` error log (neither version answers it);
+  - when stdin closes with a request in flight, the server answers it with
+    `-32000 Connection closed` (1.x wrote nothing);
   - JSON object keys are serialized in a different order (same content).
 
   New: the server also serves the 2026-07-28 protocol (`server/discover` and
   per-request `_meta` envelopes) to clients that ask for it. It advertises
-  the same `listChanged: false` capabilities there. On such a connection the
-  MCP log message for a deprecated compatibility operation is not delivered;
-  the notice in the result still is. Calling a deprecated compatibility
-  operation now also writes an `MCPDeprecationWarning` (the SDK deprecates
-  server logging) to the server's stderr.
+  the same `listChanged: false` capabilities there, and the startup tools
+  list and answer the same as on the `initialize` era. On such a connection
+  `ping` answers `-32601 Method not found` (it was removed from that
+  protocol), and the MCP log message for a deprecated compatibility
+  operation is not delivered; the notice in the result still is.
 
 ### Removed
 

@@ -123,11 +123,14 @@ hold for every tool.
   `API error <status>: <detail>` relayed from the backend. To read the code,
   parse from the first `{`. A caller checks `isError`; it never has to look
   for `{"error": ...}` inside a successful result. This covers missing or
-  conflicting arguments found by the dispatcher, an unknown tool, operation,
+  conflicting arguments found by the dispatcher, an unknown operation,
   skill file or id prefix, a rejected decision step, a backend 4xx or 5xx, a
   client timeout (`api_timeout`), and a review or cluster write that did not
   fully apply. `tests/test_mcp/test_result_formats.py` rejects any handler in
-  `rka/mcp` that returns `{"error": ...}` as a result.
+  `rka/mcp` that returns `{"error": ...}` as a result. A call to a tool that
+  does not exist (such as the removed `rka_load_tools`) is also a tool error,
+  but the SDK answers it before any tool runs, with the plain text
+  `Unknown tool: <name>`: no prefix and no JSON body.
 - **Known exception: per-item failures inside one batch.** `import_bibtex`,
   `batch_import`, `bulk_update` and `bootstrap_workspace` report a successful
   result that lists the items that failed, and the two external literature
@@ -147,7 +150,8 @@ hold for every tool.
   `notices: <json array>`. A JSON array result is returned unchanged, so
   existing callers that parse it keep working; for those the notice is only
   the MCP log message, which most clients do not show to the model, and
-  which a connection negotiated at protocol 2026-07-28 does not carry.
+  which a connection negotiated at protocol 2026-07-28 does not carry. The
+  log message is best effort: failing to send it never fails the call.
 
 ## Project scope
 

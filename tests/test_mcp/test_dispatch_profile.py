@@ -19,6 +19,10 @@ from tests.test_mcp.protocol_call import call_tool
 # ceiling only with a measured reason; every byte here is paid at the start of
 # every session.
 #
+# The figures depend on the interpreter: Python 3.13 strips common docstring
+# indentation at compile time, 3.11 and 3.12 do not. The last entry is a 3.13
+# measurement; the same tree measures 154,978 on 3.11.
+#
 #   239,060  before the default profile hid non-Core operations (#178)
 #   144,789  after it
 #   149,372  + execution provenance fields on mission and report (#219)
