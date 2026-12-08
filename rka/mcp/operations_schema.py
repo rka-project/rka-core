@@ -49,6 +49,7 @@ import difflib
 import json
 from typing import Any
 
+from rka.mcp.result import error_result
 from rka.contracts import (
     AGENTIC_UNSUPPORTED,
     CORE,
@@ -2914,7 +2915,7 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
                     "project_id": "prj_01ABC...",
                     "id": "lit_01XYZ...",
                     "status": "read",
-                    "key_findings": "Self-attention scales O(n^2).",
+                    "key_findings": ["Self-attention scales O(n^2)."],
                 },
             },
         ],
@@ -3016,7 +3017,12 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
                     "operation": "process_paper",
                     "project_id": "prj_01ABC...",
                     "lit_id": "lit_01XYZ...",
-                    "annotations": [{"text": "...", "page": 3}],
+                    "annotations": [
+                        {
+                            "passage": "Self-attention relates all positions in a sequence.",
+                            "claim_type": "evidence",
+                        },
+                    ],
                     "summary": "Self-attention enables global context.",
                 },
             },
@@ -3042,7 +3048,12 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
                 "call": {
                     "operation": "batch_import",
                     "project_id": "prj_01ABC...",
-                    "entries": [{"type": "note", "content": "..."}],
+                    "entries": [
+                        {
+                            "entity_type": "note",
+                            "data": {"content": "Imported note.", "type": "note"},
+                        },
+                    ],
                     "actor": "system",
                 },
             },
@@ -5253,11 +5264,11 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
         "enums": _e("staleness"),
         "examples": [
             {
-                "description": "Flag a finding as stale.",
+                "description": "Flag a claim as stale.",
                 "call": {
                     "operation": "flag_stale",
                     "project_id": "prj_01ABC...",
-                    "entity_id": "jrn_01XYZ...",
+                    "entity_id": "clm_01XYZ...",
                     "reason": "Superseded by new benchmark.",
                     "staleness": "red",
                 },
@@ -6153,6 +6164,67 @@ def list_operations_grouped() -> dict[str, list[dict[str, Any]]]:
             cat_list.sort(key=lambda d: d["operation"])
     return out
 
+# ---------------------------------------------------------------------------
+# Result format (#183)
+# ---------------------------------------------------------------------------
+# How a SUCCESSFUL result of each Core operation is to be parsed. A failure
+# is always an MCP tool error (isError=true) whose text is a JSON object or an
+# "API error <status>: ..." line, whatever the operation. "json" results parse
+# with json.loads into an object or an array. "text" results are Markdown
+# prose for reading, not for parsing. tests/test_mcp/test_result_formats.py
+# checks these against live calls; add a new operation to exactly one set.
+JSON_RESULT_OPERATIONS: frozenset[str] = frozenset({
+    "add_evidence_locator", "add_interpretation_hint", "admit_source_interpretation",
+    "append_experiment_plan", "calibration_metrics", "capabilities", "changes_since",
+    "claim_scope", "claim_verification_pack", "correct_note_attribution",
+    "create_experiment", "create_experiment_run", "create_interpretation_candidate",
+    "entity", "execution_audits", "experiment_observations", "experiment_runs",
+    "experiments", "health", "hook_add", "hook_delete", "hook_disable", "hook_enable",
+    "hook_executions", "hooks", "interpretation_candidates",
+    "link_literature_to_zotero", "mission", "note_attribution_history",
+    "note_write_receipt", "portfolio_overview", "present_decision",
+    "record_directive_dependency", "record_execution_audit",
+    "record_experiment_observation", "record_outcome", "record_pi_selection",
+    "register_source", "resolve_entities", "resolve_stale", "set_claim_scope",
+    "sources", "submit_report", "supersede_decision", "transition_experiment",
+    "transition_experiment_run", "triage_interpretation_candidate",
+    "report",
+})
+
+TEXT_RESULT_OPERATIONS: frozenset[str] = frozenset({
+    "advance_rq", "assign_claims_to_cluster", "batch_import", "belief_as_of",
+    "bootstrap_review", "bootstrap_workspace", "bulk_update", "changelog",
+    "checkpoints", "claims", "clusters", "collect_report_context", "context",
+    "contradictions", "create_cluster", "create_gate", "create_mission",
+    "create_project", "decision_tree", "ego_graph", "enrich_doi", "evaluate_gate",
+    "eviction_sweep", "evidence", "extract_claims", "flag_stale", "freshness", "graph",
+    "graph_mermaid", "graph_stats", "import_bibtex", "ingest_document", "integrity",
+    "journal", "link_supersession", "list_projects", "literature", "merge_clusters",
+    "mission_guard", "multi_hop", "orphan_supersedes", "pending_maintenance",
+    "provenance", "record_decision", "record_literature", "record_note",
+    "research_map", "resolve_checkpoint", "resolve_contradiction", "review_claims",
+    "review_cluster", "review_queue", "scan_workspace", "search", "split_cluster",
+    "staleness_impact", "status", "submit_checkpoint", "update_decision",
+    "update_literature", "update_mission", "update_mission_status", "update_note",
+    "update_status", "workspace_scan", "workspace_tree",
+    "process_paper",
+})
+
+
+def operation_result_format(operation: str) -> str:
+    """json, text, or unspecified for operations Core does not own."""
+    if operation in JSON_RESULT_OPERATIONS:
+        return "json"
+    if operation in TEXT_RESULT_OPERATIONS:
+        return "text"
+    return "unspecified"
+
+
+for _name, _entry in OPERATIONS_SCHEMA.items():
+    _entry["result_format"] = operation_result_format(_name)
+del _name, _entry
+
+
 
 # ---------------------------------------------------------------------------
 # Maturity — which operations belong in an agent's default choice space
@@ -6392,8 +6464,7 @@ async def dispatch_describe(
     op = operation.strip()
     entry = OPERATIONS_SCHEMA.get(op)
     if entry is None:
-        return json.dumps(
-            {
+        return error_result({
                 "error": "unknown_operation",
                 "operation": operation,
                 "did_you_mean": suggest_operations(op),
@@ -6401,9 +6472,7 @@ async def dispatch_describe(
                     "Pass operation='' (empty string) to list every known "
                     "operation grouped by tool and category."
                 ),
-            },
-            indent=2,
-        )
+            })
 
     deprecation = operation_deprecation(op)
     disposition = operation_contract_disposition(op)

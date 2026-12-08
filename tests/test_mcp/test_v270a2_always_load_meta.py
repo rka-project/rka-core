@@ -418,16 +418,21 @@ def test_rka_record_literature_decision_3_compliance() -> None:
 
     # Contract 4: behavioral — setting BOTH year and year_min must error
     # out with a conflicting_args-shaped response. We invoke the verb
-    # directly with both set; the dispatcher returns an error JSON
-    # without round-tripping to RKA (so this is safe to run offline).
-    out = asyncio.run(
-        rka_record_literature(
-            project_id="prj_test_v270a2",
-            title="Test paper",
-            year=2023,
-            year_min=2023,
+    # directly with both set; the dispatcher fails with a tool error whose
+    # body is the error JSON, without round-tripping to RKA (so this is safe
+    # to run offline).
+    from mcp.server.fastmcp.exceptions import ToolError
+
+    with pytest.raises(ToolError) as raised:
+        asyncio.run(
+            rka_record_literature(
+                project_id="prj_test_v270a2",
+                title="Test paper",
+                year=2023,
+                year_min=2023,
+            )
         )
-    )
+    out = str(raised.value)
     assert "conflicting_args" in out, (
         f"rka_record_literature(year=..., year_min=...) should return "
         f"conflicting_args error; got: {out[:200]!r}"

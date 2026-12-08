@@ -284,3 +284,20 @@ async def test_changelog_empty_range_returns_empty(api_client: httpx.AsyncClient
     data = r.json()
     assert data["statistics"]["total_created"] == 0
     assert data["statistics"]["total_modified"] == 0
+
+
+@pytest.mark.asyncio
+async def test_rejected_cluster_merge_is_a_422_with_the_reason(api_client: httpx.AsyncClient):
+    """A merge the service rejects used to surface as a 500."""
+    cluster = await api_client.post("/api/clusters", json={"label": "only one"})
+    assert cluster.status_code == 201, cluster.text
+    cluster_id = cluster.json()["id"]
+    for source_ids, reason in (
+        ([cluster_id, cluster_id], "must be unique"),
+        ([cluster_id, "ecl_missing"], "every source cluster must be available"),
+    ):
+        response = await api_client.post(
+            "/api/clusters/merge", json={"source_ids": source_ids, "target_label": "merged"},
+        )
+        assert response.status_code == 422, response.text
+        assert reason in response.json()["detail"]

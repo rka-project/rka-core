@@ -22,6 +22,7 @@ import json
 from typing import Any
 
 import pytest
+from mcp.server.fastmcp.exceptions import ToolError
 
 import rka.mcp.server as server
 
@@ -324,15 +325,19 @@ async def test_help_returns_full_record_for_always_on_tool():
 
 @pytest.mark.asyncio
 async def test_help_unknown_tool_returns_error_shape():
-    result = await _call("rka_help", name="rka_does_not_exist")
+    # An unknown tool is a tool error (isError=true) with the same JSON body.
+    with pytest.raises(ToolError) as raised:
+        await _call("rka_help", name="rka_does_not_exist")
+    result = json.loads(str(raised.value))
     assert result["error"] == "unknown_tool"
     assert result["name"] == "rka_does_not_exist"
 
 
 @pytest.mark.asyncio
 async def test_help_handles_blank_name():
-    result = await _call("rka_help", name="")
-    assert result["error"] == "unknown_tool"
+    with pytest.raises(ToolError) as raised:
+        await _call("rka_help", name="")
+    assert json.loads(str(raised.value))["error"] == "unknown_tool"
 
 
 # ---------------------------------------------------------------------------

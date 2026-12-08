@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
+from rka.models.claim import ClaimType
 from rka.models.freshness import ResolveStaleRequest
 
 from rka.services.researcher_tools import ResearcherToolsService
@@ -38,7 +39,8 @@ class MergeClustersRequest(BaseModel):
 class PaperAnnotation(BaseModel):
     passage: str
     note: str | None = None
-    claim_type: str
+    # An unknown type used to reach the database CHECK and surface as a 500.
+    claim_type: ClaimType
     confidence: float = 0.5
     cluster_id: str | None = None
 
@@ -98,9 +100,15 @@ async def merge_clusters(
     data: MergeClustersRequest,
     svc: ResearcherToolsService = Depends(get_scoped_researcher_tools_service),
 ):
-    return await svc.merge_clusters(
-        data.source_ids, data.target_label, data.target_synthesis, data.research_question_id,
-    )
+    # A rejected merge (duplicate ids, a cluster outside the project, sources
+    # under different research questions) is the caller's error, not a 500.
+    try:
+        return await svc.merge_clusters(
+            data.source_ids, data.target_label, data.target_synthesis,
+            data.research_question_id,
+        )
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
 
 
 @router.post("/literature/process-paper")

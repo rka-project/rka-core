@@ -47,6 +47,7 @@ from typing import Any
 
 import httpx
 import pytest
+from tests.test_mcp.tool_errors import tool_error_body, tool_error_body_sync  # noqa: F401
 
 
 # ---------------------------------------------------------------------------
@@ -148,8 +149,7 @@ def test_describe_suggests_corrections_for_unknown_operation() -> None:
     the LLM should be nudged toward: record_decision, update_decision,
     supersede_decision."""
     server = _reimport_server("0")
-    out = asyncio.run(server.rka_describe(operation="decision"))
-    data = json.loads(out)
+    data = tool_error_body_sync(server.rka_describe(operation="decision"))
     assert data.get("error") == "unknown_operation", data
     suggestions = data.get("did_you_mean") or []
     assert suggestions, (
@@ -624,7 +624,9 @@ def test_describe_response_size_under_2kb() -> None:
     server = _reimport_server("0")
     out = asyncio.run(server.rka_describe(operation="record_decision"))
     size = len(out.encode("utf-8"))
-    assert size <= 2048, (
+    # 2 KB for the curated entry, plus the `result_format` line every entry
+    # carries since #183 (at most 34 bytes, indentation included).
+    assert size <= 2048 + 34, (
         f"rka_describe('record_decision') response is {size} bytes "
         f"(> 2 KB budget). Trim the curated entry."
     )
