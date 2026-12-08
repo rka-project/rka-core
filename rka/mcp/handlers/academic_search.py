@@ -15,6 +15,7 @@ from rka.mcp.result import (
 )
 from rka.mcp.core import (
     _client,
+    _literature_doi_conflict_body,
     _raise_with_detail,
     tool,
 )
@@ -33,20 +34,6 @@ def _failure_reason(response: httpx.Response) -> str:
         detail = None
     text = detail if isinstance(detail, str) and detail else response.text[:200]
     return f"HTTP {response.status_code}: {text or 'no detail'}"
-
-
-def _doi_conflict_holder(response: httpx.Response) -> str | None:
-    """The id of the entry holding the DOI, when the create answered that 409."""
-    if response.status_code != 409:
-        return None
-    try:
-        body = response.json()
-    except Exception:
-        return None
-    if not isinstance(body, dict) or body.get("error") != "literature_doi_conflict":
-        return None
-    existing_id = body.get("existing_id")
-    return existing_id if isinstance(existing_id, str) and existing_id else None
 
 
 async def _add_search_result(project_id: str, body: dict) -> tuple[str, str]:
@@ -68,9 +55,9 @@ async def _add_search_result(project_id: str, body: dict) -> tuple[str, str]:
             return "added", resp.json()["id"]
         except Exception:
             return "failed", "HTTP 201 without an entry id"
-    existing_id = _doi_conflict_holder(resp)
-    if existing_id:
-        return "present", existing_id
+    conflict = _literature_doi_conflict_body(resp)
+    if conflict is not None:
+        return "present", conflict["existing_id"]
     return "failed", _failure_reason(resp)
 
 

@@ -163,7 +163,7 @@ Prerequisites: Git, Python 3, [uv](https://docs.astral.sh/uv/getting-started/ins
 macOS or Linux:
 
 ```bash
-git clone --branch v3.0.1 --depth 1 https://github.com/rka-project/rka-core.git
+git clone --branch v3.1.0 --depth 1 https://github.com/rka-project/rka-core.git
 cd rka-core
 docker compose up -d
 uv tool install --force --reinstall .
@@ -176,7 +176,7 @@ Windows PowerShell:
 ```powershell
 New-Item -ItemType Directory -Force "$env:USERPROFILE\Code" | Out-Null
 Set-Location "$env:USERPROFILE\Code"
-git clone --branch v3.0.1 --depth 1 https://github.com/rka-project/rka-core.git
+git clone --branch v3.1.0 --depth 1 https://github.com/rka-project/rka-core.git
 Set-Location rka-core
 docker compose up -d
 uv tool install --force --reinstall .
@@ -276,6 +276,7 @@ RKA is being developed for research workflows at UNC Charlotte. Feedback, compar
 | [Embedding Backends](docs/embedding_backends.md) | Local and OpenAI-compatible embedding configuration |
 | [Credential Vault](docs/CRED_VAULT.md) | Secure credential storage and propagation |
 | [Remote access status](docs/REMOTE_ACCESS.md) | Local-only release boundary and deferred connectors |
+| [Core 3.1.0 release notes](docs/RELEASE_3_1.md) | Breaking MCP changes, migrations, upgrade and rollback for this release |
 | [Changelog](CHANGELOG.md) | Release history and compatibility notes |
 
 ## Development

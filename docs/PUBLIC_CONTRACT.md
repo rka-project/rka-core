@@ -11,8 +11,10 @@ a workflow. The reviewable baselines are checked into
 The initial `rka-rest/v1` baseline contains 133 stable Core operations. The
 initial `rka-mcp/v1` baseline contained 81 stable typed operations behind five
 transport tools: `rka_query`, `rka_execute`, `rka_describe`, `rka_load_tools`
-and `rka_help`. The package-only skill reads were added to it later, making
-seven.
+and `rka_help`. Those five were the released startup surface through Core
+3.0.1. After 3.0.1, `main` added the package-only skill reads to it (seven
+tools); that state was never released, because Core 3.1 then removed
+`rka_load_tools` and `rka_help`.
 
 Since Core 3.1 the snapshot describes a default stdio profile with five
 transport tools: the three dispatch tools plus the package-only skill reads

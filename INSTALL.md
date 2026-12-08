@@ -1,9 +1,9 @@
 # RKA Installation Guide
 
-> Core 3.0.1: local REST + STDIO MCP only. Remote connectors, tunnels and public
+> Core 3.1.0: local REST + STDIO MCP only. Remote connectors, tunnels and public
 > Spaces are deferred. See [supported access boundaries](docs/REMOTE_ACCESS.md).
 > Existing installations must back up first; see [the 3.0 upgrade runbook](docs/RELEASE_3_0.md).
-> For this patch's changes and rollback notes, see [Core 3.0.1](docs/RELEASE_3_0_1.md).
+> For this release's changes and rollback notes, see [Core 3.1.0](docs/RELEASE_3_1.md).
 
 > **How to read this guide**
 > - **Humans**: read top-to-bottom; the quick install path is §3.
@@ -133,7 +133,7 @@ macOS or Linux:
 ```bash
 mkdir -p ~/Code
 cd ~/Code
-git clone --branch v3.0.1 --depth 1 https://github.com/rka-project/rka-core.git
+git clone --branch v3.1.0 --depth 1 https://github.com/rka-project/rka-core.git
 cd rka-core
 docker compose up -d
 ```
@@ -143,7 +143,7 @@ Windows PowerShell:
 ```powershell
 New-Item -ItemType Directory -Force "$env:USERPROFILE\Code" | Out-Null
 Set-Location "$env:USERPROFILE\Code"
-git clone --branch v3.0.1 --depth 1 https://github.com/rka-project/rka-core.git
+git clone --branch v3.1.0 --depth 1 https://github.com/rka-project/rka-core.git
 Set-Location rka-core
 docker compose up -d
 ```
@@ -183,7 +183,7 @@ Open http://127.0.0.1:9712 in your browser to confirm the dashboard loads.
 > together. Dockerless users must run `rka worker` with the same data directory and
 > database as `rka serve` (`start-all --foreground` starts only the API). Pending
 > jobs survive restart; exhausted/cancelled jobs need an explicit retry. Do not
-> delete vector tables to retry. See [backfill status, cancellation and retry](docs/embedding_backends.md#durable-backfill-lifecycle-unreleased-hardening).
+> delete vector tables to retry. See [backfill status, cancellation and retry](docs/embedding_backends.md#durable-backfill-lifecycle-core-300).
 
 > A pack's 202 response includes a durable import receipt: lexical search is already
 > committed, while `semantic_state` may still be pending or disabled. An active
@@ -367,7 +367,7 @@ macOS example; use the platform path from the table above):
 ```json
 {
   "schema_version": "rka.integration/v1",
-  "backend_version": "3.0.1",
+  "backend_version": "3.1.0",
   "binary_path": "/Users/<you>/.local/bin/rka",
   "api_endpoint_url": "http://127.0.0.1:9712"
 }
@@ -523,7 +523,7 @@ macOS or Linux:
 ```bash
 mkdir -p ~/Code
 cd ~/Code
-git clone --branch v3.0.1 --depth 1 https://github.com/rka-project/rka-core.git
+git clone --branch v3.1.0 --depth 1 https://github.com/rka-project/rka-core.git
 cd rka-core
 uv tool install --force --reinstall .
 ~/.local/bin/rka --version
@@ -534,7 +534,7 @@ Windows PowerShell:
 ```powershell
 New-Item -ItemType Directory -Force "$env:USERPROFILE\Code" | Out-Null
 Set-Location "$env:USERPROFILE\Code"
-git clone --branch v3.0.1 --depth 1 https://github.com/rka-project/rka-core.git
+git clone --branch v3.1.0 --depth 1 https://github.com/rka-project/rka-core.git
 Set-Location rka-core
 uv tool install --force --reinstall .
 & "$env:USERPROFILE\.local\bin\rka.exe" --version
