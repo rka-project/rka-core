@@ -79,6 +79,20 @@ response status or shape, or changing project-scoping semantics requires a new
 contract version unless an explicitly reviewed compatibility plan preserves
 existing clients.
 
+## Scheduled for removal in 3.1
+
+[ADR 0019](adr/0019-retire-the-legacy-mcp-tool-surface-in-3.1.md) removes the
+legacy MCP tool surface in Core 3.1:
+
+- `rka_load_tools` and `rka_help` leave `transport_tools`; the startup surface
+  becomes five tools.
+- `RKA_LEGACY_TOOLS` is removed, with the per-operation tools and the
+  v2.7.0a2 verbs it restores.
+
+No typed operation of `rka_query` or `rka_execute` is removed or renamed.
+Frozen Writer operations are not scheduled; see
+[`WRITER_COMPATIBILITY_INVENTORY.md`](WRITER_COMPATIBILITY_INVENTORY.md).
+
 ## MCP results: errors, notices and formats
 
 Result bodies are not part of the `rka-mcp/v1` input snapshot. These rules

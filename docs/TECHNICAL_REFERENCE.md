@@ -143,7 +143,7 @@ Core runtime settings use the `RKA_` prefix. Common settings include:
 | `RKA_MANUSCRIPT_SOURCE_MAX_BYTES` | `2097152` | Maximum UTF-8 bytes accepted for one synchronized manuscript source file. |
 | `RKA_REGISTERED_SOURCE_MAX_BYTES` | `52428800` | Maximum bytes copied into one registered source artifact (hard cap 500 MiB). |
 | `RKA_SKILL_TOOLS` | unset | Promote ChatGPT skill-adapter tools on the connector surface. |
-| `RKA_LEGACY_TOOLS` | unset | Restore the compatibility always-on tool surface when required. |
+| `RKA_LEGACY_TOOLS` | unset | Restore the compatibility always-on tool surface when required. Removed in 3.1 (ADR 0019). |
 
 Store credentials with `rka cred`; do not commit secrets to `.env` files. See [CRED_VAULT.md](CRED_VAULT.md).
 

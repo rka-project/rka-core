@@ -5,6 +5,16 @@ All notable changes to RKA are documented here. Format loosely follows
 
 ## [Unreleased]
 
+### Deprecated
+
+- The legacy MCP tool surface is scheduled for removal in Core 3.1
+  ([ADR 0019](docs/adr/0019-retire-the-legacy-mcp-tool-surface-in-3.1.md)):
+  `RKA_LEGACY_TOOLS`, the per-operation tools and v2.7.0a2 verbs it restores,
+  and the `rka_load_tools` and `rka_help` startup tools. The earlier removal
+  criterion was a call rate measured by the shelved orchestrator and could not
+  be met. No typed operation is affected. Frozen Writer code is inventoried in
+  `docs/WRITER_COMPATIBILITY_INVENTORY.md` and is not scheduled.
+
 ### Added
 
 - `claim_verification_pack` (`POST /api/graph/claim-verification-pack`): one
