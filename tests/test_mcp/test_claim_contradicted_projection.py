@@ -48,9 +48,7 @@ async def test_get_claims_prints_explicit_contradiction_state(monkeypatch) -> No
         return httpx.AsyncClient(transport=transport, base_url="http://testserver")
 
     monkeypatch.setattr(mcp_server, "_client", client)
-    result = await mcp_server.rka_get_claims(
-        cluster_id="ecl_test", project_id="prj_test"
-    )
+    result = await mcp_server.rka_get_claims(cluster_id="ecl_test", project_id="prj_test")
 
     assert "clm_clear" in result and "contradicted=no" in result
     assert "clm_conflict" in result and "contradicted=yes" in result

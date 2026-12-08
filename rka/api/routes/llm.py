@@ -172,7 +172,11 @@ async def _detect_context_window(api_base: str, model_id: str) -> int | None:
                         if m.get("id") == bare_model or bare_model in str(m.get("id", "")):
                             ctx = m.get("loaded_context_length") or m.get("max_context_length")
                             if ctx:
-                                logger.info("Detected context window %d for %s via LM Studio", ctx, bare_model)
+                                logger.info(
+                                    "Detected context window %d for %s via LM Studio",
+                                    ctx,
+                                    bare_model,
+                                )
                                 return int(ctx)
             except Exception:
                 pass
@@ -215,7 +219,8 @@ async def list_models(request: Request) -> list[LLMModel]:
                         LLMModel(
                             id=m["id"],
                             owned_by=m.get("publisher") or m.get("owned_by"),
-                            context_length=m.get("loaded_context_length") or m.get("max_context_length"),
+                            context_length=m.get("loaded_context_length")
+                            or m.get("max_context_length"),
                         )
                         for m in models
                     ]
@@ -226,10 +231,7 @@ async def list_models(request: Request) -> list[LLMModel]:
             resp.raise_for_status()
             data = resp.json()
             models = data.get("data", [])
-            return [
-                LLMModel(id=m["id"], owned_by=m.get("owned_by"))
-                for m in models
-            ]
+            return [LLMModel(id=m["id"], owned_by=m.get("owned_by")) for m in models]
     except Exception as exc:
         logger.debug("Failed to fetch models: %s", exc)
         return []

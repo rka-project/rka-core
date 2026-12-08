@@ -160,12 +160,14 @@ async def eviction_sweep(
         [project_id],
     )
     for row in rows:
-        proposed.append(EvictionItem(
-            entity_type="journal",
-            entity_id=row["id"],
-            title=(row.get("content") or "")[:80],
-            reason="Superseded entry older than 7 days",
-        ))
+        proposed.append(
+            EvictionItem(
+                entity_type="journal",
+                entity_id=row["id"],
+                title=(row.get("content") or "")[:80],
+                reason="Superseded entry older than 7 days",
+            )
+        )
 
     rows = await db.fetchall(
         """SELECT id, question FROM decisions
@@ -176,12 +178,14 @@ async def eviction_sweep(
         [project_id],
     )
     for row in rows:
-        proposed.append(EvictionItem(
-            entity_type="decision",
-            entity_id=row["id"],
-            title=(row.get("question") or "")[:80],
-            reason="Abandoned decision older than 14 days",
-        ))
+        proposed.append(
+            EvictionItem(
+                entity_type="decision",
+                entity_id=row["id"],
+                title=(row.get("question") or "")[:80],
+                reason="Abandoned decision older than 14 days",
+            )
+        )
 
     rows = await db.fetchall(
         """SELECT id, title FROM literature
@@ -192,12 +196,14 @@ async def eviction_sweep(
         [project_id],
     )
     for row in rows:
-        proposed.append(EvictionItem(
-            entity_type="literature",
-            entity_id=row["id"],
-            title=(row.get("title") or "")[:80],
-            reason="Excluded literature with no cross-references",
-        ))
+        proposed.append(
+            EvictionItem(
+                entity_type="literature",
+                entity_id=row["id"],
+                title=(row.get("title") or "")[:80],
+                reason="Excluded literature with no cross-references",
+            )
+        )
 
     rows = await db.fetchall(
         """SELECT id, objective FROM missions
@@ -208,11 +214,13 @@ async def eviction_sweep(
         [project_id],
     )
     for row in rows:
-        proposed.append(EvictionItem(
-            entity_type="mission",
-            entity_id=row["id"],
-            title=(row.get("objective") or "")[:80],
-            reason="Cancelled mission older than 14 days",
-        ))
+        proposed.append(
+            EvictionItem(
+                entity_type="mission",
+                entity_id=row["id"],
+                title=(row.get("objective") or "")[:80],
+                reason="Cancelled mission older than 14 days",
+            )
+        )
 
     return EvictionProposal(proposed=proposed, dry_run=dry_run)

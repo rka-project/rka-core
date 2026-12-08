@@ -36,7 +36,9 @@ async def list_checkpoints(
 
 
 @router.get("/checkpoints/{chk_id}", response_model=Checkpoint)
-async def get_checkpoint(chk_id: str, svc: CheckpointService = Depends(get_scoped_checkpoint_service)):
+async def get_checkpoint(
+    chk_id: str, svc: CheckpointService = Depends(get_scoped_checkpoint_service)
+):
     chk = await svc.get(chk_id)
     if chk is None:
         raise HTTPException(404, f"Checkpoint {chk_id} not found")

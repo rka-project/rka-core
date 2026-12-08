@@ -77,9 +77,7 @@ class TestMigration020CrossProjectInsert:
         )
         assert {r[1] for r in rows} == {PROJECT_A, PROJECT_B}
 
-    async def test_within_project_uniqueness_still_enforced(
-        self, db_with_two_projects: Database
-    ):
+    async def test_within_project_uniqueness_still_enforced(self, db_with_two_projects: Database):
         """Same project + same triple still rejects via the new
         UNIQUE(project_id, source_id, link_type, target_id) constraint."""
         triple = ("source_99", "references", "target_99")

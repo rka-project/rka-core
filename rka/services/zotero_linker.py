@@ -50,6 +50,7 @@ _ISBN_PATTERN = re.compile(r"\b(97[89][\-\s]?(?:\d[\-\s]?){9}\d|\d[\-\s]?(?:\d[\
 @dataclass
 class LinkResult:
     """Result of a single linking attempt."""
+
     zotero_item_key: Optional[str] = None
     matched_by: Optional[str] = None
     candidates: list[dict] = None
@@ -208,20 +209,22 @@ def _zotero_search(
 # imports when no metadata was extracted from the PDF. A candidate whose
 # normalized title (a) equals a stopword exactly, OR (b) is <=2 tokens
 # AND any token is in the set, is skipped before similarity scoring.
-_ATTACHMENT_TITLE_STOPWORDS = frozenset({
-    "untitled",
-    "document",
-    "pdf",
-    "doc",
-    "file",
-    "attachment",
-    "scan",
-    "image",
-    "snapshot",
-    "fulltext",
-    "full text",
-    "manuscript",
-})
+_ATTACHMENT_TITLE_STOPWORDS = frozenset(
+    {
+        "untitled",
+        "document",
+        "pdf",
+        "doc",
+        "file",
+        "attachment",
+        "scan",
+        "image",
+        "snapshot",
+        "fulltext",
+        "full text",
+        "manuscript",
+    }
+)
 
 
 def _is_stopword_title(normalized_title: str) -> bool:
@@ -249,7 +252,7 @@ def _normalize_doi(doi: Optional[str]) -> Optional[str]:
     # Strip common URL prefixes
     for prefix in ("https://doi.org/", "http://doi.org/", "doi:", "dx.doi.org/"):
         if d.startswith(prefix):
-            d = d[len(prefix):]
+            d = d[len(prefix) :]
     return d
 
 
@@ -451,7 +454,9 @@ def link_literature(
                     if first_author_surname:
                         for cr in item_authors:
                             last = _norm_text(cr.get("lastName") or "")
-                            if last and (last == first_author_surname or first_author_surname in last):
+                            if last and (
+                                last == first_author_surname or first_author_surname in last
+                            ):
                                 author_match = True
                                 break
                     score = sim + (0.15 if year_match else 0) + (0.20 if author_match else 0)
@@ -557,12 +562,14 @@ def link_literature(
                         # 0.65 weak floor — below this, contribute nothing.
                         if sim < 0.65:
                             continue
-                        attachment_candidates.append({
-                            "key": data.get("key"),
-                            "title": item_title,
-                            "item_type": item_type,
-                            "similarity": round(sim, 3),
-                        })
+                        attachment_candidates.append(
+                            {
+                                "key": data.get("key"),
+                                "title": item_title,
+                                "item_type": item_type,
+                                "similarity": round(sim, 3),
+                            }
+                        )
                     if attachment_candidates:
                         # Sort by similarity desc, cap at top 5.
                         # NEVER auto-link — even sim >= 0.85 returns as

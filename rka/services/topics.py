@@ -53,7 +53,9 @@ class TopicService(BaseService):
             created_at=row.get("created_at"),
         )
 
-    async def list(self, parent_id: str | None = "__unset__", limit: int = 100, offset: int = 0) -> list[Topic]:
+    async def list(
+        self, parent_id: str | None = "__unset__", limit: int = 100, offset: int = 0
+    ) -> list[Topic]:
         conditions = ["project_id = ?"]
         params: list = [self.project_id]
 
@@ -73,8 +75,11 @@ class TopicService(BaseService):
         )
         return [
             Topic(
-                id=r["id"], name=r["name"], parent_id=r.get("parent_id"),
-                description=r.get("description"), project_id=r.get("project_id", "proj_default"),
+                id=r["id"],
+                name=r["name"],
+                parent_id=r.get("parent_id"),
+                description=r.get("description"),
+                project_id=r.get("project_id", "proj_default"),
                 created_at=r.get("created_at"),
             )
             for r in rows
@@ -137,7 +142,9 @@ class TopicService(BaseService):
 
     # ── Assignments ──────────────────────────────────────────
 
-    async def assign_entity(self, topic_id: str, entity_type: str, entity_id: str, assigned_by: str = "llm") -> None:
+    async def assign_entity(
+        self, topic_id: str, entity_type: str, entity_id: str, assigned_by: str = "llm"
+    ) -> None:
         async with self.db.transaction():
             owned = await self.db.fetchone(
                 "SELECT id FROM topics WHERE id = ? AND project_id = ?",
@@ -163,8 +170,11 @@ class TopicService(BaseService):
         )
         return [
             Topic(
-                id=r["id"], name=r["name"], parent_id=r.get("parent_id"),
-                description=r.get("description"), project_id=r.get("project_id", "proj_default"),
+                id=r["id"],
+                name=r["name"],
+                parent_id=r.get("parent_id"),
+                description=r.get("description"),
+                project_id=r.get("project_id", "proj_default"),
                 created_at=r.get("created_at"),
             )
             for r in rows
@@ -181,7 +191,9 @@ class TopicService(BaseService):
             children = by_parent.get(parent_id, [])
             return [
                 {
-                    "id": t.id, "name": t.name, "description": t.description,
+                    "id": t.id,
+                    "name": t.name,
+                    "description": t.description,
                     "children": _build(t.id),
                 }
                 for t in children

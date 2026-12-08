@@ -40,7 +40,13 @@ from pydantic import TypeAdapter
 from rka.mcp.operation_args import ExecuteArgsUnion, QueryArgsUnion
 
 import rka.mcp.server as _live_server
-from rka.mcp.server import (_TIER_ALWAYS_ON, _TIER_DEFERRED, RKA_INSTRUCTIONS, brain_orientation, executor_orientation)
+from rka.mcp.server import (
+    _TIER_ALWAYS_ON,
+    _TIER_DEFERRED,
+    RKA_INSTRUCTIONS,
+    brain_orientation,
+    executor_orientation,
+)
 
 
 # ---------------------------------------------------------------------------
@@ -113,9 +119,7 @@ def test_rka_instructions_mentions_navigator():
     sees the always-on tools and has no signal that more exist.
     """
     instructions = (_live_server.mcp.instructions or "").lower()
-    assert (
-        "navigator" in instructions or "rka_load_tools" in instructions
-    ), (
+    assert "navigator" in instructions or "rka_load_tools" in instructions, (
         "RKA_INSTRUCTIONS must mention `navigator` or `rka_load_tools` "
         "so clients reading the initialize handshake learn how to "
         "discover the deferred surface"
@@ -184,8 +188,7 @@ def test_executor_orientation_examples_match_current_typed_contracts():
         assert stale not in text
 
     expected_fragments = (
-        '"operation": "update_mission_status", "project_id": "prj_...", '
-        '"mission_id": "mis_..."',
+        '"operation": "update_mission_status", "project_id": "prj_...", "mission_id": "mis_..."',
         '"operation": "entity", "project_id": "prj_...", "id": "dec_..."',
         '"provenance": {"related_mission": "mis_..."}',
         '"mission_id": "mis_...", "type": "clarification"',
@@ -284,9 +287,7 @@ def test_executor_orientation_mentions_navigator():
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize(
-    "name", ["rka_load_tools", "rka_list_tools", "rka_help"]
-)
+@pytest.mark.parametrize("name", ["rka_load_tools", "rka_list_tools", "rka_help"])
 def test_navigator_tools_always_on_with_summary(name):
     """Each of the 3 navigator tools must (a) live in the always-on
     tier so clients see them at startup, (b) be category=navigator so
@@ -296,17 +297,14 @@ def test_navigator_tools_always_on_with_summary(name):
     """
     rec = _live_server._TOOL_REGISTRY[name]
     assert rec["tier"] == _TIER_ALWAYS_ON, (
-        f"{name} must be always-on so clients can discover and load "
-        f"the rest of the catalog"
+        f"{name} must be always-on so clients can discover and load the rest of the catalog"
     )
     assert rec["category"] == "navigator", (
-        f"{name} must be category=navigator so rka_list_tools surfaces "
-        f"all three under one bucket"
+        f"{name} must be category=navigator so rka_list_tools surfaces all three under one bucket"
     )
     assert rec["summary"], f"{name} has no docstring summary"
     assert rec["registered"] is True, (
-        f"{name} must be registered at startup (always-on tier "
-        f"contract)"
+        f"{name} must be registered at startup (always-on tier contract)"
     )
 
 
@@ -324,9 +322,7 @@ async def test_load_then_list_projects_round_trip(ctx):
     4. The tool's parameters dict does NOT require `project_id` (it's
        an unscoped discovery tool, by v2.6 contract).
     """
-    result = await _call(
-        "rka_load_tools", names=["rka_list_projects"], ctx=ctx
-    )
+    result = await _call("rka_load_tools", names=["rka_list_projects"], ctx=ctx)
     assert result["loaded"] == ["rka_list_projects"]
     assert result["already_active"] == []
     assert result["unknown"] == []
@@ -361,11 +357,7 @@ async def test_list_tools_deferred_tier_contains_expected():
     sanity check in test_v263_navigator.test_always_on_tier_membership.
     """
     result = await _call("rka_list_tools", tier="deferred")
-    flat = [
-        t["name"]
-        for tools in result["categories"].values()
-        for t in tools
-    ]
+    flat = [t["name"] for tools in result["categories"].values() for t in tools]
     # Every result must be tier=deferred
     for tools in result["categories"].values():
         for t in tools:
@@ -414,8 +406,7 @@ async def test_load_tools_duplicate_in_same_batch_first_loads_rest_already_activ
         ctx=ctx,
     )
     assert result["loaded"] == ["rka_add_literature"], (
-        f"first occurrence of duplicate should be in `loaded`; got "
-        f"loaded={result['loaded']!r}"
+        f"first occurrence of duplicate should be in `loaded`; got loaded={result['loaded']!r}"
     )
     assert result["already_active"] == ["rka_add_literature"], (
         f"second (duplicate) occurrence should be in `already_active`; "

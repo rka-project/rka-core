@@ -19,9 +19,7 @@ WRITER_PATH_PREFIXES = (
 
 def _path_operations(schema: dict, path: str) -> list[dict]:
     return [
-        operation
-        for method, operation in schema["paths"][path].items()
-        if method in HTTP_METHODS
+        operation for method, operation in schema["paths"][path].items() if method in HTTP_METHODS
     ]
 
 

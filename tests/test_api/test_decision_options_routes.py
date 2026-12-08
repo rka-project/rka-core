@@ -91,7 +91,8 @@ async def test_create_option_happy_path(api_client: httpx.AsyncClient, decision_
 
 @pytest.mark.asyncio
 async def test_create_option_unknown_project_404(
-    api_client: httpx.AsyncClient, decision_id: str,
+    api_client: httpx.AsyncClient,
+    decision_id: str,
 ):
     """Explicit unknown project_id surfaces as 404 via require_project."""
     r = await api_client.post(
@@ -104,7 +105,8 @@ async def test_create_option_unknown_project_404(
 
 @pytest.mark.asyncio
 async def test_create_option_pydantic_422(
-    api_client: httpx.AsyncClient, decision_id: str,
+    api_client: httpx.AsyncClient,
+    decision_id: str,
 ):
     bad = _option_payload()
     bad["pros"] = ["only two", "items"]  # violates length=3 CHECK
@@ -121,7 +123,8 @@ async def test_create_option_pydantic_422(
 
 @pytest.mark.asyncio
 async def test_bulk_create_returns_ordered_list(
-    api_client: httpx.AsyncClient, decision_id: str,
+    api_client: httpx.AsyncClient,
+    decision_id: str,
 ):
     payload = [
         _option_payload(label="C", seed=30),
@@ -168,7 +171,8 @@ async def test_list_returns_by_seed(api_client: httpx.AsyncClient, decision_id: 
 
 @pytest.mark.asyncio
 async def test_list_empty_when_no_options(
-    api_client: httpx.AsyncClient, decision_id: str,
+    api_client: httpx.AsyncClient,
+    decision_id: str,
 ):
     r = await api_client.get(f"/api/decisions/{decision_id}/options", headers=HEADERS)
     assert r.status_code == 200
@@ -202,7 +206,8 @@ async def test_get_single_404(api_client: httpx.AsyncClient):
 
 @pytest.mark.asyncio
 async def test_dominated_by_set_and_clear(
-    api_client: httpx.AsyncClient, decision_id: str,
+    api_client: httpx.AsyncClient,
+    decision_id: str,
 ):
     a = await api_client.post(
         f"/api/decisions/{decision_id}/options",
@@ -222,14 +227,16 @@ async def test_dominated_by_set_and_clear(
     )
     assert r.status_code == 200
     refetched = await api_client.get(
-        f"/api/decision_options/{a.json()['id']}", headers=HEADERS,
+        f"/api/decision_options/{a.json()['id']}",
+        headers=HEADERS,
     )
     assert refetched.json()["dominated_by"] == b.json()["id"]
 
 
 @pytest.mark.asyncio
 async def test_dominated_by_self_reference_400(
-    api_client: httpx.AsyncClient, decision_id: str,
+    api_client: httpx.AsyncClient,
+    decision_id: str,
 ):
     a = await api_client.post(
         f"/api/decisions/{decision_id}/options",
@@ -249,7 +256,8 @@ async def test_dominated_by_self_reference_400(
 
 @pytest.mark.asyncio
 async def test_recommend_marks_and_clears_prior(
-    api_client: httpx.AsyncClient, decision_id: str,
+    api_client: httpx.AsyncClient,
+    decision_id: str,
 ):
     a = await api_client.post(
         f"/api/decisions/{decision_id}/options",
@@ -262,20 +270,24 @@ async def test_recommend_marks_and_clears_prior(
         headers=HEADERS,
     )
     r1 = await api_client.put(
-        f"/api/decision_options/{a.json()['id']}/recommend", headers=HEADERS,
+        f"/api/decision_options/{a.json()['id']}/recommend",
+        headers=HEADERS,
     )
     assert r1.status_code == 200
     r2 = await api_client.put(
-        f"/api/decision_options/{b.json()['id']}/recommend", headers=HEADERS,
+        f"/api/decision_options/{b.json()['id']}/recommend",
+        headers=HEADERS,
     )
     assert r2.status_code == 200
     # A no longer recommended.
     a_refetched = await api_client.get(
-        f"/api/decision_options/{a.json()['id']}", headers=HEADERS,
+        f"/api/decision_options/{a.json()['id']}",
+        headers=HEADERS,
     )
     assert a_refetched.json()["is_recommended"] is False
     b_refetched = await api_client.get(
-        f"/api/decision_options/{b.json()['id']}", headers=HEADERS,
+        f"/api/decision_options/{b.json()['id']}",
+        headers=HEADERS,
     )
     assert b_refetched.json()["is_recommended"] is True
 
@@ -283,7 +295,8 @@ async def test_recommend_marks_and_clears_prior(
 @pytest.mark.asyncio
 async def test_recommend_missing_option_404(api_client: httpx.AsyncClient):
     r = await api_client.put(
-        "/api/decision_options/dop_missing/recommend", headers=HEADERS,
+        "/api/decision_options/dop_missing/recommend",
+        headers=HEADERS,
     )
     assert r.status_code == 404
 
@@ -293,7 +306,8 @@ async def test_recommend_missing_option_404(api_client: httpx.AsyncClient):
 
 @pytest.mark.asyncio
 async def test_pi_selection_selected_ok(
-    api_client: httpx.AsyncClient, decision_id: str,
+    api_client: httpx.AsyncClient,
+    decision_id: str,
 ):
     a = await api_client.post(
         f"/api/decisions/{decision_id}/options",
@@ -310,7 +324,8 @@ async def test_pi_selection_selected_ok(
 
 @pytest.mark.asyncio
 async def test_pi_selection_both_set_200(
-    api_client: httpx.AsyncClient, decision_id: str,
+    api_client: httpx.AsyncClient,
+    decision_id: str,
 ):
     """Per Defect 6 (Mission A / mis_01KR1Z28QW9WYXG4VV8PGYWD8G): both fields
     together is the override-of-recommendation case. Earlier XOR rejection

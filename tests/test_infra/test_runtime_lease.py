@@ -52,6 +52,7 @@ def test_native_lifetime_contention_and_owner_death(tmp_path, maintenance, kill)
 @pytest.mark.asyncio
 async def test_database_and_readonly_handles_participate(tmp_path):
     from rka.infra.readonly_sqlite import readonly_sqlite
+
     path = tmp_path / "db.sqlite"
     first, second = Database(str(path)), Database(str(path))
     await first.connect()
@@ -77,8 +78,10 @@ async def test_database_and_readonly_handles_participate(tmp_path):
 async def test_failed_connect_releases_only_after_cleanup(tmp_path, monkeypatch):
     path = tmp_path / "db.sqlite"
     db = Database(str(path))
+
     async def fail():
         raise RuntimeError("injected")
+
     monkeypatch.setattr(db, "_connect", fail)
     with pytest.raises(RuntimeError, match="injected"):
         await db.connect()
@@ -93,10 +96,12 @@ async def test_cancelled_close_keeps_lease_until_sqlite_closes(tmp_path, monkeyp
     await db.connect()
     entered, release = asyncio.Event(), asyncio.Event()
     original = db._conn.close
+
     async def delayed():
         entered.set()
         await release.wait()
         await original()
+
     monkeypatch.setattr(db._conn, "close", delayed)
     task = asyncio.create_task(db.close())
     await entered.wait()
@@ -119,8 +124,10 @@ async def test_close_failure_keeps_lease_for_retry(tmp_path, monkeypatch):
     db = Database(str(path))
     await db.connect()
     original = db._conn.close
+
     async def fail():
         raise OSError("injected close error")
+
     monkeypatch.setattr(db._conn, "close", fail)
     with pytest.raises(OSError):
         await db.close()
@@ -157,6 +164,7 @@ def test_alias_and_unsafe_lock_paths(tmp_path):
 
 def test_config_writes_are_excluded(tmp_path):
     from rka.services.embedding_config import EmbeddingConfigService, DEFAULT_CONFIG
+
     with RuntimeLease(tmp_path / "embedding_config.json", maintenance=True):
         with pytest.raises(MaintenanceBusy):
             EmbeddingConfigService(tmp_path).save_config(DEFAULT_CONFIG, "system")
@@ -167,10 +175,13 @@ def test_config_writes_are_excluded(tmp_path):
 async def test_api_failed_startup_closes_lifetime_lease(tmp_path, monkeypatch):
     from rka.api.app import create_app, lifespan
     from rka.config import RKAConfig
+
     config = RKAConfig(data_dir=tmp_path, embeddings_enabled=False, llm_enabled=False)
     app = create_app(config)
+
     async def fail(self):
         raise RuntimeError("injected startup")
+
     monkeypatch.setattr(Database, "initialize_schema", fail)
     with pytest.raises(RuntimeError, match="startup"):
         async with lifespan(app):
@@ -185,10 +196,12 @@ async def test_cancel_during_open_waits_for_connection_and_closes_it(tmp_path, m
     db = Database(str(path))
     original = db._connect
     entered, release = asyncio.Event(), asyncio.Event()
+
     async def delayed():
         entered.set()
         await release.wait()
         await original()
+
     monkeypatch.setattr(db, "_connect", delayed)
     task = asyncio.create_task(db.connect())
     await entered.wait()
@@ -209,10 +222,12 @@ async def test_close_cannot_release_lease_while_connect_is_in_flight(tmp_path, m
     db = Database(str(path))
     original = db._connect
     entered, release = asyncio.Event(), asyncio.Event()
+
     async def delayed():
         entered.set()
         await release.wait()
         await original()
+
     monkeypatch.setattr(db, "_connect", delayed)
     opening = asyncio.create_task(db.connect())
     await entered.wait()
@@ -251,8 +266,10 @@ async def test_maintenance_gate_survives_failed_connection_close(tmp_path, monke
     db = Database(str(path), maintenance_lease=lease)
     await db.connect()
     original = db._conn.close
+
     async def fail():
         raise OSError("injected maintenance close failure")
+
     monkeypatch.setattr(db._conn, "close", fail)
     try:
         with pytest.raises(OSError):

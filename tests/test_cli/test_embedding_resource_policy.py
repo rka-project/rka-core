@@ -15,9 +15,13 @@ from tests.test_cli.test_embedding_inspect import invoke, setup_store
 @pytest.mark.parametrize("backend", ["openai_compat", "ollama", "fastembed"])
 @pytest.mark.parametrize("size", [8192, 8193, 16384, 16385])
 def test_offline_limits_match_runtime(tmp_path, backend, size):
-    sub = {"model": "synthetic", "model_name": "synthetic", "dim": 768,
-           "base_url": "http://never-contact.invalid",
-           "resource_limits": {"max_input_bytes": size}}
+    sub = {
+        "model": "synthetic",
+        "model_name": "synthetic",
+        "dim": 768,
+        "base_url": "http://never-contact.invalid",
+        "resource_limits": {"max_input_bytes": size},
+    }
     config = {"backend": backend, "config": sub}
     path = tmp_path / "config.json"
     path.write_text(json.dumps(config))
@@ -38,13 +42,19 @@ def test_offline_limits_match_runtime(tmp_path, backend, size):
 
 
 @pytest.mark.parametrize("backend", ["openai_compat", "ollama"])
-@pytest.mark.parametrize("limits", [None, {}, {"max_input_bytes": 4096},
-                                   {"max_padding_bytes": 4096}])
+@pytest.mark.parametrize(
+    "limits", [None, {}, {"max_input_bytes": 4096}, {"max_padding_bytes": 4096}]
+)
 def test_partial_and_legacy_http_budgets_stay_compatible(tmp_path, backend, limits):
-    config = {"backend": backend, "config": {
-        "model": "synthetic", "dim": 768, "base_url": "http://unused.invalid",
-        "resource_limits": limits,
-    }}
+    config = {
+        "backend": backend,
+        "config": {
+            "model": "synthetic",
+            "dim": 768,
+            "base_url": "http://unused.invalid",
+            "resource_limits": limits,
+        },
+    }
     path = tmp_path / "config.json"
     path.write_text(json.dumps(config))
     actual = make_backend(config).resource_limits
@@ -53,17 +63,33 @@ def test_partial_and_legacy_http_budgets_stay_compatible(tmp_path, backend, limi
     _read_config(path)
 
 
-@pytest.mark.parametrize("limits", [
-    {"max_input_bytes": True}, {"max_input_bytes": 0},
-    {"max_input_bytes": "secret-value"}, {"secret-field": "secret-value"},
-    {"max_input_bytes": 16384, "max_batch_bytes": 8192}, "secret-value",
-])
+@pytest.mark.parametrize(
+    "limits",
+    [
+        {"max_input_bytes": True},
+        {"max_input_bytes": 0},
+        {"max_input_bytes": "secret-value"},
+        {"secret-field": "secret-value"},
+        {"max_input_bytes": 16384, "max_batch_bytes": 8192},
+        "secret-value",
+    ],
+)
 def test_invalid_resource_error_is_specific_and_does_not_leak(tmp_path, limits):
     path = tmp_path / "config.json"
-    path.write_text(json.dumps({"backend": "openai_compat", "config": {
-        "model": "synthetic", "dim": 768, "base_url": "http://unused.invalid",
-        "api_key": "secret-api-key", "resource_limits": limits,
-    }}))
+    path.write_text(
+        json.dumps(
+            {
+                "backend": "openai_compat",
+                "config": {
+                    "model": "synthetic",
+                    "dim": 768,
+                    "base_url": "http://unused.invalid",
+                    "api_key": "secret-api-key",
+                    "resource_limits": limits,
+                },
+            }
+        )
+    )
     with pytest.raises(EmbeddingInspectionError) as error:
         _read_config(path)
     assert str(error.value) == "resource_limits_invalid"

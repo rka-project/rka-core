@@ -110,7 +110,9 @@ class TestSyncIndexes:
     @pytest.mark.asyncio
     async def test_sync_indexes_creates_fts(self, base_svc: BaseService, db: Database):
         """_sync_indexes should create FTS5 entries even without embeddings."""
-        await base_svc._sync_indexes("journal", "jrn_idx", {"content": "Indexed content", "summary": "Summary"})
+        await base_svc._sync_indexes(
+            "journal", "jrn_idx", {"content": "Indexed content", "summary": "Summary"}
+        )
 
         rows = await db.fetchall("SELECT * FROM fts_journal WHERE id = ?", ["jrn_idx"])
         assert len(rows) == 1

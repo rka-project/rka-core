@@ -26,7 +26,9 @@ TEMPLATES = SKILLS / "brain" / "templates"
 
 def _recipe(name: str) -> list[dict]:
     calls = []
-    for block in re.findall(r"```python\n(.*?)```", (TEMPLATES / name).read_text(encoding="utf-8"), re.S):
+    for block in re.findall(
+        r"```python\n(.*?)```", (TEMPLATES / name).read_text(encoding="utf-8"), re.S
+    ):
         for node in ast.walk(ast.parse(block)):
             if isinstance(node, ast.Call) and isinstance(node.func, ast.Name):
                 if node.func.id == "rka_execute":
@@ -49,12 +51,15 @@ def test_gap_confirmation_recipe_changes_header_not_confidence():
     assert call["related_decisions"], "confirmation keeps the decision backlink"
 
 
-@pytest.mark.parametrize("path", [
-    "brain/templates/stop-pivot-note.md",
-    "brain/workflows.md",
-    "executor/SKILL.md",
-    "executor/workflows.md",
-])
+@pytest.mark.parametrize(
+    "path",
+    [
+        "brain/templates/stop-pivot-note.md",
+        "brain/workflows.md",
+        "executor/SKILL.md",
+        "executor/workflows.md",
+    ],
+)
 def test_incomplete_closeout_guides_warn_against_completion_reports(path):
     text = (SKILLS / path).read_text(encoding="utf-8")
     assert "do not call `submit_report`" in " ".join(text.lower().split())
@@ -74,13 +79,20 @@ async def workflow(db):
     notes = NoteService(db, project_id="proj_default")
     missions = MissionService(db, project_id="proj_default")
     decision = await DecisionService(db, project_id="proj_default").create(
-        DecisionCreate(question="Synthetic RWF contract check", phase="validation", decided_by="brain")
+        DecisionCreate(
+            question="Synthetic RWF contract check", phase="validation", decided_by="brain"
+        )
     )
-    mission = await missions.create(MissionCreate(
-        phase="validation", objective="Run the synthetic protocol",
-        motivated_by_decision=decision.id,
-        tasks=[MissionTask(description="Collect the required observations", status="in_progress")],
-    ))
+    mission = await missions.create(
+        MissionCreate(
+            phase="validation",
+            objective="Run the synthetic protocol",
+            motivated_by_decision=decision.id,
+            tasks=[
+                MissionTask(description="Collect the required observations", status="in_progress")
+            ],
+        )
+    )
     return notes, missions, decision.id, mission.id
 
 
@@ -93,16 +105,21 @@ async def test_gap_confirmation_preserves_stored_confidence(workflow, confidence
         "review_anchor: pending-pi-confirmation\n"
         "Synthetic source boundary: abstract only; full text not examined."
     )
-    note = await notes.create(JournalEntryCreate(
-        content=original, source="brain", confidence=confidence,
-    ))
+    note = await notes.create(
+        JournalEntryCreate(
+            content=original,
+            source="brain",
+            confidence=confidence,
+        )
+    )
     args = _operation("gap-note.md", "update_note")
     payload = {k: v for k, v in args.items() if k not in {"operation", "project_id", "id"}}
     payload["related_decisions"] = [decision_id]
     if "content" in payload:
         # Fill the recipe's full-note placeholder, preserving the source caveat.
         payload["content"] = original.replace("status: draft", "status: confirmed").replace(
-            "pending-pi-confirmation", decision_id,
+            "pending-pi-confirmation",
+            decision_id,
         )
     await notes.update(note.id, JournalEntryUpdate(**payload), actor="brain")
     saved = await notes.get(note.id)
@@ -123,7 +140,8 @@ async def test_stop_journal_preserves_unfinished_mission(workflow, status):
         request_id=f"synthetic-stop-{status}",
         content="Synthetic stop_reason: implementation_failure. Required observations missing.",
         tags=["rwf-stop-pivot", "rwf-v0", "implementation_failure"],
-        related_mission=mission_id, related_decisions=[decision_id],
+        related_mission=mission_id,
+        related_decisions=[decision_id],
     )
     note = await notes.create(JournalEntryCreate(**payload))
     await missions.update(mission_id, MissionUpdate(status=status))
@@ -159,10 +177,13 @@ async def test_report_contract_explains_why_unfinished_recipe_must_not_submit(wo
 @pytest.mark.asyncio
 async def test_completed_protocol_can_report_an_inconclusive_result(workflow):
     _, missions, _, mission_id = workflow
-    await missions.update(mission_id, MissionUpdate(
-        status="active",
-        tasks=[MissionTask(description="Collect the required observations", status="complete")],
-    ))
+    await missions.update(
+        mission_id,
+        MissionUpdate(
+            status="active",
+            tasks=[MissionTask(description="Collect the required observations", status="complete")],
+        ),
+    )
     report = MissionReportCreate(
         summary="Synthetic Inconclusive: all planned runs completed; effect inside uncertainty band.",
         findings=["No support or refutation established; all required work was performed."],

@@ -79,11 +79,7 @@ async def source_client(tmp_path: Path):
 
 
 def _content(unit_id: str, sentence: str) -> str:
-    return (
-        f"<!-- rka:unit {unit_id} begin -->\n"
-        f"{sentence}\n"
-        f"<!-- rka:unit {unit_id} end -->\n"
-    )
+    return f"<!-- rka:unit {unit_id} begin -->\n{sentence}\n<!-- rka:unit {unit_id} end -->\n"
 
 
 @pytest.mark.asyncio

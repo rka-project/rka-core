@@ -10,12 +10,8 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 SourceKind = Literal["file", "pasted_text", "url", "repository", "zotero"]
 SourceContentMode = Literal["bytes", "locator_manifest"]
-OwnershipKind = Literal[
-    "researcher", "institution", "third_party", "public_domain", "unknown"
-]
-SourceRegistrationActor = Literal[
-    "pi", "brain", "executor", "web_ui", "llm", "import", "system"
-]
+OwnershipKind = Literal["researcher", "institution", "third_party", "public_domain", "unknown"]
+SourceRegistrationActor = Literal["pi", "brain", "executor", "web_ui", "llm", "import", "system"]
 SourceAdmissionActor = Literal["pi", "brain", "executor", "web_ui"]
 SourceAdmissionTarget = Literal["journal", "claim", "decision"]
 
@@ -52,13 +48,10 @@ class RegisterSourceRequest(BaseModel):
         self.ownership_note = self.ownership_note.strip() if self.ownership_note else None
 
         supplied_bytes = sum(
-            value is not None
-            for value in (self.filepath, self.pasted_text, self.content_base64)
+            value is not None for value in (self.filepath, self.pasted_text, self.content_base64)
         )
         if supplied_bytes > 1:
-            raise ValueError(
-                "provide at most one of filepath, pasted_text, and content_base64"
-            )
+            raise ValueError("provide at most one of filepath, pasted_text, and content_base64")
         if self.source_kind == "pasted_text" and self.pasted_text is None:
             raise ValueError("pasted_text sources require pasted_text")
         if self.source_kind == "file" and not (

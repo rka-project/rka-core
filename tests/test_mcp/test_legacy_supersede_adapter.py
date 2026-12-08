@@ -154,8 +154,7 @@ async def test_supersede_omits_optional_fields_when_caller_passes_none(
         "status",
     ):
         assert absent not in body, (
-            f"optional field {absent!r} should be omitted when caller passes None, "
-            f"got: {body}"
+            f"optional field {absent!r} should be omitted when caller passes None, got: {body}"
         )
 
 

@@ -500,7 +500,9 @@ class _FakeHttpClient:
 
 def test_propagate_rka_server_dry_run_no_put(tmp_path):
     client = _FakeHttpClient(
-        get_response=_FakeResponse(200, {"api_key": "", "library_id": "old", "library_type": "user"}),
+        get_response=_FakeResponse(
+            200, {"api_key": "", "library_id": "old", "library_type": "user"}
+        ),
     )
     creds = {"ZOTERO_API_KEY": "k", "ZOTERO_LIBRARY_ID": "9", "ZOTERO_LIBRARY_TYPE": "user"}
     result = propagate_rka_server(creds, apply=False, http_client=client)
@@ -510,7 +512,9 @@ def test_propagate_rka_server_dry_run_no_put(tmp_path):
 
 def test_propagate_rka_server_apply_puts(tmp_path):
     client = _FakeHttpClient(
-        get_response=_FakeResponse(200, {"api_key": "", "library_id": "old", "library_type": "user"}),
+        get_response=_FakeResponse(
+            200, {"api_key": "", "library_id": "old", "library_type": "user"}
+        ),
         put_response=_FakeResponse(
             200, {"api_key": "***", "library_id": "9", "library_type": "user"}
         ),
@@ -550,9 +554,7 @@ def test_probe_claude_desktop_pass(tmp_path):
 
 def test_probe_claude_desktop_fail_on_divergence(tmp_path):
     cfg = tmp_path / "claude_desktop_config.json"
-    _make_claude_desktop_config(
-        cfg, env={"ZOTERO_API_KEY": "old", "ZOTERO_LIBRARY_ID": "old"}
-    )
+    _make_claude_desktop_config(cfg, env={"ZOTERO_API_KEY": "old", "ZOTERO_LIBRARY_ID": "old"})
     creds = {"ZOTERO_API_KEY": "new", "ZOTERO_LIBRARY_ID": "9", "ZOTERO_LIBRARY_TYPE": "user"}
     r = probe_claude_desktop(creds, config_path=cfg)
     assert r.status == PROBE_FAIL
@@ -635,12 +637,16 @@ def test_probe_rka_server_zotero_skip_on_connection_error():
         def get(self, *_a, **_kw):
             raise RuntimeError("connect refused")
 
-    r = probe_rka_server_zotero({"ZOTERO_API_KEY": "x", "ZOTERO_LIBRARY_ID": "9"}, http_client=_Boom())
+    r = probe_rka_server_zotero(
+        {"ZOTERO_API_KEY": "x", "ZOTERO_LIBRARY_ID": "9"}, http_client=_Boom()
+    )
     assert r.status == PROBE_SKIP
 
 
 def test_probe_rka_server_health_pass():
-    client = _FakeHttpClient(get_response=_FakeResponse(200, {"status": "ok", "version": "2.7.0.3"}))
+    client = _FakeHttpClient(
+        get_response=_FakeResponse(200, {"status": "ok", "version": "2.7.0.3"})
+    )
     versions = Versions(host_binaries={}, containers={"rka-server": "2.7.0.3"})
     r = probe_rka_server_health(versions, http_client=client)
     assert r.status == PROBE_PASS

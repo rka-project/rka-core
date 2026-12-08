@@ -74,7 +74,9 @@ class TestSearchRenderingCarriesTheMarker:
         from rka.mcp import server
 
         source = inspect.getsource(server.rka_search)
-        header = re.search(r"lines\.append\(\s*\n?\s*f\"\[\{res\['entity_type'\]\}\].*?\)", source, re.S)
+        header = re.search(
+            r"lines\.append\(\s*\n?\s*f\"\[\{res\['entity_type'\]\}\].*?\)", source, re.S
+        )
         assert header and "_currency_marker" in header.group(0)
 
 

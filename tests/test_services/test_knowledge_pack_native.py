@@ -181,11 +181,13 @@ def _spine(
                 "prohibited_interpretation": ("Latency is lower under every configuration."),
                 "evidence_ids": [evidence_id],
                 "evidence": {
-                    "support": [{
-                        "evidence_claim_id": evidence_id,
-                        "supported_proposition": "Latency was lower in the measured testbed.",
-                        "warrant": "The observation records the exact bounded contrast.",
-                    }],
+                    "support": [
+                        {
+                            "evidence_claim_id": evidence_id,
+                            "supported_proposition": "Latency was lower in the measured testbed.",
+                            "warrant": "The observation records the exact bounded contrast.",
+                        }
+                    ],
                     "qualifier": [],
                     "counterevidence": [],
                 },
@@ -767,9 +769,7 @@ async def test_native_manuscript_round_trip_preserves_history_without_synthesis(
     )
     assert imported_profiles[imported_units["R1"]["id"]]["outline_level"] == 3
     assert imported_profiles[imported_units["R1"]["id"]]["unit_role"] == "result"
-    assert imported_profiles[imported_units["R1"]["id"]]["rhetorical_move"] == (
-        "present_result"
-    )
+    assert imported_profiles[imported_units["R1"]["id"]]["rhetorical_move"] == ("present_result")
     imported_evidence = await db.fetchone(
         """SELECT * FROM claims
            WHERE project_id = 'proj_native_import'"""
@@ -925,9 +925,7 @@ async def test_native_manuscript_round_trip_preserves_history_without_synthesis(
         "unit_id": imported_units["R1"]["id"],
         "reference_member_id": imported_by_state["active"]["id"],
         "citation_role": "baseline",
-        "supported_proposition": (
-            "The result compares against the established baseline."
-        ),
+        "supported_proposition": ("The result compares against the established baseline."),
         "verification_state": "verified",
         "comparison_axis": "latency",
     }
@@ -979,12 +977,8 @@ async def test_native_manuscript_round_trip_preserves_history_without_synthesis(
     assert imported_outline_checkpoint["status"] == "resolved"
     current_outline_dependencies = await NativeManuscriptService(
         db, project_id="proj_native_import"
-    )._checkpoint_dependency_snapshot(
-        imported_manuscript["id"], kind="outline", unit_id=None
-    )
-    assert imported_outline_checkpoint["dependency_snapshot"] == (
-        current_outline_dependencies
-    )
+    )._checkpoint_dependency_snapshot(imported_manuscript["id"], kind="outline", unit_id=None)
+    assert imported_outline_checkpoint["dependency_snapshot"] == (current_outline_dependencies)
     assert imported_outline_checkpoint["dependency_current"] is True
 
     target_cursor = await db.fetchone(
@@ -1018,9 +1012,7 @@ def _rewrite_pack_manifest(source: str, destination: Path, mutate) -> None:
         entries = {name: archive.read(name) for name in archive.namelist()}
     manifest = json.loads(entries["manifest.json"])
     mutate(manifest["tables"])
-    manifest["table_counts"] = {
-        table: len(rows) for table, rows in manifest["tables"].items()
-    }
+    manifest["table_counts"] = {table: len(rows) for table, rows in manifest["tables"].items()}
     entries["manifest.json"] = json.dumps(manifest, indent=2, sort_keys=True).encode()
     with zipfile.ZipFile(destination, "w", compression=zipfile.ZIP_DEFLATED) as archive:
         for name, payload in entries.items():
@@ -1101,6 +1093,7 @@ async def test_pack_import_rejects_outline_parent_absent_from_pack(
     _rewrite_pack_manifest(pack_path, corrupt_path, corrupt)
     with corrupt_path.open("rb") as pack_file:
         from rka.services.knowledge_pack import KnowledgePackIntegrityError
+
         with pytest.raises(KnowledgePackIntegrityError) as error:
             await KnowledgePackService(db).import_pack(
                 pack_file,

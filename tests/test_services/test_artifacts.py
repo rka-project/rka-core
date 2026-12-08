@@ -50,9 +50,9 @@ async def test_register_audit_failure_rolls_back_artifact(
     with pytest.raises(RuntimeError, match="simulated artifact audit failure"):
         await svc.register(filepath=str(path), created_by="system")
 
-    assert await db.fetchone(
-        "SELECT id FROM artifacts WHERE filename = 'atomic-artifact.txt'"
-    ) is None
+    assert (
+        await db.fetchone("SELECT id FROM artifacts WHERE filename = 'atomic-artifact.txt'") is None
+    )
 
 
 @pytest.mark.asyncio
@@ -67,19 +67,20 @@ async def test_register_embeds_after_database_transaction(
     transaction_states: list[tuple[object | None, bool]] = []
 
     async def observe_embedding(**kwargs) -> None:
-        transaction_states.append(
-            (db._transaction_owner, db.conn.in_transaction)
-        )
+        transaction_states.append((db._transaction_owner, db.conn.in_transaction))
 
     monkeypatch.setattr(svc, "_embed_artifact", observe_embedding)
     result = await svc.register(filepath=str(path), created_by="system")
 
     assert result["duplicate"] is False
     assert transaction_states == [(None, False)]
-    assert await db.fetchone(
-        "SELECT id FROM artifacts WHERE id = ?",
-        [result["id"]],
-    ) is not None
+    assert (
+        await db.fetchone(
+            "SELECT id FROM artifacts WHERE id = ?",
+            [result["id"]],
+        )
+        is not None
+    )
 
 
 async def _seed_artifact(db, artifact_id: str = "art_atomic") -> None:
@@ -116,13 +117,14 @@ async def test_store_figure_link_failure_rolls_back_figure(
             claims=[],
         )
 
-    assert await db.fetchone(
-        "SELECT id FROM figures WHERE artifact_id = 'art_atomic'"
-    ) is None
-    assert await db.fetchone(
-        """SELECT id FROM entity_links
+    assert await db.fetchone("SELECT id FROM figures WHERE artifact_id = 'art_atomic'") is None
+    assert (
+        await db.fetchone(
+            """SELECT id FROM entity_links
            WHERE source_id = 'art_atomic' AND link_type = 'produced'"""
-    ) is None
+        )
+        is None
+    )
 
 
 @pytest.mark.asyncio
@@ -135,9 +137,7 @@ async def test_store_figure_embeds_after_database_transaction(
     transaction_states: list[tuple[object | None, bool]] = []
 
     async def observe_embedding(**kwargs) -> None:
-        transaction_states.append(
-            (db._transaction_owner, db.conn.in_transaction)
-        )
+        transaction_states.append((db._transaction_owner, db.conn.in_transaction))
 
     monkeypatch.setattr(svc, "_embed_figure", observe_embedding)
     stored = await svc._store_figure(
@@ -150,13 +150,19 @@ async def test_store_figure_embeds_after_database_transaction(
     )
 
     assert transaction_states == [(None, False)]
-    assert await db.fetchone(
-        "SELECT id FROM figures WHERE id = ?",
-        [stored["id"]],
-    ) is not None
-    assert await db.fetchone(
-        """SELECT id FROM entity_links
+    assert (
+        await db.fetchone(
+            "SELECT id FROM figures WHERE id = ?",
+            [stored["id"]],
+        )
+        is not None
+    )
+    assert (
+        await db.fetchone(
+            """SELECT id FROM entity_links
            WHERE source_id = 'art_atomic' AND link_type = 'produced'
              AND target_id = ?""",
-        [stored["id"]],
-    ) is not None
+            [stored["id"]],
+        )
+        is not None
+    )

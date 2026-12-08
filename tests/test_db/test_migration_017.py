@@ -57,8 +57,12 @@ async def test_decision_options_schema_shape(db: Database):
     # Decisions table has the 4 new columns appended.
     dec_rows = await db.fetchall("PRAGMA table_info(decisions)")
     dec_cols = {r["name"] for r in dec_rows}
-    assert {"recommended_option_id", "pi_selected_option_id",
-            "pi_override_rationale", "presentation_method"}.issubset(dec_cols)
+    assert {
+        "recommended_option_id",
+        "pi_selected_option_id",
+        "pi_override_rationale",
+        "presentation_method",
+    }.issubset(dec_cols)
 
 
 @pytest.mark.asyncio

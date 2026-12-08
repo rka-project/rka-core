@@ -23,6 +23,11 @@ async def list_events(
     svc: EventService = Depends(get_scoped_event_service),
 ):
     return await svc.list(
-        phase=phase, event_type=event_type, entity_type=entity_type,
-        actor=actor, since=since, limit=limit, offset=offset,
+        phase=phase,
+        event_type=event_type,
+        entity_type=entity_type,
+        actor=actor,
+        since=since,
+        limit=limit,
+        offset=offset,
     )

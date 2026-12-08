@@ -150,9 +150,7 @@ async def get_capabilities(
                     "search is using lexical retrieval"
                 ),
             }
-        elif (
-            index_status is not None and index_status not in {"ready", "partial"}
-        ) or (
+        elif (index_status is not None and index_status not in {"ready", "partial"}) or (
             index_status is None
             and getattr(embeddings, "index_search_ready", None) is not None
             and not await embeddings.index_search_ready()
@@ -170,8 +168,7 @@ async def get_capabilities(
         reason = getattr(state, "embedding_unavailable_reason", None)
         emb_block = {
             "available": False,
-            "reason_unavailable": reason
-            or "embeddings disabled (RKA_EMBEDDINGS_ENABLED=false)",
+            "reason_unavailable": reason or "embeddings disabled (RKA_EMBEDDINGS_ENABLED=false)",
         }
     else:
         emb_block = {
@@ -280,7 +277,8 @@ async def import_status(request: Request, job_id: str | None = Query(default=Non
     if status is None:
         raise HTTPException(
             status_code=404,
-            detail=f"No import job found for job_id={job_id!r}" if job_id
+            detail=f"No import job found for job_id={job_id!r}"
+            if job_id
             else "No durable import receipt found",
         )
     return status

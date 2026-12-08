@@ -203,8 +203,7 @@ async def assert_online_dimension_compatible(db: Any, *, dim: int) -> None:
     if not getattr(db, "vec_available", False):
         return
     observed = {
-        table_name: await current_vec_table_dim(db, table_name)
-        for table_name in _VEC_TABLE_NAMES
+        table_name: await current_vec_table_dim(db, table_name) for table_name in _VEC_TABLE_NAMES
     }
     mismatched = {
         table_name: table_dim
@@ -212,9 +211,7 @@ async def assert_online_dimension_compatible(db: Any, *, dim: int) -> None:
         if table_dim is not None and table_dim != dim
     }
     if mismatched:
-        has_metadata = await db.fetchone(
-            "SELECT 1 AS present FROM embedding_metadata LIMIT 1"
-        )
+        has_metadata = await db.fetchone("SELECT 1 AS present FROM embedding_metadata LIMIT 1")
         has_vectors = False
         for table_name in _VEC_TABLE_NAMES:
             row = await db.fetchone(f"SELECT 1 AS present FROM {table_name} LIMIT 1")
@@ -461,9 +458,14 @@ async def embedding_index_search_ready(
     space_signature: str,
     dim: int,
 ) -> bool:
-    return (await embedding_index_search_status(
-        db, generation=generation, space_signature=space_signature, dim=dim,
-    )) in {"ready", "partial"}
+    return (
+        await embedding_index_search_status(
+            db,
+            generation=generation,
+            space_signature=space_signature,
+            dim=dim,
+        )
+    ) in {"ready", "partial"}
 
 
 async def embedding_index_search_status(
@@ -503,11 +505,7 @@ async def finish_embedding_transition(
     status = "ready" if success else "failed"
     async with db.transaction():
         current = await get_embedding_index_state(db)
-        if (
-            current is None
-            or current.generation != generation
-            or current.status != "reindexing"
-        ):
+        if current is None or current.generation != generation or current.status != "reindexing":
             return False
         if success and not await _active_index_rows_are_consistent(db, current):
             success = False
@@ -545,21 +543,32 @@ async def _partial_index_is_searchable(db: Any, state: EmbeddingIndexState) -> b
         for spec in DOCUMENT_SPECS.values():
             count = (await db.fetchone(f"SELECT count(*) AS n FROM {spec.source_table}"))["n"]
             total += count
-            byte_sum = " + ".join(f"coalesce(length(cast({field} AS BLOB)), 0)" for field in spec.fields)
-            if total > 50000 or time.monotonic() > deadline or await db.fetchone(
-                f"SELECT 1 AS oversized FROM {spec.source_table} WHERE {byte_sum} > ? LIMIT 1",
-                [2 * 1024 * 1024],
+            byte_sum = " + ".join(
+                f"coalesce(length(cast({field} AS BLOB)), 0)" for field in spec.fields
+            )
+            if (
+                total > 50000
+                or time.monotonic() > deadline
+                or await db.fetchone(
+                    f"SELECT 1 AS oversized FROM {spec.source_table} WHERE {byte_sum} > ? LIMIT 1",
+                    [2 * 1024 * 1024],
+                )
             ):
                 return False
         for table in ("embedding_metadata", *_VEC_TABLE_NAMES):
             if (await db.fetchone(f"SELECT count(*) AS n FROM {table}"))["n"] > 50000:
                 return False
-        report = await _inspect_snapshot(db, {
-            "space_signature": state.space_signature,
-            "model_name": state.model_name,
-            "dimensions": state.dimensions,
-            "legacy_adoption_safe": False,
-        }, max_rows=50000, deadline=deadline)
+        report = await _inspect_snapshot(
+            db,
+            {
+                "space_signature": state.space_signature,
+                "model_name": state.model_name,
+                "dimensions": state.dimensions,
+                "legacy_adoption_safe": False,
+            },
+            max_rows=50000,
+            deadline=deadline,
+        )
         totals = report["totals"]
         return bool(
             time.monotonic() <= deadline
@@ -567,9 +576,15 @@ async def _partial_index_is_searchable(db: Any, state: EmbeddingIndexState) -> b
             and report["generation_matches_config"]
             and report["structural"]["coherent"]
             and totals["reusable"] > 0
-            and not any(totals[key] for key in (
-                "hash_mismatch", "metadata_wrong_space", "invalid_document", "unaddressable",
-            ))
+            and not any(
+                totals[key]
+                for key in (
+                    "hash_mismatch",
+                    "metadata_wrong_space",
+                    "invalid_document",
+                    "unaddressable",
+                )
+            )
         )
     except Exception as exc:  # noqa: BLE001 -- any incomplete proof must fail closed
         # No source/config/exception text in diagnostics.
@@ -641,9 +656,7 @@ async def _active_index_rows_are_coherent(
                 return False
 
             vector_filter = (
-                " AND v.entity_type = m.entity_type"
-                if table_name == "vec_artifacts"
-                else ""
+                " AND v.entity_type = m.entity_type" if table_name == "vec_artifacts" else ""
             )
             missing_vector = await db.fetchone(
                 f"""SELECT 1 AS mismatch FROM embedding_metadata m
@@ -660,9 +673,7 @@ async def _active_index_rows_are_coherent(
                 return False
 
             metadata_filter = (
-                " AND m.entity_type = v.entity_type"
-                if table_name == "vec_artifacts"
-                else ""
+                " AND m.entity_type = v.entity_type" if table_name == "vec_artifacts" else ""
             )
             orphan_vector = await db.fetchone(
                 f"""SELECT 1 AS mismatch FROM {table_name} v
@@ -716,8 +727,16 @@ async def _active_index_has_full_coverage(
                             AND m.model_name = ? AND m.dimensions = ?
                       )
                     ORDER BY s.id LIMIT ?""",
-                [last_id, last_id, project_id, project_id, entity_type,
-                 state.model_name, state.dimensions, 8],
+                [
+                    last_id,
+                    last_id,
+                    project_id,
+                    project_id,
+                    entity_type,
+                    state.model_name,
+                    state.dimensions,
+                    8,
+                ],
             )
             if not pending:
                 break

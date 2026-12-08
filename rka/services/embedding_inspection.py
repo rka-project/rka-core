@@ -31,7 +31,11 @@ def _read_config(path: Path):
             raise EmbeddingInspectionError("config_too_large")
         config = EmbeddingConfig.model_validate(json.loads(raw))
         sub = config.config
-        model = sub.get("model_name", DEFAULT_CONFIG.config["model_name"]) if config.backend == "fastembed" else sub.get("model")
+        model = (
+            sub.get("model_name", DEFAULT_CONFIG.config["model_name"])
+            if config.backend == "fastembed"
+            else sub.get("model")
+        )
         dim = sub.get("dim", 768 if config.backend == "fastembed" else None)
         if config.backend == "fastembed" and dim is None:
             dim = 768
@@ -45,12 +49,14 @@ def _read_config(path: Path):
         if config.backend == "openai_compat":
             # The validator is pure: it does not construct a backend/client.
             from rka.infra.embedding_backends.openai_compat import OpenAICompatBackend
+
             for field in ("query_template", "document_template"):
                 OpenAICompatBackend._validate_template(field, sub.get(field, "{text}"))
             if not isinstance(sub.get("base_url"), str) or not sub["base_url"]:
                 raise EmbeddingInspectionError("endpoint_missing")
             model = (explicit or "").strip() or model
         from rka.infra.embedding_resources import embedding_resource_limits
+
         try:
             embedding_resource_limits(config.backend, sub.get("resource_limits"))
         except (ValueError, TypeError):
@@ -59,6 +65,7 @@ def _read_config(path: Path):
             raise EmbeddingInspectionError("resource_limits_invalid") from None
         if "timeout_seconds" in sub:
             from rka.infra.embedding_resources import request_timeout
+
             request_timeout(sub["timeout_seconds"])
         if config.backend == "fastembed":
             threads = sub.get("threads")
@@ -68,8 +75,10 @@ def _read_config(path: Path):
             if cache is not None and not isinstance(cache, str):
                 raise EmbeddingInspectionError("cache_path_invalid")
         identity = {
-            "source": "persisted", "backend": config.backend,
-            "model_name": model, "dimensions": dim,
+            "source": "persisted",
+            "backend": config.backend,
+            "model_name": model,
+            "dimensions": dim,
             "space_signature": embedding_space_signature(config, dimensions=dim),
             "legacy_adoption_safe": legacy_index_adoption_safe(config),
             "provider_validation": "not_run",
@@ -84,11 +93,23 @@ def _read_config(path: Path):
 
 
 def _counts():
-    return dict.fromkeys((
-        "source_rows", "eligible", "empty", "invalid_document", "unaddressable",
-        "metadata_missing", "metadata_wrong_space", "hash_verified", "hash_mismatch",
-        "vector_missing", "reusable", "needs_embedding",
-    ), 0)
+    return dict.fromkeys(
+        (
+            "source_rows",
+            "eligible",
+            "empty",
+            "invalid_document",
+            "unaddressable",
+            "metadata_missing",
+            "metadata_wrong_space",
+            "hash_verified",
+            "hash_mismatch",
+            "vector_missing",
+            "reusable",
+            "needs_embedding",
+        ),
+        0,
+    )
 
 
 async def _schema(db):
@@ -96,12 +117,23 @@ async def _schema(db):
     names.update(spec.source_table for spec in DOCUMENT_SPECS.values())
     names.update(spec.vec_table for spec in DOCUMENT_SPECS.values())
     rows = await db.fetchall(
-        f'SELECT name, type, sql FROM sqlite_schema WHERE name IN ({", ".join("?" for _ in names)})',
+        f"SELECT name, type, sql FROM sqlite_schema WHERE name IN ({', '.join('?' for _ in names)})",
         list(names),
     )
     tables = {row["name"]: row for row in rows}
-    required = {"embedding_metadata": ("project_id", "entity_type", "entity_id", "content_hash", "model_name", "dimensions")}
-    required.update({spec.source_table: ("id", "project_id", *spec.fields) for spec in DOCUMENT_SPECS.values()})
+    required = {
+        "embedding_metadata": (
+            "project_id",
+            "entity_type",
+            "entity_id",
+            "content_hash",
+            "model_name",
+            "dimensions",
+        )
+    }
+    required.update(
+        {spec.source_table: ("id", "project_id", *spec.fields) for spec in DOCUMENT_SPECS.values()}
+    )
     for name, fields in required.items():
         entry = tables.get(name)
         if not entry or entry["type"] != "table" or "VIRTUAL TABLE" in (entry["sql"] or "").upper():
@@ -118,53 +150,80 @@ async def _physical_tables(db, schema):
         entry = schema.get(table)
         sql = (entry or {}).get("sql") or ""
         match = re.search(r"\bembedding\s+float\[(\d+)\]", sql, re.I)
-        valid = bool(entry and entry["type"] == "table" and re.search(r"\bUSING\s+vec0\s*\(", sql, re.I) and match)
+        valid = bool(
+            entry
+            and entry["type"] == "table"
+            and re.search(r"\bUSING\s+vec0\s*\(", sql, re.I)
+            and match
+        )
         count = None
         if valid and db.vec_available:
             fields = {row["name"] for row in await db.fetchall(f'PRAGMA table_info("{table}")')}
-            valid = {"id", "project_id", "embedding"} <= fields and (table != "vec_artifacts" or "entity_type" in fields)
+            valid = {"id", "project_id", "embedding"} <= fields and (
+                table != "vec_artifacts" or "entity_type" in fields
+            )
             if valid:
                 count = (await db.fetchone(f"SELECT count(*) AS n FROM {table}"))["n"]
-        physical[table] = {"schema_supported": valid, "dimensions": int(match[1]) if match else None, "rows": count}
+        physical[table] = {
+            "schema_supported": valid,
+            "dimensions": int(match[1]) if match else None,
+            "rows": count,
+        }
     return physical
 
 
 async def _structural_counts(db, *, vectors_known):
-    unknown_metadata = (await db.fetchone(
-        f'SELECT count(*) AS n FROM embedding_metadata WHERE entity_type NOT IN ({", ".join("?" for _ in DOCUMENT_SPECS)})',
-        list(DOCUMENT_SPECS),
-    ))["n"]
+    unknown_metadata = (
+        await db.fetchone(
+            f"SELECT count(*) AS n FROM embedding_metadata WHERE entity_type NOT IN ({', '.join('?' for _ in DOCUMENT_SPECS)})",
+            list(DOCUMENT_SPECS),
+        )
+    )["n"]
     orphan_metadata = 0
     orphan_vectors = 0 if vectors_known else None
     missing_vectors = 0 if vectors_known else None
     for entity, spec in DOCUMENT_SPECS.items():
-        orphan_metadata += (await db.fetchone(
-            f"""SELECT count(*) AS n FROM embedding_metadata m WHERE m.entity_type = ?
+        orphan_metadata += (
+            await db.fetchone(
+                f"""SELECT count(*) AS n FROM embedding_metadata m WHERE m.entity_type = ?
                 AND NOT EXISTS (SELECT 1 FROM {spec.source_table} s WHERE s.id=m.entity_id AND s.project_id=m.project_id)""",
-            [entity],
-        ))["n"]
+                [entity],
+            )
+        )["n"]
         if vectors_known:
-            vector_type = " AND v.entity_type=m.entity_type" if spec.vec_table == "vec_artifacts" else ""
-            missing_vectors += (await db.fetchone(
-                f"""SELECT count(*) AS n FROM embedding_metadata m WHERE m.entity_type=?
+            vector_type = (
+                " AND v.entity_type=m.entity_type" if spec.vec_table == "vec_artifacts" else ""
+            )
+            missing_vectors += (
+                await db.fetchone(
+                    f"""SELECT count(*) AS n FROM embedding_metadata m WHERE m.entity_type=?
                     AND NOT EXISTS (SELECT 1 FROM {spec.vec_table} v
                     WHERE v.id=m.entity_id AND v.project_id=m.project_id{vector_type})""",
-                [entity],
-            ))["n"]
+                    [entity],
+                )
+            )["n"]
             shared = "v.entity_type = ? AND " if spec.vec_table == "vec_artifacts" else ""
             params = [entity, entity] if shared else [entity]
-            orphan_vectors += (await db.fetchone(
-                f"""SELECT count(*) AS n FROM {spec.vec_table} v WHERE {shared}
+            orphan_vectors += (
+                await db.fetchone(
+                    f"""SELECT count(*) AS n FROM {spec.vec_table} v WHERE {shared}
                     NOT EXISTS (SELECT 1 FROM embedding_metadata m
                     WHERE m.entity_type=? AND m.entity_id=v.id AND m.project_id=v.project_id)""",
-                params,
-            ))["n"]
+                    params,
+                )
+            )["n"]
     if vectors_known:
-        orphan_vectors += (await db.fetchone(
-            "SELECT count(*) AS n FROM vec_artifacts WHERE entity_type NOT IN ('artifact', 'figure') OR entity_type IS NULL"
-        ))["n"]
-    return {"unknown_metadata": unknown_metadata, "orphan_metadata": orphan_metadata,
-            "orphan_vectors": orphan_vectors, "missing_vectors": missing_vectors}
+        orphan_vectors += (
+            await db.fetchone(
+                "SELECT count(*) AS n FROM vec_artifacts WHERE entity_type NOT IN ('artifact', 'figure') OR entity_type IS NULL"
+            )
+        )["n"]
+    return {
+        "unknown_metadata": unknown_metadata,
+        "orphan_metadata": orphan_metadata,
+        "orphan_vectors": orphan_vectors,
+        "missing_vectors": missing_vectors,
+    }
 
 
 async def _inspect_snapshot(db, identity, *, max_rows, deadline):
@@ -173,24 +232,34 @@ async def _inspect_snapshot(db, identity, *, max_rows, deadline):
     vectors_known = db.vec_available and all(p["schema_supported"] for p in physical.values())
     generation = None
     if "embedding_index_state" in schema:
-        if (schema["embedding_index_state"]["type"] != "table"
-                or "VIRTUAL TABLE" in (schema["embedding_index_state"]["sql"] or "").upper()):
+        if (
+            schema["embedding_index_state"]["type"] != "table"
+            or "VIRTUAL TABLE" in (schema["embedding_index_state"]["sql"] or "").upper()
+        ):
             raise EmbeddingInspectionError("generation_schema_unsupported")
         generation = await db.fetchone(
             "SELECT generation, space_signature, model_name, dimensions, status FROM embedding_index_state WHERE singleton=1"
         )
         if generation and (
-            type(generation["generation"]) is not int or generation["generation"] < 1
-            or type(generation["dimensions"]) is not int or generation["dimensions"] < 1
+            type(generation["generation"]) is not int
+            or generation["generation"] < 1
+            or type(generation["dimensions"]) is not int
+            or generation["dimensions"] < 1
             or not isinstance(generation["space_signature"], str)
             or not isinstance(generation["model_name"], str)
             or generation["status"] not in {"ready", "partial", "reindexing", "failed"}
         ):
             raise EmbeddingInspectionError("generation_record_invalid")
-    matching_generation = bool(generation and all(
-        generation[key] == identity[key] for key in ("space_signature", "model_name", "dimensions")
-    ))
-    identity_proven = matching_generation or (generation is None and identity["legacy_adoption_safe"])
+    matching_generation = bool(
+        generation
+        and all(
+            generation[key] == identity[key]
+            for key in ("space_signature", "model_name", "dimensions")
+        )
+    )
+    identity_proven = matching_generation or (
+        generation is None and identity["legacy_adoption_safe"]
+    )
     totals, entities = _counts(), {}
     for entity, spec in DOCUMENT_SPECS.items():
         counts = _counts()
@@ -235,7 +304,10 @@ async def _inspect_snapshot(db, identity, *, max_rows, deadline):
                 matching_hash = False
                 if row["meta_id"] is None:
                     counts["metadata_missing"] += 1
-                elif row["stored_model"] != identity["model_name"] or row["stored_dim"] != identity["dimensions"]:
+                elif (
+                    row["stored_model"] != identity["model_name"]
+                    or row["stored_dim"] != identity["dimensions"]
+                ):
                     counts["metadata_wrong_space"] += 1
                 elif row["stored_hash"] == digest:
                     counts["hash_verified"] += 1
@@ -251,8 +323,14 @@ async def _inspect_snapshot(db, identity, *, max_rows, deadline):
                     )
                     if not vector:
                         counts["vector_missing"] += 1
-                if (vector and matching_hash and row["id"] and row["project_id"]
-                        and identity_proven and physical[spec.vec_table]["dimensions"] == identity["dimensions"]):
+                if (
+                    vector
+                    and matching_hash
+                    and row["id"]
+                    and row["project_id"]
+                    and identity_proven
+                    and physical[spec.vec_table]["dimensions"] == identity["dimensions"]
+                ):
                     counts["reusable"] += 1
                 else:
                     counts["needs_embedding"] += 1
@@ -261,21 +339,41 @@ async def _inspect_snapshot(db, identity, *, max_rows, deadline):
         for key, value in counts.items():
             totals[key] += value
     structural = await _structural_counts(db, vectors_known=vectors_known)
-    model_mismatch = (await db.fetchone(
-        "SELECT count(*) AS n FROM embedding_metadata WHERE model_name<>? OR dimensions<>?",
-        [identity["model_name"], identity["dimensions"]],
-    ))["n"]
+    model_mismatch = (
+        await db.fetchone(
+            "SELECT count(*) AS n FROM embedding_metadata WHERE model_name<>? OR dimensions<>?",
+            [identity["model_name"], identity["dimensions"]],
+        )
+    )["n"]
     # Missing source coverage alone does not make stored pairs incoherent.
-    coherent = bool(vectors_known and not any(structural.values()) and not model_mismatch
-        and all(p["dimensions"] == identity["dimensions"] for p in physical.values()))
-    problems = any(totals[k] for k in ("needs_embedding", "hash_mismatch", "invalid_document", "unaddressable"))
+    coherent = bool(
+        vectors_known
+        and not any(structural.values())
+        and not model_mismatch
+        and all(p["dimensions"] == identity["dimensions"] for p in physical.values())
+    )
+    problems = any(
+        totals[k] for k in ("needs_embedding", "hash_mismatch", "invalid_document", "unaddressable")
+    )
     healthy = coherent and not problems and matching_generation and generation["status"] == "ready"
     return {
-        "version": 1, "scope": "global", "read_only": True,
-        "identity": identity, "generation": generation, "generation_matches_config": matching_generation,
-        "physical_tables": physical, "vectors_available": db.vec_available,
-        "entities": entities, "totals": totals, "structural": {**structural, "model_mismatch": model_mismatch, "coherent": coherent},
-        "assessment": {"complete": vectors_known, "status": "healthy" if healthy else ("needs_attention" if vectors_known else "incomplete")},
+        "version": 1,
+        "scope": "global",
+        "read_only": True,
+        "identity": identity,
+        "generation": generation,
+        "generation_matches_config": matching_generation,
+        "physical_tables": physical,
+        "vectors_available": db.vec_available,
+        "entities": entities,
+        "totals": totals,
+        "structural": {**structural, "model_mismatch": model_mismatch, "coherent": coherent},
+        "assessment": {
+            "complete": vectors_known,
+            "status": "healthy"
+            if healthy
+            else ("needs_attention" if vectors_known else "incomplete"),
+        },
         "consistency": "database_snapshot_config_rechecked",
         "maintenance": {"ownership": "not_acquired", "execution_supported": False},
     }
@@ -292,7 +390,11 @@ def plan_embedding_recovery(report, target):
     elif target["space_signature"] != report["identity"]["space_signature"]:
         action = "rebuild_space"
     elif report["generation"] is None:
-        action = "adopt_legacy" if target["legacy_adoption_safe"] and report["structural"]["coherent"] else "rebuild_space"
+        action = (
+            "adopt_legacy"
+            if target["legacy_adoption_safe"] and report["structural"]["coherent"]
+            else "rebuild_space"
+        )
     elif not report["generation_matches_config"] or not report["structural"]["coherent"]:
         action = "rebuild_space"
     elif report["totals"]["needs_embedding"] or report["totals"]["hash_mismatch"]:
@@ -302,17 +404,31 @@ def plan_embedding_recovery(report, target):
     else:
         action = "none"
     preserve = action in {"none", "repair_rows", "adopt_legacy", "resume_generation"}
-    return {"action": action, "scope": "global", "execution_supported": False,
-            "preservable_pairs": report["totals"]["reusable"] if preserve else 0,
-            "rows_to_embed": report["totals"]["needs_embedding"] if preserve else report["totals"]["eligible"],
-            "target": target,
-            "required_gates": [] if action == "none" else ["maintenance_ownership", "verified_backup", "execution_time_revalidation"],
-            "warning": "advisory_only_no_work_queued"}
+    return {
+        "action": action,
+        "scope": "global",
+        "execution_supported": False,
+        "preservable_pairs": report["totals"]["reusable"] if preserve else 0,
+        "rows_to_embed": report["totals"]["needs_embedding"]
+        if preserve
+        else report["totals"]["eligible"],
+        "target": target,
+        "required_gates": []
+        if action == "none"
+        else ["maintenance_ownership", "verified_backup", "execution_time_revalidation"],
+        "warning": "advisory_only_no_work_queued",
+    }
 
 
-async def inspect_embedding_index(*, data_dir: Path, db_path: Path | None = None,
-                                  target_config: Path | None = None, dry_run=False,
-                                  max_rows=50000, timeout_seconds=30):
+async def inspect_embedding_index(
+    *,
+    data_dir: Path,
+    db_path: Path | None = None,
+    target_config: Path | None = None,
+    dry_run=False,
+    max_rows=50000,
+    timeout_seconds=30,
+):
     """Inspect explicit local paths; missing config never falls back to env."""
     if not 1 <= max_rows <= 100000 or not 0 < timeout_seconds <= 60:
         raise EmbeddingInspectionError("inspection_budget_invalid")
@@ -324,7 +440,9 @@ async def inspect_embedding_index(*, data_dir: Path, db_path: Path | None = None
     try:
         async with readonly_sqlite(source, timeout_seconds=timeout_seconds) as db:
             report = await _inspect_snapshot(db, identity, max_rows=max_rows, deadline=deadline)
-            if _read_config(config_path)[0] != raw or (target_config and _read_config(target_config)[0] != target_raw):
+            if _read_config(config_path)[0] != raw or (
+                target_config and _read_config(target_config)[0] != target_raw
+            ):
                 raise EmbeddingInspectionError("config_changed_during_inspection")
         # Record only a digest, never API keys, endpoint URLs or templates.
         report["config_digest"] = hashlib.sha256(raw).hexdigest()
@@ -336,4 +454,6 @@ async def inspect_embedding_index(*, data_dir: Path, db_path: Path | None = None
     except FileNotFoundError:
         raise EmbeddingInspectionError("database_missing") from None
     except Exception:
-        raise EmbeddingInspectionError("database_unreadable_unsupported_or_budget_exceeded") from None
+        raise EmbeddingInspectionError(
+            "database_unreadable_unsupported_or_budget_exceeded"
+        ) from None

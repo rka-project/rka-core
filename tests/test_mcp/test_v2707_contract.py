@@ -74,16 +74,20 @@ def captured(monkeypatch) -> list[dict[str, Any]]:
         calls.append({"path": request.url.path, "body": body})
         return httpx.Response(
             201,
-            json={"id": "x_1", "type": body.get("type", "note"),
-                  "confidence": body.get("confidence", "hypothesis"),
-                  "question": body.get("question", "")},
+            json={
+                "id": "x_1",
+                "type": body.get("type", "note"),
+                "confidence": body.get("confidence", "hypothesis"),
+                "question": body.get("question", ""),
+            },
         )
 
     transport = httpx.MockTransport(_handler)
 
     def _client(project_id: str | None = None) -> httpx.AsyncClient:
         return httpx.AsyncClient(
-            transport=transport, base_url="http://test",
+            transport=transport,
+            base_url="http://test",
             headers={"X-RKA-Project": project_id} if project_id else {},
         )
 
@@ -93,7 +97,9 @@ def captured(monkeypatch) -> list[dict[str, Any]]:
 
 def _body_for(captured: list[dict], path_fragment: str) -> dict:
     hits = [c for c in captured if path_fragment in c["path"]]
-    assert len(hits) == 1, f"expected 1 POST to {path_fragment}, got {[c['path'] for c in captured]}"
+    assert len(hits) == 1, (
+        f"expected 1 POST to {path_fragment}, got {[c['path'] for c in captured]}"
+    )
     return hits[0]["body"]
 
 
@@ -117,7 +123,10 @@ async def test_add_note_forwards_summary_status_pinned(captured):
 @pytest.mark.asyncio
 async def test_add_note_omits_unset_optional_fields(captured):
     await mcp_server.rka_add_note(
-        content="body text", type="note", source="brain", project_id="prj_t",
+        content="body text",
+        type="note",
+        source="brain",
+        project_id="prj_t",
     )
     body = _body_for(captured, "/api/notes")
     for absent in ("summary", "status", "pinned"):

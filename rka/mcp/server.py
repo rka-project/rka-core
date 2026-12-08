@@ -238,6 +238,7 @@ def _live_prompt_banner(role: str) -> str:
         "\n---\n\n"
     )
 
+
 # The two package-only skill reads are always published at startup. Some
 # clients retain their initial tool inventory after a list_changed notice.
 # RKA_SKILL_TOOLS=1 retains the historical opt-in for rka_start_session;
@@ -246,7 +247,10 @@ def _live_prompt_banner(role: str) -> str:
 _SKILL_TOOLS_ALWAYS_ON = os.environ.get("RKA_SKILL_TOOLS", "0") == "1"
 _STARTUP_SKILL_READS = frozenset({"rka_list_skills", "rka_read_skill"})
 _SKILL_READ_ANNOTATIONS = ToolAnnotations(
-    readOnlyHint=True, destructiveHint=False, idempotentHint=True, openWorldHint=False,
+    readOnlyHint=True,
+    destructiveHint=False,
+    idempotentHint=True,
+    openWorldHint=False,
 )
 
 RKA_INSTRUCTIONS = """\
@@ -662,9 +666,7 @@ def tool(
         if effective_tier == _TIER_ALWAYS_ON:
             # v2.7.0a2 — pin always-on tools into Claude Code's per-turn
             # toolset via the Anthropic-namespaced `_meta` hint.
-            meta = (
-                {"anthropic/alwaysLoad": True} if nonlocal_always_load else None
-            )
+            meta = {"anthropic/alwaysLoad": True} if nonlocal_always_load else None
             if meta is not None:
                 registered = mcp.tool(meta=meta, annotations=annotations)(wrapper)
             else:
@@ -770,9 +772,7 @@ def _format_validation_detail(detail: list) -> str:
         loc_str = ".".join(str(x) for x in loc) if loc else "<root>"
         msg = item.get("msg") or ""
         observed = item.get("input")
-        observed_repr = (
-            f"={observed!r}" if observed is not None else ""
-        )
+        observed_repr = f"={observed!r}" if observed is not None else ""
         ctx = item.get("ctx") or {}
         expected = ctx.get("expected")
         if expected:
@@ -814,6 +814,7 @@ def _raise_with_detail(r: httpx.Response) -> None:
 # ============================================================
 # Knowledge Management
 # ============================================================
+
 
 def _note_creation_message(entry: dict, request_id: str | None) -> str:
     if request_id is None:
@@ -874,13 +875,20 @@ async def rka_add_note(
     # surface advertised fields that were silently dropped before the POST.
     async with _client(project_id) as c:
         body = {
-            "content": content, "type": type, "source": source,
-            "phase": phase, "verbatim_input": verbatim_input,
+            "content": content,
+            "type": type,
+            "source": source,
+            "phase": phase,
+            "verbatim_input": verbatim_input,
             "related_decisions": related_decisions,
             "related_literature": related_literature,
-            "related_mission": related_mission, "supersedes": supersedes,
-            "confidence": confidence, "importance": importance,
-            "tags": tags, "summary": summary, "status": status,
+            "related_mission": related_mission,
+            "supersedes": supersedes,
+            "confidence": confidence,
+            "importance": importance,
+            "tags": tags,
+            "summary": summary,
+            "status": status,
             "pinned": pinned,
             "capture_mode": capture_mode,
             "request_id": request_id,
@@ -934,14 +942,20 @@ async def rka_update_note(
     """
     async with _client(project_id) as c:
         body = {
-            "content": content, "summary": summary, "type": type,
+            "content": content,
+            "summary": summary,
+            "type": type,
             "confidence": confidence,
-            "importance": importance, "status": status, "pinned": pinned,
+            "importance": importance,
+            "status": status,
+            "pinned": pinned,
             "verbatim_input": verbatim_input,
             "related_decisions": related_decisions,
             "related_literature": related_literature,
-            "related_mission": related_mission, "tags": tags,
-            "phase": phase, "source": source,
+            "related_mission": related_mission,
+            "tags": tags,
+            "phase": phase,
+            "source": source,
         }
         filtered = {k: v for k, v in body.items() if v is not None}
         r = await c.put(f"/api/notes/{id}", json=filtered)
@@ -952,8 +966,15 @@ async def rka_update_note(
 
 @tool(category="journal")
 async def rka_correct_note_attribution(
-    id: str, expected_revision: int, request_id: str, actor: str,
-    reason: str, source: str, verbatim_input: str | None, *, project_id: str,
+    id: str,
+    expected_revision: int,
+    request_id: str,
+    actor: str,
+    reason: str,
+    source: str,
+    verbatim_input: str | None,
+    *,
+    project_id: str,
     capture_mode: JournalCaptureModeLit | None = None,
 ) -> str:
     """Correct source/original with an explicit reason and attribution revision.
@@ -964,8 +985,12 @@ async def rka_correct_note_attribution(
     from rka.models.journal import JournalAttributionCorrection
 
     data = JournalAttributionCorrection(
-        expected_revision=expected_revision, request_id=request_id, actor=actor,
-        reason=reason, source=source, verbatim_input=verbatim_input,
+        expected_revision=expected_revision,
+        request_id=request_id,
+        actor=actor,
+        reason=reason,
+        source=source,
+        verbatim_input=verbatim_input,
         capture_mode=capture_mode,
     )
     async with _client(project_id) as c:
@@ -989,7 +1014,11 @@ async def rka_get_note_write_receipt(request_id: str, *, project_id: str) -> str
 
 @tool(category="journal")
 async def rka_get_note_attribution_history(
-    id: str, after_revision: int = 0, limit: int = 50, *, project_id: str,
+    id: str,
+    after_revision: int = 0,
+    limit: int = 50,
+    *,
+    project_id: str,
 ) -> str:
     """Read project-scoped attribution corrections in ascending revision order."""
     async with _client(project_id) as c:
@@ -1042,11 +1071,21 @@ async def rka_add_literature(
     """
     async with _client(project_id) as c:
         body = {
-            "title": title, "authors": authors, "year": year, "venue": venue,
-            "doi": doi, "url": url, "bibtex": bibtex, "abstract": abstract,
-            "key_findings": key_findings, "relevance": relevance,
-            "pdf_path": pdf_path, "added_by": added_by,
-            "status": status, "tags": tags, "related_decisions": related_decisions,
+            "title": title,
+            "authors": authors,
+            "year": year,
+            "venue": venue,
+            "doi": doi,
+            "url": url,
+            "bibtex": bibtex,
+            "abstract": abstract,
+            "key_findings": key_findings,
+            "relevance": relevance,
+            "pdf_path": pdf_path,
+            "added_by": added_by,
+            "status": status,
+            "tags": tags,
+            "related_decisions": related_decisions,
         }
         r = await c.post("/api/literature", json={k: v for k, v in body.items() if v is not None})
         _raise_with_detail(r)
@@ -1102,14 +1141,27 @@ async def rka_update_literature(
     """
     async with _client(project_id) as c:
         body = {
-            "title": title, "authors": authors, "year": year,
-            "venue": venue, "doi": doi, "url": url, "bibtex": bibtex,
-            "pdf_path": pdf_path, "abstract": abstract, "status": status,
-            "key_findings": key_findings, "methodology_notes": methodology_notes,
-            "relevance": relevance, "relevance_score": relevance_score,
-            "related_decisions": related_decisions, "notes": notes, "tags": tags,
+            "title": title,
+            "authors": authors,
+            "year": year,
+            "venue": venue,
+            "doi": doi,
+            "url": url,
+            "bibtex": bibtex,
+            "pdf_path": pdf_path,
+            "abstract": abstract,
+            "status": status,
+            "key_findings": key_findings,
+            "methodology_notes": methodology_notes,
+            "relevance": relevance,
+            "relevance_score": relevance_score,
+            "related_decisions": related_decisions,
+            "notes": notes,
+            "tags": tags,
         }
-        r = await c.put(f"/api/literature/{id}", json={k: v for k, v in body.items() if v is not None})
+        r = await c.put(
+            f"/api/literature/{id}", json={k: v for k, v in body.items() if v is not None}
+        )
         _raise_with_detail(r)
         return f"Updated {id}"
 
@@ -1219,12 +1271,20 @@ async def rka_add_decision(
     # them — an asymmetry that lost provenance + tags on plain creates).
     async with _client(project_id) as c:
         body = {
-            "question": question, "phase": phase, "decided_by": decided_by,
-            "options": options, "chosen": chosen, "rationale": rationale,
-            "parent_id": parent_id, "related_literature": related_literature,
-            "related_journal": related_journal, "kind": kind,
-            "assumptions": assumptions, "related_missions": related_missions,
-            "tags": tags, "status": status,
+            "question": question,
+            "phase": phase,
+            "decided_by": decided_by,
+            "options": options,
+            "chosen": chosen,
+            "rationale": rationale,
+            "parent_id": parent_id,
+            "related_literature": related_literature,
+            "related_journal": related_journal,
+            "kind": kind,
+            "assumptions": assumptions,
+            "related_missions": related_missions,
+            "tags": tags,
+            "status": status,
         }
         r = await c.post("/api/decisions", json={k: v for k, v in body.items() if v is not None})
         _raise_with_detail(r)
@@ -1270,11 +1330,17 @@ async def rka_update_decision(
     """
     async with _client(project_id) as c:
         body = {
-            "status": status, "chosen": chosen, "rationale": rationale,
-            "abandonment_reason": abandonment_reason, "kind": kind,
-            "related_journal": related_journal, "parent_id": parent_id,
+            "status": status,
+            "chosen": chosen,
+            "rationale": rationale,
+            "abandonment_reason": abandonment_reason,
+            "kind": kind,
+            "related_journal": related_journal,
+            "parent_id": parent_id,
             "related_literature": related_literature,
-            "related_missions": related_missions, "phase": phase, "tags": tags,
+            "related_missions": related_missions,
+            "phase": phase,
+            "tags": tags,
             "assumptions": assumptions,
         }
         filtered = {k: v for k, v in body.items() if v is not None}
@@ -1338,17 +1404,21 @@ async def rka_present_decision(
         _raise_with_detail(r)
         dec = r.json()
         if dec.get("pi_selected_option_id") or dec.get("pi_override_rationale"):
-            return error_result({
-                "error": "decision_already_selected",
-                "message": "Decision already presented; use rka_supersede_decision to create a new decision with fresh options.",
-            })
+            return error_result(
+                {
+                    "error": "decision_already_selected",
+                    "message": "Decision already presented; use rka_supersede_decision to create a new decision with fresh options.",
+                }
+            )
         r = await c.get(f"/api/decisions/{decision_id}/options")
         _raise_with_detail(r)
         if r.json():
-            return error_result({
-                "error": "decision_already_presented",
-                "message": "Decision already presented; use rka_supersede_decision to create a new decision with fresh options.",
-            })
+            return error_result(
+                {
+                    "error": "decision_already_presented",
+                    "message": "Decision already presented; use rka_supersede_decision to create a new decision with fresh options.",
+                }
+            )
 
         # Stage 1 — strip check. Substring match is advisory per decision_ux.md;
         # Brain discipline is the semantic guarantee.
@@ -1356,30 +1426,41 @@ async def rka_present_decision(
             pref_lower = pi_preference.strip().lower()
             if pref_lower:
                 for idx, opt in enumerate(options):
-                    text_blob = " ".join(str(opt.get(k, "")) for k in (
-                        "label", "summary", "justification", "explanation",
-                    )).lower()
+                    text_blob = " ".join(
+                        str(opt.get(k, ""))
+                        for k in (
+                            "label",
+                            "summary",
+                            "justification",
+                            "explanation",
+                        )
+                    ).lower()
                     if pref_lower in text_blob:
-                        return error_result({
-                            "error": "pi_preference_leaked_into_generation",
-                            "message": f"Option index {idx} contains the PI preference text. "
-                                       "Stage 1 failed; regenerate with preference stripped.",
-                            "offending_option_index": idx,
-                        })
+                        return error_result(
+                            {
+                                "error": "pi_preference_leaked_into_generation",
+                                "message": f"Option index {idx} contains the PI preference text. "
+                                "Stage 1 failed; regenerate with preference stripped.",
+                                "offending_option_index": idx,
+                            }
+                        )
 
         # Stage 2a — persist all 5 via bulk create.
         r = await c.post(f"/api/decisions/{decision_id}/options/bulk", json=options)
         _raise_with_detail(r)
         created = r.json()
         if len(created) < 2:
-            return error_result({
-                "error": "insufficient_options",
-                "message": f"Only {len(created)} option(s) persisted; need at least 2 for Pareto to be meaningful.",
-                "presented_option_ids": [o["id"] for o in created],
-            })
+            return error_result(
+                {
+                    "error": "insufficient_options",
+                    "message": f"Only {len(created)} option(s) persisted; need at least 2 for Pareto to be meaningful.",
+                    "presented_option_ids": [o["id"] for o in created],
+                }
+            )
 
         # Stage 2b — Pareto dominance. Compute locally, then PUT dominated_by per row.
         from rka.services.pareto import compute_dominance
+
         dominance = compute_dominance(created)
         for i, dominator_idx in dominance.items():
             if dominator_idx is not None:
@@ -1428,42 +1509,49 @@ async def rka_present_decision(
         lines.append("")
         for o in survivors:
             marker = "⭐ RECOMMENDED" if o["id"] == recommended["id"] else ""
-            lines.extend([
-                f"### {o['label']} {marker}".strip(),
-                f"_Confidence: {o.get('confidence_verbal')}_ "
-                f"({o.get('confidence_numeric')}, {o.get('confidence_evidence_strength')} evidence) "
-                f"· _Effort: {o.get('effort_time')} / {o.get('effort_reversibility')}_",
-                "",
-                o.get("summary", ""),
-                "",
-                f"**Justification**: {o.get('justification')}",
-                "",
-                f"**Explanation**: {o.get('explanation')}",
-                "",
-                "**Pros**:",
-                *[f"- {p}" for p in o.get("pros") or []],
-                "",
-                "**Cons**:",
-                *[f"- {c}" for c in o.get("cons") or []],
-                "",
-                "**Known unknowns**:",
-                *[f"- {u}" for u in o.get("confidence_known_unknowns") or []],
-                "",
-            ])
+            lines.extend(
+                [
+                    f"### {o['label']} {marker}".strip(),
+                    f"_Confidence: {o.get('confidence_verbal')}_ "
+                    f"({o.get('confidence_numeric')}, {o.get('confidence_evidence_strength')} evidence) "
+                    f"· _Effort: {o.get('effort_time')} / {o.get('effort_reversibility')}_",
+                    "",
+                    o.get("summary", ""),
+                    "",
+                    f"**Justification**: {o.get('justification')}",
+                    "",
+                    f"**Explanation**: {o.get('explanation')}",
+                    "",
+                    "**Pros**:",
+                    *[f"- {p}" for p in o.get("pros") or []],
+                    "",
+                    "**Cons**:",
+                    *[f"- {c}" for c in o.get("cons") or []],
+                    "",
+                    "**Known unknowns**:",
+                    *[f"- {u}" for u in o.get("confidence_known_unknowns") or []],
+                    "",
+                ]
+            )
         lines.append(
             "Call `rka_record_pi_selection(decision_id, selected_option_id=...)` "
             "to record the PI's choice, or with `override_rationale` for an "
             "escape-hatch response."
         )
 
-        return json.dumps({
-            "decision_id": decision_id,
-            "presented_option_ids": [o["id"] for o in survivors],
-            "recommended_option_id": recommended["id"],
-            "presentation_method": "markdown_fallback",
-            "dominated_option_ids": [o["id"] for i, o in enumerate(created) if dominance[i] is not None],
-            "presentation_markdown": "\n".join(lines),
-        }, indent=2)
+        return json.dumps(
+            {
+                "decision_id": decision_id,
+                "presented_option_ids": [o["id"] for o in survivors],
+                "recommended_option_id": recommended["id"],
+                "presentation_method": "markdown_fallback",
+                "dominated_option_ids": [
+                    o["id"] for i, o in enumerate(created) if dominance[i] is not None
+                ],
+                "presentation_markdown": "\n".join(lines),
+            },
+            indent=2,
+        )
 
 
 @tool(category="decision")
@@ -1543,16 +1631,20 @@ async def rka_record_outcome(
             },
         )
         if r.status_code == 400:
-            return error_result({
-                "error": "decision_not_resolved",
-                "message": r.json().get("detail", "Decision has no recorded PI selection"),
-                "decision_id": decision_id,
-            })
+            return error_result(
+                {
+                    "error": "decision_not_resolved",
+                    "message": r.json().get("detail", "Decision has no recorded PI selection"),
+                    "decision_id": decision_id,
+                }
+            )
         if r.status_code == 404:
-            return error_result({
-                "error": "decision_not_found",
-                "decision_id": decision_id,
-            })
+            return error_result(
+                {
+                    "error": "decision_not_found",
+                    "decision_id": decision_id,
+                }
+            )
         _raise_with_detail(r)
         return json.dumps(r.json(), indent=2)
 
@@ -1804,16 +1896,12 @@ async def rka_bulk_update(
                 try:
                     r = await c.put(endpoint, json=data)
                     if r.status_code >= 300:
-                        errors.append(
-                            f"[{i}] {etype} {eid} -> {r.status_code}: {r.text[:100]}"
-                        )
+                        errors.append(f"[{i}] {etype} {eid} -> {r.status_code}: {r.text[:100]}")
                         continue
 
                     readback = r.json()
                     mismatched = [
-                        key
-                        for key, expected in data.items()
-                        if readback.get(key) != expected
+                        key for key, expected in data.items() if readback.get(key) != expected
                     ]
                     if mismatched:
                         errors.append(
@@ -1821,13 +1909,9 @@ async def rka_bulk_update(
                             f"fields={','.join(mismatched)} (write may have occurred)"
                         )
                         continue
-                    results.append(
-                        f"[{i}] {etype} {eid} OK fields={','.join(data.keys())}"
-                    )
+                    results.append(f"[{i}] {etype} {eid} OK fields={','.join(data.keys())}")
                 except Exception as exc:
-                    errors.append(
-                        f"[{i}] {etype} {eid} -> error: {str(exc)[:100]}"
-                    )
+                    errors.append(f"[{i}] {etype} {eid} -> error: {str(exc)[:100]}")
 
     summary = f"Updated {len(results)}/{len(updates)}"
     if errors:
@@ -1851,22 +1935,32 @@ async def rka_bulk_update(
 # The two dict parameters below carry execution provenance only. Without a
 # key filter a caller could pass `objective` or `status` through them and
 # silently override the tool's own arguments.
-_MISSION_PROVENANCE_KEYS = frozenset({
-    "executor_target", "executor_model", "workspace_ref", "base_commit_sha",
-    "session_ref", "linked_experiment_id",
-})
-_REPORT_EXECUTION_KEYS = frozenset({
-    "executor_meta", "commit_sha", "modified_files", "run_ids",
-    "observation_ids", "artifact_refs",
-})
+_MISSION_PROVENANCE_KEYS = frozenset(
+    {
+        "executor_target",
+        "executor_model",
+        "workspace_ref",
+        "base_commit_sha",
+        "session_ref",
+        "linked_experiment_id",
+    }
+)
+_REPORT_EXECUTION_KEYS = frozenset(
+    {
+        "executor_meta",
+        "commit_sha",
+        "modified_files",
+        "run_ids",
+        "observation_ids",
+        "artifact_refs",
+    }
+)
 
 
 def _only(values: dict | None, allowed: frozenset[str]) -> dict:
     unknown = sorted(set(values or {}) - allowed)
     if unknown:
-        raise ValueError(
-            f"unsupported key(s) {unknown}; allowed: {sorted(allowed)}"
-        )
+        raise ValueError(f"unsupported key(s) {unknown}; allowed: {sorted(allowed)}")
     return dict(values or {})
 
 
@@ -1922,9 +2016,11 @@ async def rka_create_mission(
             # `tasks` arrive as plain dicts (CreateMissionArgs.tasks: list[dict]),
             # NOT MissionTask models — so a bare `task.model_dump()` raised
             # `'dict' object has no attribute 'model_dump'`. Accept both shapes.
-            "tasks": [t.model_dump() if hasattr(t, "model_dump") else t
-                      for t in tasks] if tasks else None,
-            "context": context, "acceptance_criteria": acceptance_criteria,
+            "tasks": [t.model_dump() if hasattr(t, "model_dump") else t for t in tasks]
+            if tasks
+            else None,
+            "context": context,
+            "acceptance_criteria": acceptance_criteria,
             "scope_boundaries": scope_boundaries,
             "checkpoint_triggers": checkpoint_triggers,
             "depends_on": depends_on,
@@ -1972,9 +2068,7 @@ async def rka_get_mission(id: str | None = None, *, project_id: str) -> str:
             if missions:
                 return json.dumps(missions[0], indent=2)
         # JSON like the non-empty case, so the declared format always holds.
-        return json.dumps(
-            {"mission": None, "message": "No active or pending mission."}, indent=2
-        )
+        return json.dumps({"mission": None, "message": "No active or pending mission."}, indent=2)
 
 
 @tool(category="mission")
@@ -1998,8 +2092,7 @@ async def rka_update_mission_status(
         if tasks:
             # Accept both MissionTask models and plain dicts (the v2.7.0+
             # rka_execute dispatch passes dicts; see rka_create_mission).
-            body["tasks"] = [t.model_dump() if hasattr(t, "model_dump") else t
-                             for t in tasks]
+            body["tasks"] = [t.model_dump() if hasattr(t, "model_dump") else t for t in tasks]
         r = await c.put(f"/api/missions/{id}", json=body)
         _raise_with_detail(r)
         return f"Mission {id} → {status}"
@@ -2053,7 +2146,9 @@ async def rka_update_mission(
     """
     async with _client(project_id) as c:
         body = {
-            "phase": phase, "objective": objective, "context": context,
+            "phase": phase,
+            "objective": objective,
+            "context": context,
             "acceptance_criteria": acceptance_criteria,
             "scope_boundaries": scope_boundaries,
             "checkpoint_triggers": checkpoint_triggers,
@@ -2147,18 +2242,13 @@ async def rka_submit_report(
     # v2.6.1 — additive `content` alias for `summary`.
     if summary is None and content is not None:
         summary = content
-    elif (
-        summary is not None and content is not None and summary != content
-    ):
+    elif summary is not None and content is not None and summary != content:
         raise ValueError(
             "rka_submit_report: pass either `summary` or `content` "
             "(additive alias), not both with different values"
         )
     if not summary:
-        raise ValueError(
-            "rka_submit_report: `summary` (or its alias `content`) is "
-            "required"
-        )
+        raise ValueError("rka_submit_report: `summary` (or its alias `content`) is required")
 
     body: dict = {
         # v2.6.1 — persist `summary` as a first-class field. Keep
@@ -2203,9 +2293,7 @@ async def rka_get_report(mission_id: str | None = None, *, project_id: str) -> s
             _raise_with_detail(r)
             missions = r.json()
             if not missions:
-                return json.dumps(
-                    {"report": None, "message": "No completed missions."}, indent=2
-                )
+                return json.dumps({"report": None, "message": "No completed missions."}, indent=2)
             r = await c.get(f"/api/missions/{missions[0]['id']}/report")
         _raise_with_detail(r)
         data = r.json()
@@ -2217,6 +2305,7 @@ async def rka_get_report(mission_id: str | None = None, *, project_id: str) -> s
 # ============================================================
 # Checkpoints
 # ============================================================
+
 
 @tool(category="checkpoint")
 async def rka_submit_checkpoint(
@@ -2263,22 +2352,27 @@ async def rka_submit_checkpoint(
         )
     if not description:
         raise ValueError(
-            "rka_submit_checkpoint: `description` (or its alias "
-            "`content`) is required"
+            "rka_submit_checkpoint: `description` (or its alias `content`) is required"
         )
 
     async with _client(project_id) as c:
         body = {
-            "mission_id": mission_id, "type": type, "description": description,
-            "task_reference": task_reference, "context": context,
-            "options": options, "recommendation": recommendation,
+            "mission_id": mission_id,
+            "type": type,
+            "description": description,
+            "task_reference": task_reference,
+            "context": context,
+            "options": options,
+            "recommendation": recommendation,
             "blocking": blocking,
         }
         r = await c.post("/api/checkpoints", json={k: v for k, v in body.items() if v is not None})
         _raise_with_detail(r)
         d = r.json()
         _session.checkpoints_raised.append(d["id"])
-        return f"Checkpoint {d['id']} created ({type}, {'blocking' if blocking else 'non-blocking'})"
+        return (
+            f"Checkpoint {d['id']} created ({type}, {'blocking' if blocking else 'non-blocking'})"
+        )
 
 
 @tool(tier="always_on", category="checkpoint")
@@ -2312,7 +2406,9 @@ async def rka_get_checkpoints(status: str = "open", *, project_id: str) -> str:
                             gate_status = res.get("verdict", "resolved")
                         except (json.JSONDecodeError, TypeError):
                             gate_status = "resolved"
-                    lines.append(f"{flag} {chk['id']} [Gate: {gate_label}] status={gate_status} ({n_deliverables} deliverables, {n_criteria} criteria)")
+                    lines.append(
+                        f"{flag} {chk['id']} [Gate: {gate_label}] status={gate_status} ({n_deliverables} deliverables, {n_criteria} criteria)"
+                    )
                 except (json.JSONDecodeError, TypeError):
                     lines.append(f"{flag} {chk['id']} [gate]: {desc[:300]}")
             else:
@@ -2341,8 +2437,10 @@ async def rka_resolve_checkpoint(
     """
     async with _client(project_id) as c:
         body = {
-            "resolution": resolution, "resolved_by": resolved_by,
-            "rationale": rationale, "create_decision": create_decision,
+            "resolution": resolution,
+            "resolved_by": resolved_by,
+            "rationale": rationale,
+            "create_decision": create_decision,
         }
         r = await c.put(f"/api/checkpoints/{id}/resolve", json=body)
         _raise_with_detail(r)
@@ -2375,13 +2473,15 @@ async def rka_create_gate(
     if gate_type not in valid_types:
         raise Exception(f"Invalid gate_type: {gate_type}. Must be one of {valid_types}")
 
-    description = json.dumps({
-        "gate_type": gate_type,
-        "deliverables": deliverables,
-        "pass_criteria": pass_criteria,
-        "assumptions_to_verify": assumptions_to_verify or [],
-        "status": "pending",
-    })
+    description = json.dumps(
+        {
+            "gate_type": gate_type,
+            "deliverables": deliverables,
+            "pass_criteria": pass_criteria,
+            "assumptions_to_verify": assumptions_to_verify or [],
+            "status": "pending",
+        }
+    )
 
     async with _client(project_id) as c:
         body = {
@@ -2431,25 +2531,28 @@ async def rka_evaluate_gate(
     if verdict not in valid_verdicts:
         raise Exception(f"Invalid verdict: {verdict}. Must be one of {valid_verdicts}")
 
-    resolution = json.dumps({
-        "verdict": verdict,
-        "notes": notes,
-        "assumption_status": assumption_status or {},
-        "evaluated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-    })
+    resolution = json.dumps(
+        {
+            "verdict": verdict,
+            "notes": notes,
+            "assumption_status": assumption_status or {},
+            "evaluated_at": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        }
+    )
 
     async with _client(project_id) as c:
-        r = await c.put(f"/api/checkpoints/{gate_id}/resolve", json={
-            "resolution": resolution,
-            "resolved_by": "brain",
-            "rationale": f"Gate verdict: {verdict}",
-        })
+        r = await c.put(
+            f"/api/checkpoints/{gate_id}/resolve",
+            json={
+                "resolution": resolution,
+                "resolved_by": "brain",
+                "rationale": f"Gate verdict: {verdict}",
+            },
+        )
         _raise_with_detail(r)
 
         # If any assumption invalidated, flag the mission's decision as stale
-        invalidated = [
-            k for k, v in (assumption_status or {}).items() if v == "invalidated"
-        ]
+        invalidated = [k for k, v in (assumption_status or {}).items() if v == "invalidated"]
         stale_targets = []
         if invalidated:
             # Get the checkpoint to find the mission
@@ -2464,12 +2567,15 @@ async def rka_evaluate_gate(
                         dec_id = mis.get("motivated_by_decision")
                         if dec_id:
                             for assumption in invalidated:
-                                flag_r = await c.post("/api/freshness/flag-stale", json={
-                                    "entity_id": dec_id,
-                                    "reason": f"Assumption invalidated at gate: {assumption}",
-                                    "staleness": "yellow",
-                                    "propagate": True,
-                                })
+                                flag_r = await c.post(
+                                    "/api/freshness/flag-stale",
+                                    json={
+                                        "entity_id": dec_id,
+                                        "reason": f"Assumption invalidated at gate: {assumption}",
+                                        "staleness": "yellow",
+                                        "propagate": True,
+                                    },
+                                )
                                 if flag_r.is_success:
                                     stale_targets.append(dec_id)
 
@@ -2478,16 +2584,21 @@ async def rka_evaluate_gate(
     lines = [f"{icon} Gate {gate_id} evaluated: {verdict.upper()}", f"  Notes: {notes}"]
     if assumption_status:
         for assumption, status in assumption_status.items():
-            status_icon = {"validated": "✓", "unvalidated": "?", "invalidated": "✗"}.get(status, "?")
+            status_icon = {"validated": "✓", "unvalidated": "?", "invalidated": "✗"}.get(
+                status, "?"
+            )
             lines.append(f"  [{status_icon}] {assumption}: {status}")
     if stale_targets:
-        lines.append(f"  ⚠️ Flagged stale due to invalidated assumptions: {', '.join(stale_targets)}")
+        lines.append(
+            f"  ⚠️ Flagged stale due to invalidated assumptions: {', '.join(stale_targets)}"
+        )
     return "\n".join(lines)
 
 
 # ============================================================
 # Retrieval & Search
 # ============================================================
+
 
 def _currency_marker(hit: dict) -> str:
     """Render a search hit's currency as text, or empty when it is current.
@@ -2553,7 +2664,9 @@ async def rka_search(
                 if backlog.get("total_items", 0) > 0:
                     top = backlog.get("top_categories") or []
                     top_str = ", ".join(f"{c['name']} {c['count']}" for c in top)
-                    backlog_line = f"\n\nMaintenance: {backlog['total_items']} items (top: {top_str})"
+                    backlog_line = (
+                        f"\n\nMaintenance: {backlog['total_items']} items (top: {top_str})"
+                    )
         except Exception:
             pass
 
@@ -2575,8 +2688,7 @@ async def rka_search(
         lines = []
         for res in results:
             lines.append(
-                f"[{res['entity_type']}] {res['entity_id']}: {res['title']}"
-                f"{_currency_marker(res)}"
+                f"[{res['entity_type']}] {res['entity_id']}: {res['title']}{_currency_marker(res)}"
             )
             if res.get("snippet"):
                 lines.append(f"  {res['snippet'][:500]}")
@@ -2609,11 +2721,13 @@ async def rka_get(
     }
     endpoint = endpoint_map.get(prefix)
     if not endpoint:
-        return error_result({
-            "error": "unknown_id_prefix",
-            "message": f"Unknown ID prefix '{prefix}'.",
-            "expected": ["jrn_", "dec_", "lit_", "clm_", "ecl_", "mis_", "chk_"],
-        })
+        return error_result(
+            {
+                "error": "unknown_id_prefix",
+                "message": f"Unknown ID prefix '{prefix}'.",
+                "expected": ["jrn_", "dec_", "lit_", "clm_", "ecl_", "mis_", "chk_"],
+            }
+        )
     params = {}
     if prefix == "ecl":
         params["include_claims"] = "true"
@@ -2630,14 +2744,16 @@ async def rka_get(
                 if len(cl.get("content", "")) > 100:
                     content += "…"
                 v = "✓" if cl.get("verified") else "○"
-                claim_summaries.append({
-                    "id": cl["id"],
-                    "type": cl.get("claim_type"),
-                    "confidence": cl.get("confidence"),
-                    "verified": v,
-                    "evidence_status": cl.get("evidence_status", "unassessed"),
-                    "content": content,
-                })
+                claim_summaries.append(
+                    {
+                        "id": cl["id"],
+                        "type": cl.get("claim_type"),
+                        "confidence": cl.get("confidence"),
+                        "verified": v,
+                        "evidence_status": cl.get("evidence_status", "unassessed"),
+                        "content": content,
+                    }
+                )
             data["claims"] = claim_summaries
         return json.dumps(data, indent=2, default=str)
 
@@ -2783,15 +2899,20 @@ async def rka_get_journal(
         lines = []
         for e in entries:
             pi_marker = " [PI]" if e.get("source") == "pi" else ""
-            lines.append(f"{e['id']} [{e['type']}]{pi_marker} ({e['confidence']}) {e['content'][:500]}")
+            lines.append(
+                f"{e['id']} [{e['type']}]{pi_marker} ({e['confidence']}) {e['content'][:500]}"
+            )
             if len(e["content"]) > 500:
-                lines.append(f"  [truncated] Full record: entity(id='{e['id']}', project_id='{project_id}')")
+                lines.append(
+                    f"  [truncated] Full record: entity(id='{e['id']}', project_id='{project_id}')"
+                )
         return "\n".join(lines)
 
 
 # ============================================================
 # Project Selection
 # ============================================================
+
 
 @tool(category="core")
 async def rka_portfolio_overview(active_only: bool = False, active_days: int = 30) -> str:
@@ -2884,7 +3005,7 @@ async def rka_set_project(project_id: str) -> str:
 
     return (
         f"**Deprecation notice:** rka_set_project is a no-op in v2.6+.\n\n"
-        f"Project `{resolved_id}` exists. Pass `project_id=\"{resolved_id}\"` "
+        f'Project `{resolved_id}` exists. Pass `project_id="{resolved_id}"` '
         f"to every subsequent rka_* tool call explicitly. There is no longer "
         f"an 'active project' concept at the MCP layer — each call is "
         f"project-scoped via its required `project_id` kwarg."
@@ -2915,7 +3036,7 @@ async def rka_create_project(
 
     return (
         f"Created project **{project['name']}** (`{project['id']}`).\n\n"
-        f"Pass `project_id=\"{project['id']}\"` to every subsequent rka_* "
+        f'Pass `project_id="{project["id"]}"` to every subsequent rka_* '
         f"tool call to operate on this project. There is no 'active project' "
         f"concept at the MCP layer in v2.6+."
     )
@@ -2924,6 +3045,7 @@ async def rka_create_project(
 # ============================================================
 # Project State
 # ============================================================
+
 
 @tool(tier="always_on", category="core")
 async def rka_get_status(*, project_id: str) -> str:
@@ -3006,7 +3128,11 @@ async def rka_get_status(*, project_id: str) -> str:
             llm = caps["llm"] or {}
             if not isinstance(llm, dict):
                 llm = {}
-            llm_status = "✓ available" if llm.get("available") else f"✗ unavailable ({llm.get('reason_unavailable') or 'unknown'})"
+            llm_status = (
+                "✓ available"
+                if llm.get("available")
+                else f"✗ unavailable ({llm.get('reason_unavailable') or 'unknown'})"
+            )
             lines.append(f"  llm:       {llm_status}")
 
         return "\n".join(lines)
@@ -3038,9 +3164,7 @@ async def rka_update_status(
     # v2.6.1 — additive `content` alias for `summary`.
     if summary is None and content is not None:
         summary = content
-    elif (
-        summary is not None and content is not None and summary != content
-    ):
+    elif summary is not None and content is not None and summary != content:
         raise ValueError(
             "rka_update_status: pass either `summary` or `content` "
             "(additive alias), not both with different values"
@@ -3048,8 +3172,10 @@ async def rka_update_status(
 
     async with _client(project_id) as c:
         body = {
-            "current_phase": current_phase, "summary": summary,
-            "blockers": blockers, "metrics": metrics,
+            "current_phase": current_phase,
+            "summary": summary,
+            "blockers": blockers,
+            "metrics": metrics,
         }
         r = await c.put("/api/status", json={k: v for k, v in body.items() if v is not None})
         _raise_with_detail(r)
@@ -3063,6 +3189,7 @@ async def rka_update_status(
 # ============================================================
 # Academic / Import Tools
 # ============================================================
+
 
 @tool(category="literature")
 async def rka_import_bibtex(
@@ -3099,7 +3226,9 @@ async def rka_import_bibtex(
         if errors:
             lines.append(f"  ❌ Errors: {len(errors)}")
             for error in errors[:5]:
-                lines.append(f"  - {error.get('title', 'BibTeX input')}: {error.get('error', 'Import failed')}")
+                lines.append(
+                    f"  - {error.get('title', 'BibTeX input')}: {error.get('error', 'Import failed')}"
+                )
         for item in imported[:10]:
             lines.append(f"  + {item['id']}: {item['title']}")
         return "\n".join(lines)
@@ -3217,21 +3346,30 @@ async def rka_ingest_document(
     """
     async with _client(project_id) as c:
         body = {
-            "content": content, "source": source,
-            "default_type": default_type, "phase": phase,
-            "tags": tags, "related_literature": related_literature,
+            "content": content,
+            "source": source,
+            "default_type": default_type,
+            "phase": phase,
+            "tags": tags,
+            "related_literature": related_literature,
             "related_decisions": related_decisions,
             "related_mission": related_mission,
             "split_by_headings": split_by_headings,
         }
-        r = await c.post("/api/ingest/document", json={k: v for k, v in body.items() if v is not None})
+        r = await c.post(
+            "/api/ingest/document", json={k: v for k, v in body.items() if v is not None}
+        )
         _raise_with_detail(r)
         data = r.json()
         created = data.get("created", [])
         errors = data.get("errors", [])
-        lines = [f"Ingested document: {len(created)} entries created from {data.get('total_sections', 0)} sections"]
+        lines = [
+            f"Ingested document: {len(created)} entries created from {data.get('total_sections', 0)} sections"
+        ]
         for item in created:
-            lines.append(f"  + {item['id']} [{item['type']}] {item['heading']} ({item['length']} chars)")
+            lines.append(
+                f"  + {item['id']} [{item['type']}] {item['heading']} ({item['length']} chars)"
+            )
         if errors:
             lines.append(f"\n❌ {len(errors)} errors:")
             for err in errors:
@@ -3242,6 +3380,7 @@ async def rka_ingest_document(
 # ============================================================
 # Export
 # ============================================================
+
 
 @tool(category="session")
 async def rka_export(format: str = "markdown", scope: str = "state", *, project_id: str) -> str:
@@ -3288,6 +3427,7 @@ async def rka_export(format: str = "markdown", scope: str = "state", *, project_
 # ============================================================
 # Phase 2: Context, Summarization, Eviction
 # ============================================================
+
 
 @tool(tier="always_on", category="core")
 async def rka_get_context(
@@ -3396,7 +3536,9 @@ async def rka_eviction_sweep(dry_run: bool = True, *, project_id: str) -> str:
         if not proposed:
             return "No entries proposed for eviction. Knowledge base is clean."
 
-        lines = [f"{'[DRY RUN] ' if data.get('dry_run') else ''}Eviction Proposal: {len(proposed)} entries"]
+        lines = [
+            f"{'[DRY RUN] ' if data.get('dry_run') else ''}Eviction Proposal: {len(proposed)} entries"
+        ]
         for item in proposed:
             lines.append(f"  [{item['entity_type']}] {item['entity_id']}: {item['title']}")
             lines.append(f"    Reason: {item['reason']}")
@@ -3406,6 +3548,7 @@ async def rka_eviction_sweep(dry_run: bool = True, *, project_id: str) -> str:
 # ============================================================
 # Academic Search (Semantic Scholar + arXiv)
 # ============================================================
+
 
 @tool(category="literature")
 async def rka_search_semantic_scholar(
@@ -3439,6 +3582,7 @@ async def rka_search_semantic_scholar(
         params["year"] = f"{year_min}-"
 
     import os
+
     headers: dict[str, str] = {}
     s2_key = os.environ.get("SEMANTIC_SCHOLAR_API_KEY")
     if s2_key:
@@ -3465,9 +3609,7 @@ async def rka_search_semantic_scholar(
     # v2.7.0a2 Decision 2 (Option C): import_top_n caps the slice of
     # results that get imported when add_to_library=True. None means
     # "import all returned"; the listing itself is always full-length.
-    to_import = (
-        papers[:import_top_n] if (add_to_library and import_top_n is not None) else papers
-    )
+    to_import = papers[:import_top_n] if (add_to_library and import_top_n is not None) else papers
     import_set = {id(p) for p in to_import}
 
     for p in papers:
@@ -3498,7 +3640,9 @@ async def rka_search_semantic_scholar(
                         "abstract": p.get("abstract"),
                         "added_by": "import",
                     }
-                    resp = await c.post("/api/literature", json={k: v for k, v in body.items() if v is not None})
+                    resp = await c.post(
+                        "/api/literature", json={k: v for k, v in body.items() if v is not None}
+                    )
                     if resp.status_code == 201:
                         lit_id = resp.json()["id"]
                         added_ids.append(lit_id)
@@ -3543,9 +3687,7 @@ async def rka_search_arxiv(
     if year_min:
         # arXiv search uses YYYYMMDDHHMM format; year-floor of Jan 1 covers
         # the whole year. Boolean AND joins to the free-text query.
-        search_query = (
-            f"({search_query})+AND+submittedDate:[{year_min}01010000+TO+*]"
-        )
+        search_query = f"({search_query})+AND+submittedDate:[{year_min}01010000+TO+*]"
 
     params = {
         "search_query": search_query,
@@ -3564,6 +3706,7 @@ async def rka_search_arxiv(
 
     # Parse Atom XML (lightweight, no external dep)
     import re
+
     entries = re.findall(r"<entry>(.*?)</entry>", xml_text, re.DOTALL)
     if not entries:
         return f"No arXiv results for '{query}'"
@@ -3575,9 +3718,7 @@ async def rka_search_arxiv(
     # results that get imported when add_to_library=True. None = import
     # all returned. The listing itself remains full-length.
     to_import_entries = (
-        entries[:import_top_n]
-        if (add_to_library and import_top_n is not None)
-        else entries
+        entries[:import_top_n] if (add_to_library and import_top_n is not None) else entries
     )
     import_xml_set = set(to_import_entries)
 
@@ -3617,7 +3758,9 @@ async def rka_search_arxiv(
                         "abstract": summary,
                         "added_by": "import",
                     }
-                    resp = await c.post("/api/literature", json={k: v for k, v in body.items() if v is not None})
+                    resp = await c.post(
+                        "/api/literature", json={k: v for k, v in body.items() if v is not None}
+                    )
                     if resp.status_code == 201:
                         lit_id = resp.json()["id"]
                         added_ids.append(lit_id)
@@ -3634,6 +3777,7 @@ async def rka_search_arxiv(
 def _xml_text(xml: str, tag: str) -> str:
     """Extract text from first occurrence of <tag>...</tag>."""
     import re
+
     m = re.search(rf"<{tag}[^>]*>(.*?)</{tag}>", xml, re.DOTALL)
     return m.group(1).strip() if m else ""
 
@@ -3675,10 +3819,12 @@ async def rka_scan_workspace_tree(
 
     import stat
     from rka.infra.file_access import FileAccessPolicy, ScanBudget, scan_slot
+
     policy = FileAccessPolicy.host()
     root = policy.directory(folder_path)
 
     from rka.services.classify import DEFAULT_IGNORES
+
     ignores = set(DEFAULT_IGNORES)
 
     def _tree() -> list[dict]:
@@ -3713,20 +3859,25 @@ async def rka_scan_workspace_tree(
                             info = entry.stat(follow_symlinks=False)
                         except OSError:
                             continue
-                        if stat.S_ISLNK(info.st_mode) or getattr(info, "st_file_attributes", 0) & 0x400:
+                        if (
+                            stat.S_ISLNK(info.st_mode)
+                            or getattr(info, "st_file_attributes", 0) & 0x400
+                        ):
                             continue
                         if stat.S_ISDIR(info.st_mode):
                             if depth < max_depth:
                                 subdirs.append(_scan_dir(dirpath / entry.name, depth + 1))
                             else:
-                                subdirs.append({
-                                    "name": entry.name,
-                                    "path": str(dirpath / entry.name),
-                                    "depth": depth + 1,
-                                    "file_count": "?",
-                                    "size_mb": "?",
-                                    "subdirs": [],
-                                })
+                                subdirs.append(
+                                    {
+                                        "name": entry.name,
+                                        "path": str(dirpath / entry.name),
+                                        "depth": depth + 1,
+                                        "file_count": "?",
+                                        "size_mb": "?",
+                                        "subdirs": [],
+                                    }
+                                )
                         elif stat.S_ISREG(info.st_mode):
                             budget.files += 1
                             file_count += 1
@@ -3808,6 +3959,7 @@ async def rka_scan_workspace(
     from rka.services.classify import DEFAULT_IGNORES
 
     from rka.infra.file_access import FileAccessPolicy
+
     policy = FileAccessPolicy.host()
     root = policy.directory(folder_path)
 
@@ -3816,8 +3968,13 @@ async def rka_scan_workspace(
     max_bytes = int(max_file_size_mb * 1024 * 1024)
 
     from rka.services.host_workspace import scan_host_files
+
     all_host_files, walk_budget = await asyncio.to_thread(
-        scan_host_files, policy, root, ignores=ignores, max_bytes=max_bytes,
+        scan_host_files,
+        policy,
+        root,
+        ignores=ignores,
+        max_bytes=max_bytes,
     )
     walk_timed_out = bool(walk_budget.stopped)
     walk_timeout_reason = walk_budget.stopped
@@ -3843,6 +4000,7 @@ async def rka_scan_workspace(
 
     # Build a summary from ALL files (not just the sent subset)
     from collections import Counter
+
     cat_counts = Counter(f["category"] for f in all_host_files)
     target_counts = Counter(f["ingestion_target"] for f in all_host_files)
     total_size = sum(f["size_bytes"] for f in all_host_files)
@@ -3938,14 +4096,24 @@ async def rka_bootstrap_workspace(
 
     # Step 1: Host-side scan (same logic as rka_scan_workspace)
     from rka.infra.file_access import FileAccessError, FileAccessPolicy, ScanBudget
+
     policy = FileAccessPolicy.host()
     root = policy.directory(folder_path)
 
-    from rka.services.host_workspace import scan_host_files, validate_host_manifest, read_host_content
+    from rka.services.host_workspace import (
+        scan_host_files,
+        validate_host_manifest,
+        read_host_content,
+    )
+
     ignores = set(DEFAULT_IGNORES)
     host_files, scan_budget = await asyncio.to_thread(
-        scan_host_files, policy, root, ignores=ignores,
-        max_bytes=policy.max_bytes, skip_files=skip_files or [],
+        scan_host_files,
+        policy,
+        root,
+        ignores=ignores,
+        max_bytes=policy.max_bytes,
+        skip_files=skip_files or [],
     )
 
     # Get a scan manifest from the server (dedup + scan_id)
@@ -3985,27 +4153,40 @@ async def rka_bootstrap_workspace(
         target = sf.get("ingestion_target", "skip")
 
         if dry_run:
-            result_items.append({
-                "relative_path": rel,
-                "category": cat,
-                "ingestion_target": target,
-                "success": True,
-                "entity_ids": [],
-                "entity_count": 0,
-            })
+            result_items.append(
+                {
+                    "relative_path": rel,
+                    "category": cat,
+                    "ingestion_target": target,
+                    "success": True,
+                    "entity_ids": [],
+                    "entity_count": 0,
+                }
+            )
             total_created += 1
             continue
 
         try:
             content, content_type, metadata = await asyncio.to_thread(
-                read_host_content, policy, root, sf, read_budget,
+                read_host_content,
+                policy,
+                root,
+                sf,
+                read_budget,
             )
         except FileAccessError as exc:
             total_errors += 1
-            result_items.append({
-                "relative_path": rel, "category": cat, "ingestion_target": target,
-                "success": False, "error": str(exc), "entity_ids": [], "entity_count": 0,
-            })
+            result_items.append(
+                {
+                    "relative_path": rel,
+                    "category": cat,
+                    "ingestion_target": target,
+                    "success": False,
+                    "error": str(exc),
+                    "entity_ids": [],
+                    "entity_count": 0,
+                }
+            )
             continue
 
         async with _client(project_id) as c:
@@ -4028,7 +4209,8 @@ async def rka_bootstrap_workspace(
             try:
                 r = await c.post(
                     "/api/workspace/ingest/with-content",
-                    json=ingest_body, timeout=60.0,
+                    json=ingest_body,
+                    timeout=60.0,
                 )
                 _raise_with_detail(r)
                 ingest_result = r.json()
@@ -4042,15 +4224,17 @@ async def rka_bootstrap_workspace(
                     total_errors += 1
             except Exception as exc:
                 total_errors += 1
-                result_items.append({
-                    "relative_path": rel,
-                    "category": cat,
-                    "ingestion_target": target,
-                    "success": False,
-                    "error": str(exc)[:200],
-                    "entity_ids": [],
-                    "entity_count": 0,
-                })
+                result_items.append(
+                    {
+                        "relative_path": rel,
+                        "category": cat,
+                        "ingestion_target": target,
+                        "success": False,
+                        "error": str(exc)[:200],
+                        "entity_ids": [],
+                        "entity_count": 0,
+                    }
+                )
 
     result = {
         "scan_id": scan_id,
@@ -4151,6 +4335,7 @@ async def rka_review_bootstrap(scan_id: str, *, project_id: str) -> str:
 # Graph & Research Map
 # ============================================================
 
+
 @tool(category="graph")
 async def rka_get_graph(
     include_types: str | None = None,
@@ -4180,11 +4365,15 @@ async def rka_get_graph(
         return (
             f"Knowledge graph: {len(d['nodes'])} nodes, {len(d['edges'])} edges\n\n"
             f"Nodes by type:\n"
-            + "\n".join(f"  {t}: {sum(1 for n in d['nodes'] if n['type'] == t)}"
-                       for t in sorted(set(n['type'] for n in d['nodes'])))
+            + "\n".join(
+                f"  {t}: {sum(1 for n in d['nodes'] if n['type'] == t)}"
+                for t in sorted(set(n["type"] for n in d["nodes"]))
+            )
             + "\n\nEdges by type:\n"
-            + "\n".join(f"  {t}: {sum(1 for e in d['edges'] if e['link_type'] == t)}"
-                       for t in sorted(set(e['link_type'] for e in d['edges'])))
+            + "\n".join(
+                f"  {t}: {sum(1 for e in d['edges'] if e['link_type'] == t)}"
+                for t in sorted(set(e["link_type"] for e in d["edges"]))
+            )
         )
 
 
@@ -4212,7 +4401,6 @@ async def rka_get_ego_graph(entity_id: str, depth: int = 1, *, project_id: str) 
         return "\n".join(lines)
 
 
-
 @tool(category="graph")
 async def rka_graph_stats(*, project_id: str) -> str:
     """Get knowledge graph statistics: entity counts, edge counts by type."""
@@ -4234,6 +4422,7 @@ async def rka_graph_stats(*, project_id: str) -> str:
 # Summaries & QA (NotebookLM-style)
 # ============================================================
 
+
 @tool(category="session")
 async def rka_generate_summary(
     scope_type: str = "project",
@@ -4253,16 +4442,21 @@ async def rka_generate_summary(
         granularity: Detail level — one_line | paragraph | narrative
     """
     async with _client(project_id) as c:
-        r = await c.post("/api/summaries/generate", json={
-            "scope_type": scope_type,
-            "scope_id": scope_id,
-            "granularity": granularity,
-        })
+        r = await c.post(
+            "/api/summaries/generate",
+            json={
+                "scope_type": scope_type,
+                "scope_id": scope_id,
+                "granularity": granularity,
+            },
+        )
         _raise_with_detail(r)
         d = r.json()
         if "error" in d:
             return f"Summary generation failed: {d['error']}"
-        lines = [f"Summary ({d.get('granularity', granularity)}) — confidence: {d.get('confidence', '?')}\n"]
+        lines = [
+            f"Summary ({d.get('granularity', granularity)}) — confidence: {d.get('confidence', '?')}\n"
+        ]
         if d.get("one_line"):
             lines.append(f"One-line: {d['one_line']}\n")
         if d.get("paragraph"):
@@ -4276,7 +4470,9 @@ async def rka_generate_summary(
         if d.get("sources"):
             lines.append(f"\nSources cited: {len(d['sources'])}")
             for s in d["sources"][:5]:
-                lines.append(f"  [{s['entity_type']}:{s['entity_id']}] {s.get('excerpt', '')[:300]}")
+                lines.append(
+                    f"  [{s['entity_type']}:{s['entity_id']}] {s.get('excerpt', '')[:300]}"
+                )
         return "\n".join(lines)
 
 
@@ -4301,12 +4497,15 @@ async def rka_ask(
         scope_id: Optional scope ID
     """
     async with _client(project_id) as c:
-        r = await c.post("/api/qa/ask", json={
-            "question": question,
-            "session_id": session_id,
-            "scope_type": scope_type,
-            "scope_id": scope_id,
-        })
+        r = await c.post(
+            "/api/qa/ask",
+            json={
+                "question": question,
+                "session_id": session_id,
+                "scope_type": scope_type,
+                "scope_id": scope_id,
+            },
+        )
         _raise_with_detail(r)
         d = r.json()
         if "error" in d:
@@ -4318,7 +4517,9 @@ async def rka_ask(
         if d.get("sources"):
             lines.append(f"\n\nSources ({len(d['sources'])}):")
             for i, s in enumerate(d["sources"]):
-                lines.append(f"  [{i}] [{s['entity_type']}:{s['entity_id']}] \"{s.get('excerpt', '')[:300]}\"")
+                lines.append(
+                    f'  [{i}] [{s["entity_type"]}:{s["entity_id"]}] "{s.get("excerpt", "")[:300]}"'
+                )
         if d.get("followups"):
             lines.append("\nSuggested follow-ups:")
             for f in d["followups"]:
@@ -4330,6 +4531,7 @@ async def rka_ask(
 # ============================================================
 # Session State
 # ============================================================
+
 
 @tool(category="session")
 async def rka_session_digest(*, project_id: str) -> str:
@@ -4441,6 +4643,7 @@ async def rka_generate_claude_md(
 # v2.0: Research Map, Claims, Provenance, Review Queue
 # ============================================================
 
+
 @tool(category="claims")
 async def rka_list_clusters(
     research_question_id: str | None = None,
@@ -4498,29 +4701,41 @@ async def rka_get_research_map(*, project_id: str) -> str:
     data = r.json()
     lines = []
     summary = data.get("summary", {})
-    lines.append(f"Research Map: {summary.get('total_rqs', 0)} RQs, "
-                 f"{summary.get('total_clusters', 0)} clusters, "
-                 f"{summary.get('total_claims', 0)} claims")
-    lines.append(f"Gaps: {summary.get('total_gaps', 0)} | "
-                 f"Contradictions: {summary.get('total_contradictions', 0)} | "
-                 f"Pending review: {summary.get('pending_review', 0)}")
+    lines.append(
+        f"Research Map: {summary.get('total_rqs', 0)} RQs, "
+        f"{summary.get('total_clusters', 0)} clusters, "
+        f"{summary.get('total_claims', 0)} claims"
+    )
+    lines.append(
+        f"Gaps: {summary.get('total_gaps', 0)} | "
+        f"Contradictions: {summary.get('total_contradictions', 0)} | "
+        f"Pending review: {summary.get('pending_review', 0)}"
+    )
     lines.append("")
     for rq in data.get("research_questions", []):
         rq_status_icons = {
-            "open": "●", "active": "●", "partially_answered": "◐",
-            "answered": "✓", "reframed": "↻", "closed": "○",
+            "open": "●",
+            "active": "●",
+            "partially_answered": "◐",
+            "answered": "✓",
+            "reframed": "↻",
+            "closed": "○",
         }
         status_icon = rq_status_icons.get(rq.get("status", ""), "●")
         total_claims = rq.get("total_claims", 0)
         cluster_count = rq.get("cluster_count", 0)
         lines.append(f"{status_icon} [{rq['id']}] {rq['question']}")
-        lines.append(f"  {cluster_count} clusters, {total_claims} claims, "
-                     f"{rq.get('gap_count', 0)} gaps, "
-                     f"{rq.get('contradiction_count', 0)} contradictions")
+        lines.append(
+            f"  {cluster_count} clusters, {total_claims} claims, "
+            f"{rq.get('gap_count', 0)} gaps, "
+            f"{rq.get('contradiction_count', 0)} contradictions"
+        )
         clusters = rq.get("clusters", [])
         max_shown = 10
         for i, cl in enumerate(clusters[:max_shown]):
-            connector = "└─" if i == len(clusters[:max_shown]) - 1 and len(clusters) <= max_shown else "├─"
+            connector = (
+                "└─" if i == len(clusters[:max_shown]) - 1 and len(clusters) <= max_shown else "├─"
+            )
             staleness_icon = {"green": "🟢", "yellow": "🟡", "red": "🔴"}.get(
                 cl.get("staleness", "green"), "🟢"
             )
@@ -4534,8 +4749,10 @@ async def rka_get_research_map(*, project_id: str) -> str:
     if unassigned:
         lines.append(f"\nUnassigned clusters: {len(unassigned)}")
         for uc in unassigned[:5]:
-            lines.append(f"  - [{uc.get('confidence', '?')}] {uc['label']} "
-                         f"({uc.get('claim_count', 0)} claims) — {uc['id']}{_currency_marker(uc)}")
+            lines.append(
+                f"  - [{uc.get('confidence', '?')}] {uc['label']} "
+                f"({uc.get('claim_count', 0)} claims) — {uc['id']}{_currency_marker(uc)}"
+            )
         if len(unassigned) > 5:
             lines.append(f"  ... ({len(unassigned) - 5} more)")
     return "\n".join(lines)
@@ -4591,8 +4808,10 @@ async def rka_get_claims(
         evidence = cl.get("evidence_status", "unassessed")
         contradiction_state = cl.get("contradicted")
         contradicted = (
-            "yes" if contradiction_state is True
-            else "no" if contradiction_state is False
+            "yes"
+            if contradiction_state is True
+            else "no"
+            if contradiction_state is False
             else "unknown"
         )
         s = " [STALE]" if cl.get("stale") else _currency_marker(cl)
@@ -4725,6 +4944,7 @@ async def rka_get_sources(
 def _read_registered_source_file(filepath: str) -> tuple[str, str, str]:
     """Read bounded host-local bytes only beneath operator-configured roots."""
     from rka.infra.file_access import FileAccessPolicy
+
     raw_limit = os.environ.get("RKA_REGISTERED_SOURCE_MAX_BYTES", str(50 * 1024 * 1024))
     try:
         max_bytes = int(raw_limit)
@@ -4775,9 +4995,7 @@ async def rka_register_source(
             expected_content_hash is not None
             and expected_content_hash.strip().lower() != actual_hash
         ):
-            raise ValueError(
-                "source content hash does not match expected_content_hash"
-            )
+            raise ValueError("source content hash does not match expected_content_hash")
         expected_content_hash = actual_hash
         filepath = None
     payload = _strip_none(
@@ -4991,9 +5209,7 @@ async def rka_get_experiment_observations(
     """List immutable observations or fetch evidence/review lineage for one."""
     async with _client(project_id) as c:
         if observation_id:
-            response = await c.get(
-                f"/api/experiment-observations/{observation_id}"
-            )
+            response = await c.get(f"/api/experiment-observations/{observation_id}")
         else:
             response = await c.get(
                 "/api/experiment-observations",
@@ -5120,10 +5336,15 @@ async def rka_get_execution_audits(
         else:
             response = await c.get(
                 "/api/execution-audits",
-                params=_strip_none({
-                    "target_type": target_type, "target_id": target_id,
-                    "verdict": verdict, "limit": limit, "offset": offset,
-                }),
+                params=_strip_none(
+                    {
+                        "target_type": target_type,
+                        "target_id": target_id,
+                        "verdict": verdict,
+                        "limit": limit,
+                        "offset": offset,
+                    }
+                ),
             )
         _raise_with_detail(response)
     return json.dumps(response.json(), indent=2)
@@ -5221,9 +5442,7 @@ async def rka_get_planning_argument_workflow(
 ) -> str:
     """Read deterministic seed-to-contribution guidance for one branch."""
     async with _client(project_id) as c:
-        response = await c.get(
-            f"/api/planning/branches/{branch_id}/argument-workflow"
-        )
+        response = await c.get(f"/api/planning/branches/{branch_id}/argument-workflow")
         _raise_with_detail(response)
     return json.dumps(response.json(), indent=2)
 
@@ -5249,9 +5468,7 @@ async def rka_get_planning_evaluation_workflow(
 ) -> str:
     """Resolve exact claim, experiment, observation, and locator readiness."""
     async with _client(project_id) as c:
-        response = await c.get(
-            f"/api/planning/branches/{branch_id}/evaluation-workflow"
-        )
+        response = await c.get(f"/api/planning/branches/{branch_id}/evaluation-workflow")
         _raise_with_detail(response)
     return json.dumps(response.json(), indent=2)
 
@@ -5264,9 +5481,7 @@ async def rka_get_planning_evaluation_events(
 ) -> str:
     """Read immutable mission and result-unit lineage for an evaluation branch."""
     async with _client(project_id) as c:
-        response = await c.get(
-            f"/api/planning/branches/{branch_id}/evaluation-events"
-        )
+        response = await c.get(f"/api/planning/branches/{branch_id}/evaluation-events")
         _raise_with_detail(response)
     return json.dumps(response.json(), indent=2)
 
@@ -5500,9 +5715,7 @@ async def rka_reject_semantic_patch_proposal(
 async def rka_generate_lm_studio_semantic_patch(payload: dict, *, project_id: str) -> str:
     """Ask configured local LM Studio for a proposal; never auto-apply it."""
     async with _client(project_id) as c:
-        response = await c.post(
-            "/api/semantic-patches/providers/lm-studio/proposals", json=payload
-        )
+        response = await c.post("/api/semantic-patches/providers/lm-studio/proposals", json=payload)
         _raise_with_detail(response)
     return json.dumps(response.json(), indent=2)
 
@@ -5559,23 +5772,27 @@ async def rka_extract_claims(
     """
     created = []
     if any(cl.get("cluster_id") for cl in claims):
-        return error_result({
+        return error_result(
+            {
                 "error": "candidate_not_claim",
                 "message": (
                     "cluster_id cannot be assigned during interpretation staging; "
                     "promote the candidate, then assign the resulting clm_ id"
                 ),
-            })
+            }
+        )
     async with _client(project_id) as c:
         for cl in claims:
             claim_type = cl["claim_type"]
             start = cl.get("source_offset_start")
             statement = cl.get("content") or cl.get("text")
             if not statement or not str(statement).strip():
-                return error_result({
+                return error_result(
+                    {
                         "error": "missing_field",
                         "message": "each extract_claims item requires non-empty text or content",
-                    })
+                    }
+                )
             statement = str(statement).strip()
             epistemic_kind = cl.get("epistemic_kind") or {
                 "hypothesis": "hypothesis",
@@ -5655,22 +5872,28 @@ async def _attempt_writes(steps: list[tuple[dict, Any]]) -> list[dict]:
         try:
             response = await send()
         except httpx.RequestError as exc:
-            outcomes.append({
-                **ident, "outcome": "unknown", "status_code": None,
-                "error": type(exc).__name__,
-            })
+            outcomes.append(
+                {
+                    **ident,
+                    "outcome": "unknown",
+                    "status_code": None,
+                    "error": type(exc).__name__,
+                }
+            )
             outcomes.extend(
                 {**later, "outcome": "not_attempted", "status_code": None}
-                for later, _ in steps[index + 1:]
+                for later, _ in steps[index + 1 :]
             )
             break
-        outcomes.append({
-            **ident,
-            "outcome": "applied" if response.is_success else (
-                "unknown" if response.is_server_error else "rejected"
-            ),
-            "status_code": response.status_code,
-        })
+        outcomes.append(
+            {
+                **ident,
+                "outcome": "applied"
+                if response.is_success
+                else ("unknown" if response.is_server_error else "rejected"),
+                "status_code": response.status_code,
+            }
+        )
     return outcomes
 
 
@@ -5682,16 +5905,20 @@ def _raise_incomplete_write(error: str, outcomes: list[dict], **context: Any) ->
     """
     errors = [item for item in outcomes if item["outcome"] != "applied"]
     if errors:
-        raise ToolError(json.dumps({
-            "error": error,
-            **context,
-            "outcomes": outcomes,
-            "errors": errors,
-            "retry_guidance": (
-                "Earlier acknowledged writes were not undone. Reconcile each "
-                "outcome before retrying; an unknown outcome may have committed."
-            ),
-        }))
+        raise ToolError(
+            json.dumps(
+                {
+                    "error": error,
+                    **context,
+                    "outcomes": outcomes,
+                    "errors": errors,
+                    "retry_guidance": (
+                        "Earlier acknowledged writes were not undone. Reconcile each "
+                        "outcome before retrying; an unknown outcome may have committed."
+                    ),
+                }
+            )
+        )
 
 
 async def _assign_cluster_claims(client, cluster_id: str, claim_ids: list[str]) -> list[dict]:
@@ -5699,35 +5926,53 @@ async def _assign_cluster_claims(client, cluster_id: str, claim_ids: list[str]) 
     outcomes = []
     for index, claim_id in enumerate(claim_ids):
         try:
-            response = await client.post("/api/claims/edges", json={
-                "source_claim_id": claim_id,
-                "cluster_id": cluster_id,
-                "relation": "member_of",
-                "confidence": 0.5,
-            })
+            response = await client.post(
+                "/api/claims/edges",
+                json={
+                    "source_claim_id": claim_id,
+                    "cluster_id": cluster_id,
+                    "relation": "member_of",
+                    "confidence": 0.5,
+                },
+            )
         except httpx.RequestError as exc:
-            outcomes.append({
-                "claim_id": claim_id, "stage": "claim_assignment",
-                "outcome": "unknown", "status_code": None,
-                "error": type(exc).__name__,
-            })
-            outcomes.extend({
-                "claim_id": remaining, "stage": "claim_assignment",
-                "outcome": "not_attempted", "status_code": None,
-            } for remaining in claim_ids[index + 1:])
+            outcomes.append(
+                {
+                    "claim_id": claim_id,
+                    "stage": "claim_assignment",
+                    "outcome": "unknown",
+                    "status_code": None,
+                    "error": type(exc).__name__,
+                }
+            )
+            outcomes.extend(
+                {
+                    "claim_id": remaining,
+                    "stage": "claim_assignment",
+                    "outcome": "not_attempted",
+                    "status_code": None,
+                }
+                for remaining in claim_ids[index + 1 :]
+            )
             break
-        outcomes.append({
-            "claim_id": claim_id, "stage": "claim_assignment",
-            "outcome": "assigned" if response.is_success else (
-                "unknown" if response.is_server_error else "rejected"
-            ),
-            "status_code": response.status_code,
-        })
+        outcomes.append(
+            {
+                "claim_id": claim_id,
+                "stage": "claim_assignment",
+                "outcome": "assigned"
+                if response.is_success
+                else ("unknown" if response.is_server_error else "rejected"),
+                "status_code": response.status_code,
+            }
+        )
     return outcomes
 
 
 def _raise_cluster_write_failure(
-    cluster_id: str, outcomes: list[dict], *, cluster_created: bool = False,
+    cluster_id: str,
+    outcomes: list[dict],
+    *,
+    cluster_created: bool = False,
     update_error: dict | None = None,
 ) -> None:
     errors = [result for result in outcomes if result["outcome"] != "assigned"]
@@ -5736,20 +5981,24 @@ def _raise_cluster_write_failure(
     if errors:
         # Raising makes the actual MCP CallToolResult isError=true. Preserve
         # partial success so callers do not retry an already committed create.
-        raise ToolError(json.dumps({
-            "error": "cluster_write_incomplete",
-            "cluster_id": cluster_id,
-            "cluster_created": cluster_created,
-            "assigned_claim_ids": [
-                result["claim_id"] for result in outcomes if result["outcome"] == "assigned"
-            ],
-            "outcomes": outcomes,
-            "errors": errors,
-            "retry_guidance": (
-                "Reconcile this cluster and each claim outcome before retrying. "
-                "Do not recreate the cluster; an unknown outcome may have committed."
-            ),
-        }))
+        raise ToolError(
+            json.dumps(
+                {
+                    "error": "cluster_write_incomplete",
+                    "cluster_id": cluster_id,
+                    "cluster_created": cluster_created,
+                    "assigned_claim_ids": [
+                        result["claim_id"] for result in outcomes if result["outcome"] == "assigned"
+                    ],
+                    "outcomes": outcomes,
+                    "errors": errors,
+                    "retry_guidance": (
+                        "Reconcile this cluster and each claim outcome before retrying. "
+                        "Do not recreate the cluster; an unknown outcome may have committed."
+                    ),
+                }
+            )
+        )
 
 
 @tool(category="claims")
@@ -5797,22 +6046,31 @@ async def rka_create_cluster(
             # requested memberships have acknowledged success.
             update_error = None
             try:
-                response = await c.put(f"/api/clusters/{cluster_id}", json={
-                    "needs_reprocessing": False,
-                    "synthesized_by": "brain",
-                })
+                response = await c.put(
+                    f"/api/clusters/{cluster_id}",
+                    json={
+                        "needs_reprocessing": False,
+                        "synthesized_by": "brain",
+                    },
+                )
                 if not response.is_success:
                     update_error = {
-                        "stage": "cluster_update", "status_code": response.status_code,
+                        "stage": "cluster_update",
+                        "status_code": response.status_code,
                         "outcome": "unknown" if response.is_server_error else "rejected",
                     }
             except httpx.RequestError as exc:
                 update_error = {
-                    "stage": "cluster_update", "status_code": None,
-                    "outcome": "unknown", "error": type(exc).__name__,
+                    "stage": "cluster_update",
+                    "status_code": None,
+                    "outcome": "unknown",
+                    "error": type(exc).__name__,
                 }
             _raise_cluster_write_failure(
-                cluster_id, outcomes, cluster_created=True, update_error=update_error,
+                cluster_id,
+                outcomes,
+                cluster_created=True,
+                update_error=update_error,
             )
 
     parts = [f"Created cluster {cluster_id} ({label}), confidence={confidence}"]
@@ -5842,7 +6100,10 @@ async def rka_assign_claims_to_cluster(
         outcomes = await _assign_cluster_claims(c, cluster_id, claim_ids)
     _raise_cluster_write_failure(cluster_id, outcomes)
     results = [f"  {item['claim_id']}: assigned" for item in outcomes]
-    return f"Assigned {len(outcomes)}/{len(claim_ids)} claims to cluster {cluster_id}:\n" + "\n".join(results)
+    return (
+        f"Assigned {len(outcomes)}/{len(claim_ids)} claims to cluster {cluster_id}:\n"
+        + "\n".join(results)
+    )
 
 
 @tool(category="decision")
@@ -5915,7 +6176,9 @@ async def rka_supersede_decision(
         r = await c.post(f"/api/decisions/{old_decision_id}/supersede", json=body)
         _raise_with_detail(r)
     result = r.json()
-    _record_entity("decision", result.get("id", "?"), f"Supersedes {old_decision_id}: {question[:60]}")
+    _record_entity(
+        "decision", result.get("id", "?"), f"Supersedes {old_decision_id}: {question[:60]}"
+    )
     return json.dumps(result, indent=2, default=str)
 
 
@@ -6150,11 +6413,7 @@ async def rka_trace_provenance(
             "direction must be one of: backward, forward, both "
             "(legacy aliases: upstream, downstream)"
         )
-    if (
-        isinstance(max_depth, bool)
-        or not isinstance(max_depth, int)
-        or not 1 <= max_depth <= 3
-    ):
+    if isinstance(max_depth, bool) or not isinstance(max_depth, int) or not 1 <= max_depth <= 3:
         raise ValueError("max_depth must be an integer between 1 and 3")
 
     async with _client(project_id) as c:
@@ -6297,7 +6556,9 @@ async def rka_multi_hop_retrieval(
         # Show edges sorted by weight descending so the most-load-bearing surface first
         for e in sorted(edges, key=lambda x: x.get("weight", 0.0), reverse=True)[:30]:
             w = e.get("weight", 0.0)
-            lines.append(f"  {e.get('source', '?')} —[{e.get('link_type', '?')} w={w:.2f}]→ {e.get('target', '?')}")
+            lines.append(
+                f"  {e.get('source', '?')} —[{e.get('link_type', '?')} w={w:.2f}]→ {e.get('target', '?')}"
+            )
 
     return "\n".join(lines)
 
@@ -6318,13 +6579,15 @@ async def rka_claim_verification_pack(
     contract, reviewed evidence with observations, locators, runs and audits,
     contradicting claims, open review flags, and warnings.
     """
-    body = _strip_none({
-        "claim_ids": claim_ids,
-        "cluster_ids": cluster_ids,
-        "research_question_ids": research_question_ids,
-        "angle_queries": angle_queries,
-        "limit": limit,
-    })
+    body = _strip_none(
+        {
+            "claim_ids": claim_ids,
+            "cluster_ids": cluster_ids,
+            "research_question_ids": research_question_ids,
+            "angle_queries": angle_queries,
+            "limit": limit,
+        }
+    )
     async with _client(project_id) as c:
         r = await c.post("/api/graph/claim-verification-pack", json=body)
         _raise_with_detail(r)
@@ -6423,8 +6686,7 @@ async def rka_staleness_impact(
     immutable and excluded by design.
     """
     async with _client(project_id) as c:
-        r = await c.get(f"/api/graph/staleness-impact/{entity_id}",
-                        params={"max_depth": max_depth})
+        r = await c.get(f"/api/graph/staleness-impact/{entity_id}", params={"max_depth": max_depth})
         _raise_with_detail(r)
     data = r.json()
     lines = [
@@ -6435,7 +6697,7 @@ async def rka_staleness_impact(
         via = n.get("via", {})
         lines.append(
             f"  [d{n.get('depth')}|{n.get('type')}|{n.get('status')}] {n.get('id')} "
-            f"via {via.get('link_type')} from {via.get('from','')[-8:]} "
+            f"via {via.get('link_type')} from {via.get('from', '')[-8:]} "
             f"{(n.get('label') or '')[:70]}"
         )
     if not data.get("impacted"):
@@ -6465,7 +6727,7 @@ async def rka_mission_guard(
     for w in warnings:
         lines.append(
             f"  [{w.get('kind')}|rel={w.get('relevance')}] {w.get('id')}: "
-            f"{w.get('excerpt','')[:90]}"
+            f"{w.get('excerpt', '')[:90]}"
         )
         lines.append(f"    -> {w.get('guidance')}")
     if not warnings:
@@ -6506,10 +6768,10 @@ async def rka_belief_as_of(
     for ch in changed[:30]:
         approx = " (approx)" if ch.get("approximate") else ""
         lines.append(
-            f"  {ch['id']} [{ch.get('type')}] was: {ch.get('was','')[:60]} "
-            f"-> changed {ch.get('changed_at','?')[:10]}{approx}"
+            f"  {ch['id']} [{ch.get('type')}] was: {ch.get('was', '')[:60]} "
+            f"-> changed {ch.get('changed_at', '?')[:10]}{approx}"
         )
-    lines.append(f"Note: {data.get('note','')}")
+    lines.append(f"Note: {data.get('note', '')}")
     return "\n".join(lines)
 
 
@@ -6540,9 +6802,13 @@ async def rka_get_review_queue(
     for item in items:
         lines.append(f"  [{item['id']}] {item['flag']} — {item['item_type']}:{item['item_id']}")
         if item.get("context"):
-            ctx = item["context"] if isinstance(item["context"], str) else json.dumps(item["context"])
+            ctx = (
+                item["context"] if isinstance(item["context"], str) else json.dumps(item["context"])
+            )
             lines.append(f"    Context: {ctx[:500]}")
-        lines.append(f"    Priority: {item.get('priority', '?')} | Raised by: {item.get('raised_by', '?')}")
+        lines.append(
+            f"    Priority: {item.get('priority', '?')} | Raised by: {item.get('raised_by', '?')}"
+        )
     return "\n".join(lines)
 
 
@@ -6587,19 +6853,27 @@ async def rka_review_cluster(
 
         # Resolve review queue items. The cluster update above is already
         # committed, so a failure here is reported, not hidden.
-        outcomes = await _attempt_writes([
-            (
-                {"stage": "review_item_resolution", "review_item_id": item_id},
-                lambda item_id=item_id: c.put(f"/api/review-queue/{item_id}", json={
-                    "status": "resolved",
-                    "resolved_by": "brain",
-                    "resolution": f"Cluster {cluster_id} reviewed: {confidence}",
-                }),
-            )
-            for item_id in (resolve_queue_items or [])
-        ])
+        outcomes = await _attempt_writes(
+            [
+                (
+                    {"stage": "review_item_resolution", "review_item_id": item_id},
+                    lambda item_id=item_id: c.put(
+                        f"/api/review-queue/{item_id}",
+                        json={
+                            "status": "resolved",
+                            "resolved_by": "brain",
+                            "resolution": f"Cluster {cluster_id} reviewed: {confidence}",
+                        },
+                    ),
+                )
+                for item_id in (resolve_queue_items or [])
+            ]
+        )
     _raise_incomplete_write(
-        "cluster_review_incomplete", outcomes, cluster_id=cluster_id, cluster_updated=True,
+        "cluster_review_incomplete",
+        outcomes,
+        cluster_id=cluster_id,
+        cluster_updated=True,
         resolved_review_item_ids=[
             item["review_item_id"] for item in outcomes if item["outcome"] == "applied"
         ],
@@ -6652,18 +6926,20 @@ async def rka_review_claims(
         payload["evidence_status"] = evidence_status
 
     async with _client(project_id) as c:
-        outcomes = await _attempt_writes([
-            (
-                {"stage": "claim_review", "claim_id": cid},
-                lambda cid=cid: c.put(f"/api/claims/{cid}", json=payload),
-            )
-            for cid in claim_ids
-        ])
+        outcomes = await _attempt_writes(
+            [
+                (
+                    {"stage": "claim_review", "claim_id": cid},
+                    lambda cid=cid: c.put(f"/api/claims/{cid}", json=payload),
+                )
+                for cid in claim_ids
+            ]
+        )
     _raise_incomplete_write(
-        "claim_review_incomplete", outcomes, action=action,
-        reviewed_claim_ids=[
-            item["claim_id"] for item in outcomes if item["outcome"] == "applied"
-        ],
+        "claim_review_incomplete",
+        outcomes,
+        action=action,
+        reviewed_claim_ids=[item["claim_id"] for item in outcomes if item["outcome"] == "applied"],
     )
     return "\n".join(f"{cid}: {action}d" for cid in claim_ids)
 
@@ -6726,13 +7002,16 @@ async def rka_resolve_contradiction(
     lines = [f"Resolving contradiction in cluster {cluster_id}"]
     outcomes: list[dict] = []
     async with _client(project_id) as c:
-        outcomes += await _attempt_writes([
-            (
-                {"stage": "claim_action", "claim_id": cid, "action": action},
-                lambda cid=cid: c.put(f"/api/claims/{cid}", json={"stale": True}),
-            )
-            for cid, action in actions if action == "reject"
-        ])
+        outcomes += await _attempt_writes(
+            [
+                (
+                    {"stage": "claim_action", "claim_id": cid, "action": action},
+                    lambda cid=cid: c.put(f"/api/claims/{cid}", json={"stale": True}),
+                )
+                for cid, action in actions
+                if action == "reject"
+            ]
+        )
         # Closing a review item cannot be undone. Do it only when every
         # requested claim action was acknowledged; otherwise leave the flag
         # pending so the contradiction is still visible for the retry.
@@ -6744,21 +7023,33 @@ async def rka_resolve_contradiction(
         offset = 0
         while not claim_actions_failed:
             try:
-                page = await c.get("/api/review-queue", params={
-                    "status": "pending", "flag": "potential_contradiction",
-                    "limit": _REVIEW_QUEUE_PAGE, "offset": offset,
-                })
+                page = await c.get(
+                    "/api/review-queue",
+                    params={
+                        "status": "pending",
+                        "flag": "potential_contradiction",
+                        "limit": _REVIEW_QUEUE_PAGE,
+                        "offset": offset,
+                    },
+                )
             except httpx.RequestError as exc:
-                outcomes.append({
-                    "stage": "review_queue_lookup", "outcome": "unknown",
-                    "status_code": None, "error": type(exc).__name__,
-                })
+                outcomes.append(
+                    {
+                        "stage": "review_queue_lookup",
+                        "outcome": "unknown",
+                        "status_code": None,
+                        "error": type(exc).__name__,
+                    }
+                )
                 break
             if not page.is_success:
-                outcomes.append({
-                    "stage": "review_queue_lookup", "status_code": page.status_code,
-                    "outcome": "unknown" if page.is_server_error else "rejected",
-                })
+                outcomes.append(
+                    {
+                        "stage": "review_queue_lookup",
+                        "status_code": page.status_code,
+                        "outcome": "unknown" if page.is_server_error else "rejected",
+                    }
+                )
                 break
             items = page.json()
             matching += [item["id"] for item in items if item.get("item_id") == cluster_id]
@@ -6766,26 +7057,35 @@ async def rka_resolve_contradiction(
                 break
             offset += _REVIEW_QUEUE_PAGE
 
-        outcomes += await _attempt_writes([
-            (
-                {"stage": "review_item_resolution", "review_item_id": item_id},
-                lambda item_id=item_id: c.put(f"/api/review-queue/{item_id}", json={
-                    "status": "resolved",
-                    "resolved_by": "brain",
-                    "resolution": resolution,
-                }),
-            )
-            for item_id in matching
-        ])
+        outcomes += await _attempt_writes(
+            [
+                (
+                    {"stage": "review_item_resolution", "review_item_id": item_id},
+                    lambda item_id=item_id: c.put(
+                        f"/api/review-queue/{item_id}",
+                        json={
+                            "status": "resolved",
+                            "resolved_by": "brain",
+                            "resolution": resolution,
+                        },
+                    ),
+                )
+                for item_id in matching
+            ]
+        )
 
     _raise_incomplete_write(
-        "contradiction_resolution_incomplete", outcomes, cluster_id=cluster_id,
+        "contradiction_resolution_incomplete",
+        outcomes,
+        cluster_id=cluster_id,
         stale_claim_ids=[
-            item["claim_id"] for item in outcomes
+            item["claim_id"]
+            for item in outcomes
             if item["stage"] == "claim_action" and item["outcome"] == "applied"
         ],
         resolved_review_item_ids=[
-            item["review_item_id"] for item in outcomes
+            item["review_item_id"]
+            for item in outcomes
             if item["stage"] == "review_item_resolution" and item["outcome"] == "applied"
         ],
     )
@@ -6827,7 +7127,9 @@ async def rka_get_changelog(
     modified = data.get("modified", [])
 
     lines = [f"## Changelog since {since}"]
-    lines.append(f"Created: {stats.get('total_created', 0)} | Modified: {stats.get('total_modified', 0)}")
+    lines.append(
+        f"Created: {stats.get('total_created', 0)} | Modified: {stats.get('total_modified', 0)}"
+    )
     by_type = stats.get("by_type", {})
     if by_type:
         lines.append("By type: " + ", ".join(f"{k}: {v}" for k, v in by_type.items()))
@@ -6868,10 +7170,13 @@ async def rka_assemble_evidence(
         format: lit_review | progress_report | proposal_section
     """
     async with _client(project_id) as c:
-        r = await c.get("/api/assemble-evidence", params={
-            "research_question_id": research_question_id,
-            "format": format,
-        })
+        r = await c.get(
+            "/api/assemble-evidence",
+            params={
+                "research_question_id": research_question_id,
+                "format": format,
+            },
+        )
         _raise_with_detail(r)
         data = r.json()
 
@@ -6895,10 +7200,13 @@ async def rka_split_cluster(
         new_clusters: List of {label: str, claim_ids: [str], research_question_id?: str}
     """
     async with _client(project_id) as c:
-        r = await c.post("/api/clusters/split", json={
-            "source_id": source_id,
-            "new_clusters": new_clusters,
-        })
+        r = await c.post(
+            "/api/clusters/split",
+            json={
+                "source_id": source_id,
+                "new_clusters": new_clusters,
+            },
+        )
         _raise_with_detail(r)
         data = r.json()
 
@@ -6931,12 +7239,15 @@ async def rka_merge_clusters(
         research_question_id: RQ to assign the new cluster to
     """
     async with _client(project_id) as c:
-        r = await c.post("/api/clusters/merge", json={
-            "source_ids": source_ids,
-            "target_label": target_label,
-            "target_synthesis": target_synthesis,
-            "research_question_id": research_question_id,
-        })
+        r = await c.post(
+            "/api/clusters/merge",
+            json={
+                "source_ids": source_ids,
+                "target_label": target_label,
+                "target_synthesis": target_synthesis,
+                "research_question_id": research_question_id,
+            },
+        )
         _raise_with_detail(r)
         data = r.json()
 
@@ -6974,11 +7285,14 @@ async def rka_process_paper(
         summary: Overall paper summary (becomes the journal entry content)
     """
     async with _client(project_id) as c:
-        r = await c.post("/api/literature/process-paper", json={
-            "lit_id": lit_id,
-            "annotations": annotations,
-            "summary": summary,
-        })
+        r = await c.post(
+            "/api/literature/process-paper",
+            json={
+                "lit_id": lit_id,
+                "annotations": annotations,
+                "summary": summary,
+            },
+        )
         _raise_with_detail(r)
         data = r.json()
 
@@ -7021,18 +7335,24 @@ async def rka_advance_rq(
         evidence_cluster_ids: Clusters that provide the answer (creates justified_by links)
     """
     async with _client(project_id) as c:
-        r = await c.post("/api/research-questions/advance", json={
-            "rq_id": rq_id,
-            "status": status,
-            "conclusion": conclusion,
-            "evidence_cluster_ids": evidence_cluster_ids,
-        })
+        r = await c.post(
+            "/api/research-questions/advance",
+            json={
+                "rq_id": rq_id,
+                "status": status,
+                "conclusion": conclusion,
+                "evidence_cluster_ids": evidence_cluster_ids,
+            },
+        )
         _raise_with_detail(r)
         data = r.json()
 
     status_icons = {
-        "open": "●", "partially_answered": "◐",
-        "answered": "✓", "reframed": "↻", "closed": "○",
+        "open": "●",
+        "partially_answered": "◐",
+        "answered": "✓",
+        "reframed": "↻",
+        "closed": "○",
     }
     icon = status_icons.get(status, "?")
     lines = [
@@ -7072,7 +7392,9 @@ async def rka_check_integrity(*, project_id: str) -> str:
         if scope == "database":
             lines.append("  Database-wide finding; not attributed to the requested project.")
         if issue.get("count_is_exact") is False:
-            lines.append("  Count is a bounded diagnostic sample, not an exhaustive database total.")
+            lines.append(
+                "  Count is a bounded diagnostic sample, not an exhaustive database total."
+            )
         shown = issue.get("ids", [])[:10]
         if shown:
             lines.append(f"  IDs: {', '.join(shown)}")
@@ -7143,18 +7465,28 @@ async def rka_link_supersession(
         actor: recorded on the backfilled rows (pi | brain | executor | system)
     """
     async with _client(project_id) as c:
-        r = await c.post("/api/decisions/link-supersession", json={
-            "old_decision_id": old_decision_id,
-            "new_decision_id": new_decision_id,
-            "apply": apply, "actor": actor,
-        })
+        r = await c.post(
+            "/api/decisions/link-supersession",
+            json={
+                "old_decision_id": old_decision_id,
+                "new_decision_id": new_decision_id,
+                "apply": apply,
+                "actor": actor,
+            },
+        )
         _raise_with_detail(r)
         data = r.json()
-    head = "APPLIED" if data.get("applied") else ("DRY RUN — nothing written" if data.get("dry_run") else "NO-OP")
+    head = (
+        "APPLIED"
+        if data.get("applied")
+        else ("DRY RUN — nothing written" if data.get("dry_run") else "NO-OP")
+    )
     lines = [f"{head}: {old_decision_id} -> {new_decision_id}"]
     for step in data.get("steps", []):
         mark = {"DONE": "+", "ALREADY": "=", "WOULD": ".", "SKIPPED": "-"}.get(step["state"], "?")
-        lines.append(f"  [{mark}] {step['step']}: {step['state']}  {step.get('detail') or ''}".rstrip())
+        lines.append(
+            f"  [{mark}] {step['step']}: {step['state']}  {step.get('detail') or ''}".rstrip()
+        )
     if data.get("dry_run"):
         lines.append("\nRe-call with apply=True to perform these steps.")
     return "\n".join(lines)
@@ -7181,10 +7513,15 @@ async def rka_flag_stale(
         propagate: If true, traverse dependency graph and flag dependent entities
     """
     async with _client(project_id) as c:
-        r = await c.post("/api/freshness/flag-stale", json={
-            "entity_id": entity_id, "reason": reason,
-            "staleness": staleness, "propagate": propagate,
-        })
+        r = await c.post(
+            "/api/freshness/flag-stale",
+            json={
+                "entity_id": entity_id,
+                "reason": reason,
+                "staleness": staleness,
+                "propagate": propagate,
+            },
+        )
         _raise_with_detail(r)
         data = r.json()
 
@@ -7235,25 +7572,41 @@ async def rka_check_freshness(
 
 
 @tool(tier="deferred", category="core")
-async def rka_resolve_stale(entity_id: str, verdict: str, resolution: str,
-                          resolved_by: str, journal_id: str | None = None, *, project_id: str) -> dict:
+async def rka_resolve_stale(
+    entity_id: str,
+    verdict: str,
+    resolution: str,
+    resolved_by: str,
+    journal_id: str | None = None,
+    *,
+    project_id: str,
+) -> dict:
     """Record a reasoned stale disposition; does not revive structural invalidity."""
     async with _client(project_id=project_id) as c:
-        response = await c.post("/api/freshness/resolve-stale", json={
-            "entity_id": entity_id, "verdict": verdict, "resolution": resolution,
-            "resolved_by": resolved_by, "journal_id": journal_id,
-        })
+        response = await c.post(
+            "/api/freshness/resolve-stale",
+            json={
+                "entity_id": entity_id,
+                "verdict": verdict,
+                "resolution": resolution,
+                "resolved_by": resolved_by,
+                "journal_id": journal_id,
+            },
+        )
         _raise_with_detail(response)
         return response.json()
 
 
 @tool(tier="deferred", category="core")
-async def rka_record_directive_dependency(directive_id: str, decision_id: str,
-                                        declared_by: str, reason: str, *, project_id: str) -> dict:
+async def rka_record_directive_dependency(
+    directive_id: str, decision_id: str, declared_by: str, reason: str, *, project_id: str
+) -> dict:
     """Explicitly declare that a directive requires a current decision."""
     async with _client(project_id) as c:
-        response = await c.post(f"/api/notes/{directive_id}/dependencies", json={
-            "decision_id": decision_id, "declared_by": declared_by, "reason": reason})
+        response = await c.post(
+            f"/api/notes/{directive_id}/dependencies",
+            json={"decision_id": decision_id, "declared_by": declared_by, "reason": reason},
+        )
         _raise_with_detail(response)
         return response.json()
 
@@ -7278,11 +7631,14 @@ async def rka_detect_contradictions(
         max_results: Maximum candidates to return (default 5)
     """
     async with _client(project_id) as c:
-        r = await c.post("/api/freshness/detect-contradictions", json={
-            "entity_id": entity_id,
-            "similarity_threshold": similarity_threshold,
-            "max_results": max_results,
-        })
+        r = await c.post(
+            "/api/freshness/detect-contradictions",
+            json={
+                "entity_id": entity_id,
+                "similarity_threshold": similarity_threshold,
+                "max_results": max_results,
+            },
+        )
         _raise_with_detail(r)
         data = r.json()
 
@@ -7295,8 +7651,12 @@ async def rka_detect_contradictions(
         sim = c.get("similarity", 0)
         icon = "⚠️" if sim >= 0.8 else "ℹ️"
         cluster_str = f" (cluster: {c['cluster_id']})" if c.get("cluster_id") else ""
-        lines.append(f"  {icon} {sim:.2f} — {c['claim_id']} [{c['claim_type']}] \"{c['content']}\"{cluster_str}")
-    lines.append("Brain: review these candidates and use rka_flag_stale if any are genuine contradictions.")
+        lines.append(
+            f'  {icon} {sim:.2f} — {c["claim_id"]} [{c["claim_type"]}] "{c["content"]}"{cluster_str}'
+        )
+    lines.append(
+        "Brain: review these candidates and use rka_flag_stale if any are genuine contradictions."
+    )
     return "\n".join(lines)
 
 
@@ -7361,9 +7721,13 @@ async def rka_get_pending_maintenance(*, project_id: str, limit: int = 50, offse
     lines.extend(index_lines)
     lines.append(f"Scope: project {project_id}; counts are issue occurrences, not unique entities.")
     if "returned_count" in data:
-        lines.append(f"Returned: {data['returned_count']} issues; per-category limit={limit}, offset={offset}.")
+        lines.append(
+            f"Returned: {data['returned_count']} issues; per-category limit={limit}, offset={offset}."
+        )
     else:
-        lines.append("Legacy backend: counts may be list-capped; pagination and full totals are unconfirmed.")
+        lines.append(
+            "Legacy backend: counts may be list-capped; pagination and full totals are unconfirmed."
+        )
     if data.get("advisory_limits"):
         lines.append(f"Advisory selection caps (not exhaustive): {data['advisory_limits']}")
     for key, cat in data["categories"].items():
@@ -7378,7 +7742,9 @@ async def rka_get_pending_maintenance(*, project_id: str, limit: int = 50, offse
         for candidate in cat.get("candidates", []):
             lines.append(f"  Dependency: {candidate['id']} → {candidate['decision_id']}")
         if cat.get("has_more"):
-            lines.append(f"  More: pending_maintenance(project_id='{project_id}', limit={limit}, offset={cat['next_offset']})")
+            lines.append(
+                f"  More: pending_maintenance(project_id='{project_id}', limit={limit}, offset={cat['next_offset']})"
+            )
         lines.append(f"  Fix: {cat['fix_action']}")
         lines.append("")
 
@@ -7546,9 +7912,7 @@ async def rka_get_manuscript_writing_candidates(
 ) -> str:
     """Discover claim candidates through reviewed clusters and research questions."""
     async with _client(project_id) as c:
-        r = await c.get(
-            f"/api/manuscripts/{manuscript_id}/writing-candidates"
-        )
+        r = await c.get(f"/api/manuscripts/{manuscript_id}/writing-candidates")
         _raise_with_detail(r)
         data = r.json()
     return json.dumps(data, indent=2)
@@ -7646,15 +8010,19 @@ async def rka_update_native_manuscript(
     allowed = {"title", "abstract", "venue", "workspace_ref"}
     unknown = sorted(set(updates) - allowed)
     if unknown:
-        return error_result({
+        return error_result(
+            {
                 "error": "invalid_field",
                 "message": f"unsupported manuscript update fields: {unknown}",
-            })
+            }
+        )
     if not updates:
-        return error_result({
+        return error_result(
+            {
                 "error": "missing_field",
                 "message": "at least one manuscript update field is required",
-            })
+            }
+        )
     payload = {"expected_revision": expected_revision, **updates}
     async with _client(project_id) as c:
         r = await c.patch(
@@ -7679,7 +8047,8 @@ async def rka_upsert_argument_spine(
     Create an attributed ``argument_spine_replace`` semantic proposal instead;
     a PI or web user performs the separate apply transition.
     """
-    return error_result({
+    return error_result(
+        {
             "error": "deprecated_operation",
             "operation": "upsert_argument_spine",
             "message": (
@@ -7700,7 +8069,8 @@ async def rka_upsert_argument_spine(
                 "spine_keys": sorted(spine),
                 "project_id": project_id,
             },
-        })
+        }
+    )
 
 
 @tool(category="manuscript")
@@ -7874,9 +8244,7 @@ async def rka_get_reference_validation_status(
     external Writer or client workflows may perform verification separately.
     """
     async with _client(project_id) as c:
-        r = await c.get(
-            f"/api/manuscripts/{manuscript_id}/reference-validations/{job_id}"
-        )
+        r = await c.get(f"/api/manuscripts/{manuscript_id}/reference-validations/{job_id}")
         _raise_with_detail(r)
         data = r.json()
     return json.dumps(data, indent=2)
@@ -8014,12 +8382,14 @@ async def rka_list_tools(
             continue
         if q and q not in name.lower() and q not in rec["summary"].lower():
             continue
-        groups.setdefault(rec["category"], []).append({
-            "name": name,
-            "tier": rec["tier"],
-            "summary": rec["summary"],
-            "registered": rec["registered"],
-        })
+        groups.setdefault(rec["category"], []).append(
+            {
+                "name": name,
+                "tier": rec["tier"],
+                "summary": rec["summary"],
+                "registered": rec["registered"],
+            }
+        )
     return json.dumps(
         {
             "total_tools": len(_TOOL_REGISTRY),
@@ -8175,33 +8545,82 @@ from typing import Literal as _Literal  # noqa: E402
 # call site to avoid breaking existing callers during the migration
 # window — see rka_query signature).
 QueryScopeLit = _Literal[
-    "status", "context", "search", "entity", "journal", "literature",
+    "status",
+    "context",
+    "search",
+    "entity",
+    "journal",
+    "literature",
     "note_attribution_history",
     "note_write_receipt",
-    "mission", "report", "checkpoints", "decision_tree", "calibration_metrics",
-    "hooks", "hook_executions", "brain_notifications", "research_map",
-    "review_queue", "clusters", "claims", "interpretation_candidates", "sources",
-    "experiments", "experiment_runs", "experiment_observations", "execution_audits",
+    "mission",
+    "report",
+    "checkpoints",
+    "decision_tree",
+    "calibration_metrics",
+    "hooks",
+    "hook_executions",
+    "brain_notifications",
+    "research_map",
+    "review_queue",
+    "clusters",
+    "claims",
+    "interpretation_candidates",
+    "sources",
+    "experiments",
+    "experiment_runs",
+    "experiment_observations",
+    "execution_audits",
     "manuscript",
-    "resolve_entities", "changes_since", "manuscript_context",
+    "resolve_entities",
+    "changes_since",
+    "manuscript_context",
     "manuscript_reference_manifest",
-    "manuscript_readiness", "manuscript_spine", "manuscript_outline",
-    "manuscript_writing_candidates", "manuscript_impact",
-    "reference_validation_status", "graph",
-    "ego_graph", "graph_stats", "graph_mermaid", "provenance", "multi_hop",
-    "collect_report_context", "staleness_impact", "mission_guard", "belief_as_of",
-    "summarize", "generate_summary", "evidence", "freshness", "contradictions",
-    "integrity", "pending_maintenance", "changelog", "bootstrap_review",
-    "workspace_tree", "workspace_scan",
+    "manuscript_readiness",
+    "manuscript_spine",
+    "manuscript_outline",
+    "manuscript_writing_candidates",
+    "manuscript_impact",
+    "reference_validation_status",
+    "graph",
+    "ego_graph",
+    "graph_stats",
+    "graph_mermaid",
+    "provenance",
+    "multi_hop",
+    "collect_report_context",
+    "staleness_impact",
+    "mission_guard",
+    "belief_as_of",
+    "summarize",
+    "generate_summary",
+    "evidence",
+    "freshness",
+    "contradictions",
+    "integrity",
+    "pending_maintenance",
+    "changelog",
+    "bootstrap_review",
+    "workspace_tree",
+    "workspace_scan",
     # v2.7.0a3 additions
-    "list_projects", "health",
-    "portfolio_overview", "claim_verification_pack",
+    "list_projects",
+    "health",
+    "portfolio_overview",
+    "claim_verification_pack",
 ]
 
 # rka_session action set — unscoped/meta operations.
 SessionActionLit = _Literal[
-    "list_projects", "create_project", "set_project", "reset",
-    "digest", "health", "help", "export", "generate_claude_md",
+    "list_projects",
+    "create_project",
+    "set_project",
+    "reset",
+    "digest",
+    "health",
+    "help",
+    "export",
+    "generate_claude_md",
 ]
 
 
@@ -8271,16 +8690,18 @@ def _timeout_error(exc: httpx.TimeoutException) -> ErrorResult:
         where = f"{req.method} {req.url.path}"
     except RuntimeError:
         where = "the API"
-    return error_result({
-        "error": "api_timeout",
-        "kind": type(exc).__name__,
-        "message": (
-            f"No response from {where} within the client timeout. The server "
-            "may still be working on it — this call gave up, it did not cancel "
-            "the request."
-        ),
-        "api_url": API_URL,
-    })
+    return error_result(
+        {
+            "error": "api_timeout",
+            "kind": type(exc).__name__,
+            "message": (
+                f"No response from {where} within the client timeout. The server "
+                "may still be working on it — this call gave up, it did not cancel "
+                "the request."
+            ),
+            "api_url": API_URL,
+        }
+    )
 
 
 def _deprecation_notice(args: object) -> dict | None:
@@ -8480,21 +8901,25 @@ async def _rka_query_legacy_impl(
     # `operation` parameter. The alias is documented as deprecated;
     # supplying both is rejected as ambiguous.
     if scope is not None and operation is not None and scope != operation:
-        return error_result({
-            "error": "conflicting_args",
-            "message": (
-                "rka_query received both `operation` and `scope` with "
-                "different values. `scope` is the deprecated v2.7.0a2 "
-                "alias; pass only `operation`."
-            ),
-        })
+        return error_result(
+            {
+                "error": "conflicting_args",
+                "message": (
+                    "rka_query received both `operation` and `scope` with "
+                    "different values. `scope` is the deprecated v2.7.0a2 "
+                    "alias; pass only `operation`."
+                ),
+            }
+        )
     if operation is None and scope is not None:
         operation = scope  # type: ignore[assignment]
     if operation is None:
-        return error_result({
-            "error": "missing_field",
-            "message": "rka_query requires `operation` (one of the read operations).",
-        })
+        return error_result(
+            {
+                "error": "missing_field",
+                "message": "rka_query requires `operation` (one of the read operations).",
+            }
+        )
     s = operation
     if limit is None:
         # Preserve the historical 20-row default for ordinary legacy list
@@ -8520,15 +8945,17 @@ async def _rka_query_legacy_impl(
         return json.dumps({"ok": ok, "api_url": API_URL}, indent=2)
     # All other operations are project-scoped; project_id is required.
     if not project_id:
-        return error_result({
-            "error": "missing_field",
-            "message": (
-                f"rka_query(args={{'operation': {s!r}, ...}}) requires "
-                "`project_id` "
-                "(every project-scoped read needs explicit project pinning "
-                "in v2.6+)."
-            ),
-        })
+        return error_result(
+            {
+                "error": "missing_field",
+                "message": (
+                    f"rka_query(args={{'operation': {s!r}, ...}}) requires "
+                    "`project_id` "
+                    "(every project-scoped read needs explicit project pinning "
+                    "in v2.6+)."
+                ),
+            }
+        )
     f = filters or {}
     if s == "status":
         return await _query_get(project_id, "/api/status")
@@ -8545,9 +8972,12 @@ async def _rka_query_legacy_impl(
             return error_result({"error": "rka_query(scope='entity') requires `id`"})
         prefix = id.split("_")[0] if "_" in id else ""
         endpoint_map = {
-            "jrn": f"/api/notes/{id}", "dec": f"/api/decisions/{id}",
-            "lit": f"/api/literature/{id}", "clm": f"/api/claims/{id}",
-            "ecl": f"/api/clusters/{id}", "mis": f"/api/missions/{id}",
+            "jrn": f"/api/notes/{id}",
+            "dec": f"/api/decisions/{id}",
+            "lit": f"/api/literature/{id}",
+            "clm": f"/api/claims/{id}",
+            "ecl": f"/api/clusters/{id}",
+            "mis": f"/api/missions/{id}",
             "chk": f"/api/checkpoints/{id}",
         }
         endpoint = endpoint_map.get(prefix)
@@ -8557,16 +8987,22 @@ async def _rka_query_legacy_impl(
         return await _query_get(project_id, endpoint, params=params)
     if s == "journal":
         params = {
-            "limit": limit, "hide_superseded": True,
-            "type": f.get("type"), "phase": f.get("phase"),
-            "confidence": f.get("confidence"), "status": f.get("status"),
-            "since": f.get("since"), "source": f.get("source"),
+            "limit": limit,
+            "hide_superseded": True,
+            "type": f.get("type"),
+            "phase": f.get("phase"),
+            "confidence": f.get("confidence"),
+            "status": f.get("status"),
+            "since": f.get("since"),
+            "source": f.get("source"),
             "tags": f.get("tags"),
         }
         return await _query_get(project_id, "/api/notes", params=params)
     if s == "literature":
         params = {
-            "status": f.get("status"), "tag": f.get("tag"), "limit": limit,
+            "status": f.get("status"),
+            "tag": f.get("tag"),
+            "limit": limit,
         }
         return await _query_get(project_id, "/api/literature", params=params)
     if s == "mission":
@@ -8585,7 +9021,9 @@ async def _rka_query_legacy_impl(
             return error_result({"error": "rka_query(scope='report') requires `id` (mission_id)"})
         return await _query_get(project_id, f"/api/missions/{mid}/report")
     if s == "checkpoints":
-        return await _query_get(project_id, "/api/checkpoints", params={"status": f.get("status", "open")})
+        return await _query_get(
+            project_id, "/api/checkpoints", params={"status": f.get("status", "open")}
+        )
     if s == "decision_tree":
         params = {"root_id": id, "phase": f.get("phase"), "depth": f.get("depth")}
         return await _query_get(project_id, "/api/decisions/tree", params=params)
@@ -8608,13 +9046,16 @@ async def _rka_query_legacy_impl(
     if s == "clusters":
         params = {
             "research_question_id": f.get("research_question_id"),
-            "confidence": f.get("confidence"), "limit": limit,
+            "confidence": f.get("confidence"),
+            "limit": limit,
         }
         return await _query_get(project_id, "/api/clusters", params=params)
     if s == "claims":
         params = {
-            "cluster_id": f.get("cluster_id"), "type": f.get("type"),
-            "confidence": f.get("confidence"), "limit": limit,
+            "cluster_id": f.get("cluster_id"),
+            "type": f.get("type"),
+            "confidence": f.get("confidence"),
+            "limit": limit,
         }
         return await _query_get(project_id, "/api/claims", params=params)
     if s == "manuscript":
@@ -8639,12 +9080,9 @@ async def _rka_query_legacy_impl(
         return await _query_get(project_id, f"/api/manuscripts/{id}/context")
     if s == "manuscript_reference_manifest":
         if not id:
-            return error_result({
-                    "error": (
-                        "rka_query(scope='manuscript_reference_manifest') "
-                        "requires `id`"
-                    )
-                })
+            return error_result(
+                {"error": ("rka_query(scope='manuscript_reference_manifest') requires `id`")}
+            )
         return await _query_get(
             project_id,
             f"/api/manuscripts/{id}/references",
@@ -8667,12 +9105,9 @@ async def _rka_query_legacy_impl(
         return await _query_get(project_id, f"/api/manuscripts/{id}/outline")
     if s == "manuscript_writing_candidates":
         if not id:
-            return error_result({
-                    "error": (
-                        "rka_query(scope='manuscript_writing_candidates') "
-                        "requires `id`"
-                    )
-                })
+            return error_result(
+                {"error": ("rka_query(scope='manuscript_writing_candidates') requires `id`")}
+            )
         return await _query_get(
             project_id,
             f"/api/manuscripts/{id}/writing-candidates",
@@ -8693,29 +9128,31 @@ async def _rka_query_legacy_impl(
         )
     if s == "reference_validation_status":
         if not manuscript_id or not job_id:
-            return error_result({
+            return error_result(
+                {
                     "error": (
                         "rka_query(scope='reference_validation_status') "
                         "requires `manuscript_id` and `job_id`"
                     )
-                })
+                }
+            )
         return await _query_get(
             project_id,
-            (
-                f"/api/manuscripts/{manuscript_id}/reference-validations/"
-                f"{job_id}"
-            ),
+            (f"/api/manuscripts/{manuscript_id}/reference-validations/{job_id}"),
         )
     if s == "graph":
         params = {
             "include_types": f.get("include_types"),
-            "phase": f.get("phase"), "limit": limit,
+            "phase": f.get("phase"),
+            "limit": limit,
         }
         return await _query_get(project_id, "/api/graph", params=params)
     if s == "ego_graph":
         if not id:
             return error_result({"error": "rka_query(scope='ego_graph') requires `id`"})
-        return await _query_get(project_id, f"/api/graph/ego/{id}", params={"depth": f.get("depth")})
+        return await _query_get(
+            project_id, f"/api/graph/ego/{id}", params={"depth": f.get("depth")}
+        )
     if s == "graph_stats":
         return await _query_get(project_id, "/api/graph/stats")
     if s == "graph_mermaid":
@@ -8724,7 +9161,8 @@ async def _rka_query_legacy_impl(
         if not id:
             return error_result({"error": "rka_query(scope='provenance') requires `id`"})
         return await _query_get(
-            project_id, f"/api/provenance/{id}",
+            project_id,
+            f"/api/provenance/{id}",
             params={"depth": f.get("depth"), "direction": f.get("direction")},
         )
     if s == "multi_hop":
@@ -8737,12 +9175,17 @@ async def _rka_query_legacy_impl(
         return await _query_post(project_id, "/api/summarize", body)
     if s == "generate_summary":
         # v2.4.0 LLM-driven path removed; preserved as a scope stub.
-        return error_result({"error": "rka_query(scope='generate_summary') is not yet re-wired post-v2.4.0"})
+        return error_result(
+            {"error": "rka_query(scope='generate_summary') is not yet re-wired post-v2.4.0"}
+        )
     if s == "evidence":
         if not id:
-            return error_result({"error": "rka_query(scope='evidence') requires `id` (research_question_id)"})
+            return error_result(
+                {"error": "rka_query(scope='evidence') requires `id` (research_question_id)"}
+            )
         return await _query_get(
-            project_id, "/api/assemble-evidence",
+            project_id,
+            "/api/assemble-evidence",
             params={"research_question_id": id, "format": f.get("format")},
         )
     if s == "freshness":
@@ -8760,7 +9203,9 @@ async def _rka_query_legacy_impl(
         return await _query_get(project_id, "/api/changelog", params=params)
     if s == "bootstrap_review":
         if not id:
-            return error_result({"error": "rka_query(scope='bootstrap_review') requires `id` (scan_id)"})
+            return error_result(
+                {"error": "rka_query(scope='bootstrap_review') requires `id` (scan_id)"}
+            )
         return await _query_get(project_id, f"/api/workspace/review/{id}")
     if s == "workspace_tree":
         # Read-only filesystem probe; delegated to /api/workspace/tree if
@@ -8777,7 +9222,6 @@ async def _rka_query_legacy_impl(
         }
         return await _query_post(project_id, "/api/workspace/scan", body)
     return error_result({"error": f"rka_query: unknown scope '{s}'"})
-
 
 
 @tool(tier=_TIER_ALWAYS_ON, category="verb")
@@ -8826,24 +9270,33 @@ async def rka_record_note(
             related_mission / supersedes.
     """
     if capture_mode != "raw_capture" and source == "pi" and not (verbatim_input or "").strip():
-        return error_result({
-            "error": "rka_record_note(source='pi') requires `verbatim_input` "
-                     "(exact PI wording). This is the Phase-X²-prime polish "
-                     "enforcement — PI intellectual attribution must be "
-                     "preserved verbatim."
-        })
+        return error_result(
+            {
+                "error": "rka_record_note(source='pi') requires `verbatim_input` "
+                "(exact PI wording). This is the Phase-X²-prime polish "
+                "enforcement — PI intellectual attribution must be "
+                "preserved verbatim."
+            }
+        )
     prov = provenance or {}
-    body = _strip_none({
-        "content": content, "type": type, "source": source,
-        "phase": phase, "verbatim_input": verbatim_input,
-        "capture_mode": capture_mode,
-        "request_id": request_id,
-        "related_decisions": prov.get("related_decisions"),
-        "related_literature": prov.get("related_literature"),
-        "related_mission": prov.get("related_mission"),
-        "supersedes": prov.get("supersedes"),
-        "confidence": confidence, "importance": importance, "tags": tags,
-    })
+    body = _strip_none(
+        {
+            "content": content,
+            "type": type,
+            "source": source,
+            "phase": phase,
+            "verbatim_input": verbatim_input,
+            "capture_mode": capture_mode,
+            "request_id": request_id,
+            "related_decisions": prov.get("related_decisions"),
+            "related_literature": prov.get("related_literature"),
+            "related_mission": prov.get("related_mission"),
+            "supersedes": prov.get("supersedes"),
+            "confidence": confidence,
+            "importance": importance,
+            "tags": tags,
+        }
+    )
     async with _client(project_id) as c:
         r = await c.post("/api/notes", json=body)
         _raise_with_detail(r)
@@ -8919,11 +9372,13 @@ async def rka_record_decision(
     # confidence is intentionally NOT used; see docstring note.
     del confidence
     if not related_journal:
-        return error_result({
-            "error": "rka_record_decision requires `related_journal=[...]` "
-                     "non-empty. Provenance discipline: every decision must "
-                     "justify its conclusion against at least one journal entry."
-        })
+        return error_result(
+            {
+                "error": "rka_record_decision requires `related_journal=[...]` "
+                "non-empty. Provenance discipline: every decision must "
+                "justify its conclusion against at least one journal entry."
+            }
+        )
     # Supersede path: hit the supersede endpoint so the old decision's
     # status flips correctly + the supersede link materializes.
     if supersedes_decision_id:
@@ -8946,9 +9401,7 @@ async def rka_record_decision(
             if value is not None:
                 body[key] = value
         async with _client(project_id) as c:
-            r = await c.post(
-                f"/api/decisions/{supersedes_decision_id}/supersede", json=body
-            )
+            r = await c.post(f"/api/decisions/{supersedes_decision_id}/supersede", json=body)
             _raise_with_detail(r)
             d = r.json()
             _session.decisions_made.append(d["id"])
@@ -9038,23 +9491,28 @@ async def rka_session(
         # Deprecated no-op since v2.6. Validates the project exists.
         target = description or project_id
         if not target:
-            return error_result({
-                "error": "rka_session(action='set_project') is deprecated in "
-                         "v2.6+ — every tool call carries `project_id` "
-                         "explicitly. Pass the desired project_id directly."
-            })
+            return error_result(
+                {
+                    "error": "rka_session(action='set_project') is deprecated in "
+                    "v2.6+ — every tool call carries `project_id` "
+                    "explicitly. Pass the desired project_id directly."
+                }
+            )
         async with _client() as c:
             r = await c.get("/api/projects")
             _raise_with_detail(r)
             projects = r.json()
         ok = any(p["id"] == target for p in projects)
-        return json.dumps({
-            "deprecated": True,
-            "project_id": target,
-            "exists": ok,
-            "note": "rka_session(action='set_project') is a no-op in v2.6+. "
-                    "Pass `project_id=...` to every subsequent verb call.",
-        }, indent=2)
+        return json.dumps(
+            {
+                "deprecated": True,
+                "project_id": target,
+                "exists": ok,
+                "note": "rka_session(action='set_project') is a no-op in v2.6+. "
+                "Pass `project_id=...` to every subsequent verb call.",
+            },
+            indent=2,
+        )
     if a == "reset":
         global _session
         _session = MCPSessionState()
@@ -9101,7 +9559,9 @@ async def rka_session(
                         lines.append(f"\n### Open Checkpoints ({len(chks)})")
                         for chk in chks[:5]:
                             flag = "🔴" if chk.get("blocking") else "🟡"
-                            lines.append(f"  {flag} {chk['id']}: {chk.get('description', '')[:300]}")
+                            lines.append(
+                                f"  {flag} {chk['id']}: {chk.get('description', '')[:300]}"
+                            )
         except Exception:
             pass
         return "\n".join(lines)
@@ -9121,20 +9581,26 @@ async def rka_session(
             rec = _TOOL_REGISTRY.get(name.strip())
             if rec is None:
                 return error_result({"error": "unknown_tool", "name": name})
-            return json.dumps({
-                "name": name, "tier": rec["tier"], "category": rec["category"],
-                "signature": rec["signature"], "summary": rec["summary"],
-                "docstring": rec["docstring"],
-            }, indent=2)
-        verbs = [
-            n for n, r in _TOOL_REGISTRY.items()
-            if r.get("category") == "verb"
-        ]
-        return json.dumps({
-            "verbs": sorted(verbs),
-            "note": "Eight always-on verbs (v2.7.0 PR-1+). Use `name=<verb>` "
-                    "for the full signature/docstring.",
-        }, indent=2)
+            return json.dumps(
+                {
+                    "name": name,
+                    "tier": rec["tier"],
+                    "category": rec["category"],
+                    "signature": rec["signature"],
+                    "summary": rec["summary"],
+                    "docstring": rec["docstring"],
+                },
+                indent=2,
+            )
+        verbs = [n for n, r in _TOOL_REGISTRY.items() if r.get("category") == "verb"]
+        return json.dumps(
+            {
+                "verbs": sorted(verbs),
+                "note": "Eight always-on verbs (v2.7.0 PR-1+). Use `name=<verb>` "
+                "for the full signature/docstring.",
+            },
+            indent=2,
+        )
     if a == "export":
         if not project_id:
             return error_result({"error": "rka_session(action='export') requires `project_id`"})
@@ -9148,7 +9614,9 @@ async def rka_session(
                 return r.text
     if a == "generate_claude_md":
         if not project_id:
-            return error_result({"error": "rka_session(action='generate_claude_md') requires `project_id`"})
+            return error_result(
+                {"error": "rka_session(action='generate_claude_md') requires `project_id`"}
+            )
         async with _client(project_id) as c:
             r = await c.get("/api/generate-claude-md", params={"role": role})
             _raise_with_detail(r)
@@ -9199,18 +9667,30 @@ from rka.mcp._enums import LitStatusLit as _LitStatusLit  # noqa: E402
 # Action discriminator literals — kept inline alongside the verb so the
 # enum surface is self-contained and review-able.
 MissionActionLit = _Literal[
-    "create", "update", "update_status",
-    "submit_report", "get_report", "advance_rq",
+    "create",
+    "update",
+    "update_status",
+    "submit_report",
+    "get_report",
+    "advance_rq",
 ]
 
 CheckpointActionLit = _Literal[
-    "submit", "resolve", "create_gate", "evaluate_gate",
-    "present_decision", "pi_select", "record_outcome",
+    "submit",
+    "resolve",
+    "create_gate",
+    "evaluate_gate",
+    "present_decision",
+    "pi_select",
+    "record_outcome",
 ]
 
 LiteratureActionLit = _Literal[
-    "link_zotero", "import_bibtex", "enrich_doi",
-    "search_semantic_scholar", "search_arxiv",
+    "link_zotero",
+    "import_bibtex",
+    "enrich_doi",
+    "search_semantic_scholar",
+    "search_arxiv",
     "process_paper",
 ]
 
@@ -9218,18 +9698,32 @@ LiteratureSearchSrcLit = _Literal["semantic_scholar", "arxiv"]
 
 ReviewTargetLit = _Literal[
     # Entity updates
-    "note_update", "decision_update", "literature_update", "status_update",
+    "note_update",
+    "decision_update",
+    "literature_update",
+    "status_update",
     # Bulk
-    "bulk_update", "batch_import",
+    "bulk_update",
+    "batch_import",
     # Hooks
-    "hook_add", "hook_enable", "hook_disable", "hook_delete",
+    "hook_add",
+    "hook_enable",
+    "hook_disable",
+    "hook_delete",
     # Notifications
     "brain_notifications_clear",
     # Claims / clusters
-    "extract_claims", "cluster", "claims", "cluster_create",
-    "cluster_assign", "cluster_split", "cluster_merge",
+    "extract_claims",
+    "cluster",
+    "claims",
+    "cluster_create",
+    "cluster_assign",
+    "cluster_split",
+    "cluster_merge",
     # Maintenance
-    "contradiction", "flag_stale", "eviction_sweep",
+    "contradiction",
+    "flag_stale",
+    "eviction_sweep",
     # Workspace
     "bootstrap_workspace",
     # Manuscript
@@ -9593,9 +10087,7 @@ async def rka_review(
             consult the legacy tool of the same name for the shape
             (e.g. target='cluster' -> rka_review_cluster's signature).
     """
-    return await _dispatch_review(
-        target, project_id=project_id, payload=payload
-    )
+    return await _dispatch_review(target, project_id=project_id, payload=payload)
 
 
 # ============================================================
@@ -9719,13 +10211,15 @@ async def rka_read_skill(
         path = _safe_skill_path(name, reference)
         text = path.read_text(encoding="utf-8")
     except (OSError, ValueError) as exc:
-        return error_result({
+        return error_result(
+            {
                 "error": "skill_file_unavailable",
                 "name": name,
                 "reference": reference,
                 "detail": str(exc),
                 "hint": "Call rka_list_skills() and then request a listed skill or a relative file referenced by that skill.",
-            })
+            }
+        )
     rel = path.relative_to(_SKILLS_DIR.resolve())
     banner_role = name if reference is None else f"{name}:{reference}"
     return _live_prompt_banner(banner_role) + f"# Source: rka/skills/{rel}\n\n{text}"
@@ -9882,11 +10376,7 @@ async def rka_execute(
 async def _rka_execute_legacy_impl(
     operation: Annotated[
         ExecuteOpLit,
-        Field(
-            description=(
-                "Write/lifecycle operation discriminator (legacy surface)."
-            )
-        ),
+        Field(description=("Write/lifecycle operation discriminator (legacy surface).")),
     ],
     *,
     project_id: str | None = None,
@@ -9948,7 +10438,9 @@ def pi_skill() -> str:
 @mcp.prompt()
 def brain_orientation() -> str:
     """Orientation guide for the Brain (Claude Desktop) — strategic AI role in RKA workflow."""
-    return _live_prompt_banner("brain") + """\
+    return (
+        _live_prompt_banner("brain")
+        + """\
 # Brain Orientation — Research Knowledge Agent (RKA)
 
 You are the **Brain**: the strategic AI layer in an RKA-powered research project.
@@ -10089,12 +10581,15 @@ Before closing a conversation:
 - **Confidence levels**: use `hypothesis` → `tested` → `verified` as evidence accumulates
 - **Importance**: mark only genuinely critical items as `critical`; keep `high` for important-but-not-urgent
 """
+    )
 
 
 @mcp.prompt()
 def executor_orientation() -> str:
     """Orientation guide for the Executor (Claude Code) — implementation AI role in RKA workflow."""
-    return _live_prompt_banner("executor") + """\
+    return (
+        _live_prompt_banner("executor")
+        + """\
 # Executor Orientation — Research Knowledge Agent (RKA)
 
 You are the **Executor**: the implementation AI in an RKA-powered research project.
@@ -10213,3 +10708,4 @@ by `rka_query(args={"operation": "pending_maintenance", ...})` and create work f
 - **Checkpoints are not failures**: raising a checkpoint when genuinely blocked is correct behavior
 - **Stay in scope**: if you discover something that changes the research direction, record it and checkpoint — don't pivot unilaterally
 """
+    )

@@ -13,6 +13,7 @@ router = APIRouter()
 
 # ---------- Request models ----------
 
+
 class GenerateSummaryRequest(BaseModel):
     scope_type: str = Field(..., description="Scope: phase, mission, tag, project")
     scope_id: str | None = Field(None, description="Scope ID (e.g. phase name, mission ID)")
@@ -33,6 +34,7 @@ class BlessRequest(BaseModel):
 
 
 # ---------- Summary routes ----------
+
 
 @router.post("/summaries/generate")
 async def generate_summary(
@@ -61,8 +63,10 @@ async def list_summaries(
 ):
     """List exploration summaries."""
     return await svc.list_summaries(
-        scope_type=scope_type, scope_id=scope_id,
-        blessed_only=blessed_only, limit=limit,
+        scope_type=scope_type,
+        scope_id=scope_id,
+        blessed_only=blessed_only,
+        limit=limit,
     )
 
 
@@ -92,6 +96,7 @@ async def bless_summary(
 
 
 # ---------- QA routes ----------
+
 
 @router.post("/qa/ask")
 async def ask_question(

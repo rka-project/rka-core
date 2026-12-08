@@ -19,12 +19,8 @@ WorkingTreeState = Literal["clean", "dirty", "unknown"]
 RunStatus = Literal["queued", "running", "succeeded", "failed", "cancelled"]
 RunAction = Literal["start", "succeed", "fail", "cancel"]
 RunKind = Literal["local", "docker", "cluster", "manual", "import"]
-ObservationKind = Literal[
-    "metric", "comparison", "test", "qualitative", "failure", "artifact"
-]
-ObservationDirection = Literal[
-    "positive", "negative", "inconclusive", "neutral", "error"
-]
+ObservationKind = Literal["metric", "comparison", "test", "qualitative", "failure", "artifact"]
+ObservationDirection = Literal["positive", "negative", "inconclusive", "neutral", "error"]
 EvidenceSourceKind = Literal["artifact", "repository"]
 EvidenceLocatorKind = Literal[
     "whole_artifact",
@@ -72,9 +68,7 @@ class RepositorySnapshotMixin(BaseModel):
         if any(value is not None for value in values) and not all(
             value is not None for value in values
         ):
-            raise ValueError(
-                "repository_url, commit_sha, and working_tree_state are all-or-none"
-            )
+            raise ValueError("repository_url, commit_sha, and working_tree_state are all-or-none")
         if self.repository_url:
             parsed = urlparse(self.repository_url)
             if parsed.scheme != "https" or not parsed.netloc:
@@ -241,12 +235,9 @@ class ExperimentRunTransition(BaseModel):
         if self.action == "fail" and not self.failure_summary:
             raise ValueError("fail requires failure_summary")
         if self.action == "start" and any(
-            value is not None
-            for value in (self.completed_at, self.exit_code, self.failure_summary)
+            value is not None for value in (self.completed_at, self.exit_code, self.failure_summary)
         ):
-            raise ValueError(
-                "start cannot set completed_at, exit_code, or failure_summary"
-            )
+            raise ValueError("start cannot set completed_at, exit_code, or failure_summary")
         return self
 
 

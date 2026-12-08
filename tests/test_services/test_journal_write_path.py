@@ -42,7 +42,10 @@ class TestAnUpdateDoesNotFabricateIdentity:
 
         monkeypatch.setattr(verb_dispatch, "dispatch_review", _fake_review)
         await verb_dispatch.dispatch_execute(
-            "update_note", project_id="prj_x", id="jrn_x", content="revised",
+            "update_note",
+            project_id="prj_x",
+            id="jrn_x",
+            content="revised",
         )
 
         payload = captured["payload"]
@@ -64,8 +67,12 @@ class TestAnUpdateDoesNotFabricateIdentity:
 
         monkeypatch.setattr(verb_dispatch, "dispatch_review", _fake_review)
         await verb_dispatch.dispatch_execute(
-            "update_note", project_id="prj_x", id="jrn_x",
-            confidence="verified", source="pi", verbatim_input="exact words",
+            "update_note",
+            project_id="prj_x",
+            id="jrn_x",
+            confidence="verified",
+            source="pi",
+            verbatim_input="exact words",
         )
         assert captured["confidence"] == "verified"
         assert captured["source"] == "pi"
@@ -81,7 +88,9 @@ class TestAnUpdateDoesNotFabricateIdentity:
 
         monkeypatch.setattr(verb_dispatch, "dispatch_review", _fake_review)
         await verb_dispatch.dispatch_execute(
-            "create_cluster", project_id="prj_x", label="c",
+            "create_cluster",
+            project_id="prj_x",
+            label="c",
         )
         assert captured.get("source") == "executor"
 
@@ -104,7 +113,9 @@ class TestAnUpdateDoesNotFabricateIdentity:
     @pytest.mark.asyncio
     @pytest.mark.parametrize("operation", sorted(verb_dispatch._IDENTITY_SENSITIVE_UPDATES))
     async def test_each_update_distinguishes_omission_from_explicit_defaults(
-        self, monkeypatch, operation,
+        self,
+        monkeypatch,
+        operation,
     ):
         captured = {}
 
@@ -118,7 +129,9 @@ class TestAnUpdateDoesNotFabricateIdentity:
         assert not (captured.keys() & verb_dispatch._IDENTITY_FIELD_DEFAULTS.keys())
 
         await verb_dispatch.dispatch_execute(
-            operation, project_id="prj_x", id="jrn_x",
+            operation,
+            project_id="prj_x",
+            id="jrn_x",
             **verb_dispatch._IDENTITY_FIELD_DEFAULTS,
         )
         for field, default in verb_dispatch._IDENTITY_FIELD_DEFAULTS.items():
@@ -224,8 +237,7 @@ class TestPiAuthorshipIsClaimedNotAssumed:
         from rka.mcp.operation_args import RecordNoteArgs
 
         with pytest.raises(ValueError, match="verbatim_input"):
-            RecordNoteArgs(operation="record_note", project_id="prj_x",
-                           content="x", source="pi")
+            RecordNoteArgs(operation="record_note", project_id="prj_x", content="x", source="pi")
 
     def test_a_partial_update_that_omits_source_is_untouched(self):
         assert JournalEntryUpdate(content="y").source is None
@@ -239,8 +251,7 @@ class TestPiAuthorshipIsClaimedNotAssumed:
 
 async def _ensure_project(db, project_id: str) -> None:
     await db.execute(
-        "INSERT OR IGNORE INTO projects (id, name, description, created_by) "
-        "VALUES (?, ?, ?, ?)",
+        "INSERT OR IGNORE INTO projects (id, name, description, created_by) VALUES (?, ?, ?, ?)",
         [project_id, "T", "T", "system"],
     )
 
@@ -283,7 +294,9 @@ class TestTheRoundTrip:
         try:
             mp.setattr(verb_dispatch, "dispatch_review", _capture)
             await verb_dispatch.dispatch_execute(
-                "update_note", project_id="prj_rt", id=entry.id,
+                "update_note",
+                project_id="prj_rt",
+                id=entry.id,
                 content="Revised paraphrase.",
             )
         finally:
@@ -294,9 +307,7 @@ class TestTheRoundTrip:
 
         after = await svc.get(entry.id)
         assert after.content == "Revised paraphrase."
-        assert after.source == "pi", (
-            "the PI directive became an executor note on a content edit"
-        )
+        assert after.source == "pi", "the PI directive became an executor note on a content edit"
         assert after.confidence == "verified", "a verified finding reverted"
         assert after.importance == "critical"
         assert after.verbatim_input == "Do it this way, exactly.", (

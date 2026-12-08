@@ -198,15 +198,21 @@ async def test_http_16k_backfill_preserves_sources_and_existing_vectors(db):
         )
     await db.commit()
     calls = []
-    await BackfillService(db=db, embeddings=embeddings_for(
-        db, calls, {"max_input_bytes": 8192},
-    )).run_backfill(
-        register_job(), entity_types=["journal"],
+    await BackfillService(
+        db=db,
+        embeddings=embeddings_for(
+            db,
+            calls,
+            {"max_input_bytes": 8192},
+        ),
+    ).run_backfill(
+        register_job(),
+        entity_types=["journal"],
     )
     assert calls == [[texts[0]]]
-    existing = dict(await db.fetchone(
-        "SELECT * FROM embedding_metadata WHERE entity_id='jrn_16k_0'"
-    ))
+    existing = dict(
+        await db.fetchone("SELECT * FROM embedding_metadata WHERE entity_id='jrn_16k_0'")
+    )
     calls.clear()
     service = embeddings_for(db, calls)
     backfill = BackfillService(db=db, embeddings=service)
@@ -215,9 +221,10 @@ async def test_http_16k_backfill_preserves_sources_and_existing_vectors(db):
     assert result.state == "failed" and result.processed == 2
     assert "max_input_bytes=16384" in result.error
     assert calls == [[texts[1]], [texts[2]]]
-    assert dict(await db.fetchone(
-        "SELECT * FROM embedding_metadata WHERE entity_id='jrn_16k_0'"
-    )) == existing
+    assert (
+        dict(await db.fetchone("SELECT * FROM embedding_metadata WHERE entity_id='jrn_16k_0'"))
+        == existing
+    )
     for index, text in enumerate(texts):
         row = await db.fetchone("SELECT content FROM journal WHERE id=?", [f"jrn_16k_{index}"])
         assert row["content"] == text

@@ -85,7 +85,9 @@ async def test_readiness_agrees_with_the_claims_service(db):
     """
     cluster_id, claim_id = await _seed_cluster_with_claim(db)
 
-    from_map = (await ResearchMapService(db, project_id=PROJECT).get_claims_for_cluster(cluster_id))[0]
+    from_map = (
+        await ResearchMapService(db, project_id=PROJECT).get_claims_for_cluster(cluster_id)
+    )[0]
     from_claims = await ClaimService(db, project_id=PROJECT).get(claim_id)
 
     assert from_map["scope_readiness"] == from_claims.scope_readiness

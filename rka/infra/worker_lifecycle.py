@@ -40,7 +40,11 @@ def worker_shutdown_signals(stop_event: asyncio.Event):
 
 
 async def drain_worker(
-    worker, stop_event: asyncio.Event, *, grace_seconds: float, once: bool = False,
+    worker,
+    stop_event: asyncio.Event,
+    *,
+    grace_seconds: float,
+    once: bool = False,
 ) -> bool | None:
     """Stop claiming jobs, allow a bounded drain, then cancel and await cleanup.
 

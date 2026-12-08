@@ -24,9 +24,7 @@ async def db(tmp_path: Path):
 @pytest.mark.asyncio
 async def test_journal_has_v2_columns(db: Database):
     """After migration, journal table has status and pinned columns."""
-    row = await db.fetchone(
-        "SELECT status, pinned FROM journal LIMIT 0"
-    )
+    row = await db.fetchone("SELECT status, pinned FROM journal LIMIT 0")
     # No rows, but the query succeeds → columns exist
     assert row is None
 
@@ -65,7 +63,9 @@ async def test_decisions_have_v2_columns(db: Database):
            VALUES ('dec_test', 'p1', 'test?', 'brain', 'active', 'research_question', '["jrn_1"]', 'proj_default')""",
     )
     await db.commit()
-    row = await db.fetchone("SELECT kind, related_journal, scope_version FROM decisions WHERE id = 'dec_test'")
+    row = await db.fetchone(
+        "SELECT kind, related_journal, scope_version FROM decisions WHERE id = 'dec_test'"
+    )
     assert row["kind"] == "research_question"
     assert row["related_journal"] == '["jrn_1"]'
     assert row["scope_version"] == 1
@@ -84,7 +84,9 @@ async def test_missions_have_v2_columns(db: Database):
            VALUES ('msn_test', 'p1', 'test', 'pending', 2, 'dec_x', 'proj_default')""",
     )
     await db.commit()
-    row = await db.fetchone("SELECT iteration, motivated_by_decision FROM missions WHERE id = 'msn_test'")
+    row = await db.fetchone(
+        "SELECT iteration, motivated_by_decision FROM missions WHERE id = 'msn_test'"
+    )
     assert row["iteration"] == 2
     assert row["motivated_by_decision"] == "dec_x"
 
@@ -216,7 +218,10 @@ async def test_entity_links_accepts_new_link_types(db: Database):
     # NOT entity_links.link_type values. Don't re-add them here (architecture.md
     # has historically conflated the two vocabularies — see jrn_01KR22DCTCH5XQQC4E3MMB89YK).
     new_types = [
-        "informed_by", "justified_by", "motivated", "derived_from",
+        "informed_by",
+        "justified_by",
+        "motivated",
+        "derived_from",
     ]
     for i, lt in enumerate(new_types):
         await db.execute(

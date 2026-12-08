@@ -149,16 +149,19 @@ async def test_current_pack_round_trip_preserves_experiment_evidence_lineage(
             auditor_actor="brain",
             auditor_tool="claude_code",
             verdict="verified_with_caveats",
-            checks=[{"dimension": "metric_correctness", "status": "pass",
-                     "note": f"Recomputed from {observation.id}."}],
+            checks=[
+                {
+                    "dimension": "metric_correctness",
+                    "status": "pass",
+                    "note": f"Recomputed from {observation.id}.",
+                }
+            ],
             evidence_locators=[locator_row["id"]],
             summary=f"Re-checked run {run.id}.",
         )
     )
 
-    pack_path, _ = await KnowledgePackService(
-        db, project_id=project_id
-    ).export_pack()
+    pack_path, _ = await KnowledgePackService(db, project_id=project_id).export_pack()
     with open(pack_path, "rb") as pack_file:
         result = await KnowledgePackService(db).import_pack(
             pack_file,
@@ -219,7 +222,6 @@ async def test_current_pack_round_trip_preserves_experiment_evidence_lineage(
     assert imported_relation["claim_id"] == imported_claim["id"]
     assert imported_claim["evidence_status"] == "unassessed"
     assert await db.fetchall("PRAGMA foreign_key_check") == []
-
 
     # The imported audit points at the imported run, locator and observation,
     # not at the source project's records.

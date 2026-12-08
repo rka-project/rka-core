@@ -254,9 +254,9 @@ def sanitize(manifest: dict) -> collections.Counter:
             before = value
             value = pattern.sub(replacement, value)
             if value != before:
-                counts[name] += sum(
-                    1 for m in pattern.finditer(before) if m.group(0) not in value
-                ) or 1
+                counts[name] += (
+                    sum(1 for m in pattern.finditer(before) if m.group(0) not in value) or 1
+                )
         for name, anchor, cut, replacement in TARGETED:
             if anchor.search(value):
                 value, n = cut.subn(replacement, value)
@@ -372,8 +372,11 @@ def main(argv: list[str] | None = None) -> int:
             "|---|---|",
         ]
         lines += [f"| `{n}` | {c} |" for n, c in sorted(counts.items(), key=lambda kv: -kv[1])]
-        lines += [f"| **total** | **{sum(counts.values())}** |", "",
-                  f"Residual scan: **PASS** ({len(RESIDUAL_CHECKS)} checks, 0 matches)."]
+        lines += [
+            f"| **total** | **{sum(counts.values())}** |",
+            "",
+            f"Residual scan: **PASS** ({len(RESIDUAL_CHECKS)} checks, 0 matches).",
+        ]
         args.report.write_text("\n".join(lines) + "\n", encoding="utf-8")
         print(f"wrote {args.report}")
 

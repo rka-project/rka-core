@@ -81,6 +81,9 @@ jobs:
       - name: Lint Python sources
         run: python -m ruff check rka tests scripts plugin
 
+      - name: Check Python formatting
+        run: python -m ruff format --check rka tests scripts plugin
+
       - name: Restore the dashboard bundle
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:

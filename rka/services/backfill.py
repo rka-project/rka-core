@@ -32,15 +32,42 @@ async def backfill_entity_links(db: Database) -> dict[str, int]:
         created_by = r.get("source") or "system"
 
         for dec_id in _parse_json_list(r.get("related_decisions")):
-            if await _insert_link(db, "journal", r["id"], "references", "decision", dec_id, created_by, r.get("project_id")):
+            if await _insert_link(
+                db,
+                "journal",
+                r["id"],
+                "references",
+                "decision",
+                dec_id,
+                created_by,
+                r.get("project_id"),
+            ):
                 counts["journal"] += 1
 
         for lit_id in _parse_json_list(r.get("related_literature")):
-            if await _insert_link(db, "journal", r["id"], "cites", "literature", lit_id, created_by, r.get("project_id")):
+            if await _insert_link(
+                db,
+                "journal",
+                r["id"],
+                "cites",
+                "literature",
+                lit_id,
+                created_by,
+                r.get("project_id"),
+            ):
                 counts["journal"] += 1
 
         if r.get("related_mission"):
-            if await _insert_link(db, "mission", r["related_mission"], "produced", "journal", r["id"], created_by, r.get("project_id")):
+            if await _insert_link(
+                db,
+                "mission",
+                r["related_mission"],
+                "produced",
+                "journal",
+                r["id"],
+                created_by,
+                r.get("project_id"),
+            ):
                 counts["journal"] += 1
 
     # 2. Decisions → missions, literature
@@ -51,11 +78,29 @@ async def backfill_entity_links(db: Database) -> dict[str, int]:
         created_by = r.get("decided_by") or "system"
 
         for mis_id in _parse_json_list(r.get("related_missions")):
-            if await _insert_link(db, "decision", r["id"], "triggered", "mission", mis_id, created_by, r.get("project_id")):
+            if await _insert_link(
+                db,
+                "decision",
+                r["id"],
+                "triggered",
+                "mission",
+                mis_id,
+                created_by,
+                r.get("project_id"),
+            ):
                 counts["decision"] += 1
 
         for lit_id in _parse_json_list(r.get("related_literature")):
-            if await _insert_link(db, "decision", r["id"], "cites", "literature", lit_id, created_by, r.get("project_id")):
+            if await _insert_link(
+                db,
+                "decision",
+                r["id"],
+                "cites",
+                "literature",
+                lit_id,
+                created_by,
+                r.get("project_id"),
+            ):
                 counts["decision"] += 1
 
     # 3. Decisions parent-child → entity_links
@@ -63,7 +108,16 @@ async def backfill_entity_links(db: Database) -> dict[str, int]:
         "SELECT id, parent_id, decided_by, project_id FROM decisions WHERE parent_id IS NOT NULL"
     )
     for r in rows:
-        if await _insert_link(db, "decision", r["parent_id"], "triggered", "decision", r["id"], r.get("decided_by") or "system", r.get("project_id")):
+        if await _insert_link(
+            db,
+            "decision",
+            r["parent_id"],
+            "triggered",
+            "decision",
+            r["id"],
+            r.get("decided_by") or "system",
+            r.get("project_id"),
+        ):
             counts["decision"] += 1
 
     # 4. Missions depends_on
@@ -71,7 +125,16 @@ async def backfill_entity_links(db: Database) -> dict[str, int]:
         "SELECT id, depends_on, project_id FROM missions WHERE depends_on IS NOT NULL"
     )
     for r in rows:
-        if await _insert_link(db, "mission", r["depends_on"], "triggered", "mission", r["id"], "system", r.get("project_id")):
+        if await _insert_link(
+            db,
+            "mission",
+            r["depends_on"],
+            "triggered",
+            "mission",
+            r["id"],
+            "system",
+            r.get("project_id"),
+        ):
             counts["mission"] += 1
 
     # 5. Checkpoints → decisions
@@ -79,7 +142,16 @@ async def backfill_entity_links(db: Database) -> dict[str, int]:
         "SELECT id, mission_id, linked_decision_id, project_id FROM checkpoints WHERE linked_decision_id IS NOT NULL"
     )
     for r in rows:
-        if await _insert_link(db, "checkpoint", r["id"], "resolved_as", "decision", r["linked_decision_id"], "system", r.get("project_id")):
+        if await _insert_link(
+            db,
+            "checkpoint",
+            r["id"],
+            "resolved_as",
+            "decision",
+            r["linked_decision_id"],
+            "system",
+            r.get("project_id"),
+        ):
             counts.setdefault("checkpoint", 0)
             counts["checkpoint"] += 1
 
@@ -88,7 +160,16 @@ async def backfill_entity_links(db: Database) -> dict[str, int]:
         "SELECT id, supersedes, source, project_id FROM journal WHERE supersedes IS NOT NULL"
     )
     for r in rows:
-        if await _insert_link(db, "journal", r["id"], "supersedes", "journal", r["supersedes"], r.get("source") or "system", r.get("project_id")):
+        if await _insert_link(
+            db,
+            "journal",
+            r["id"],
+            "supersedes",
+            "journal",
+            r["supersedes"],
+            r.get("source") or "system",
+            r.get("project_id"),
+        ):
             counts["journal"] += 1
 
     await db.commit()
@@ -114,11 +195,21 @@ async def backfill_embeddings(
     """
     from rka.services.embedding_jobs import EmbeddingJobs
 
-    types = [name for name, enabled in (
-        ("artifact", include_artifacts), ("figure", include_figures), ("claim", include_claims),
-    ) if enabled]
+    types = [
+        name
+        for name, enabled in (
+            ("artifact", include_artifacts),
+            ("figure", include_figures),
+            ("claim", include_claims),
+        )
+        if enabled
+    ]
     return await EmbeddingJobs(db).request(
-        embeddings, types, project_id=project_id, batch_size=batch_size, force=force,
+        embeddings,
+        types,
+        project_id=project_id,
+        batch_size=batch_size,
+        force=force,
         check_hashes=True,
     )
 
@@ -153,7 +244,16 @@ async def _insert_link(
             """INSERT OR IGNORE INTO entity_links
                (id, source_type, source_id, link_type, target_type, target_id, created_by, project_id)
                VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
-            [link_id, source_type, source_id, link_type, target_type, target_id, created_by, project_id or "proj_default"],
+            [
+                link_id,
+                source_type,
+                source_id,
+                link_type,
+                target_type,
+                target_id,
+                created_by,
+                project_id or "proj_default",
+            ],
         )
         return True
     except Exception as exc:

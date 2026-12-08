@@ -55,13 +55,15 @@ async def api_client(tmp_path: Path):
         await lifespan.__aexit__(None, None, None)
 
 
-def _build_pack(tables: dict, source_id: str = "proj_kpg_src",
-                source_name: str = "Affordance G Source") -> bytes:
+def _build_pack(
+    tables: dict, source_id: str = "proj_kpg_src", source_name: str = "Affordance G Source"
+) -> bytes:
     manifest = {
         "pack_format_version": PACK_SCHEMA_VERSION,
         "schema_version": 21,
         "project": {
-            "id": source_id, "name": source_name,
+            "id": source_id,
+            "name": source_name,
             "description": "synthetic test pack",
             "created_by": "system",
         },
@@ -82,25 +84,39 @@ class TestKnowledgePackIntegrityIs422:
         """Synthetic pack with an orphan entity_link target → 422 with
         structured issues body. The issues list carries severity=critical
         and the orphaned_entity_link_targets category."""
-        pack_bytes = _build_pack(tables={
-            "journal": [{
-                "id": "jrn_kpg_orphan", "type": "note",
-                "content": "rollback me.", "source": "pi",
-                "confidence": "tested", "status": "active",
-                "project_id": "proj_kpg_src",
-            }],
-            "entity_links": [{
-                "id": "lnk_kpg_orphan",
-                "source_type": "journal", "source_id": "jrn_kpg_orphan",
-                "link_type": "references",
-                "target_type": "decision", "target_id": "dec_does_not_exist_xyz",
-                "project_id": "proj_kpg_src",
-            }],
-        })
+        pack_bytes = _build_pack(
+            tables={
+                "journal": [
+                    {
+                        "id": "jrn_kpg_orphan",
+                        "type": "note",
+                        "content": "rollback me.",
+                        "source": "pi",
+                        "confidence": "tested",
+                        "status": "active",
+                        "project_id": "proj_kpg_src",
+                    }
+                ],
+                "entity_links": [
+                    {
+                        "id": "lnk_kpg_orphan",
+                        "source_type": "journal",
+                        "source_id": "jrn_kpg_orphan",
+                        "link_type": "references",
+                        "target_type": "decision",
+                        "target_id": "dec_does_not_exist_xyz",
+                        "project_id": "proj_kpg_src",
+                    }
+                ],
+            }
+        )
         files = {"file": ("test.rka-pack.zip", pack_bytes, "application/zip")}
         data = {"project_id": "proj_kpg_dst_orphan", "project_name": "KPG Dst Orphan"}
         r = await api_client.post(
-            "/api/projects/import", files=files, data=data, headers=HEADERS,
+            "/api/projects/import",
+            files=files,
+            data=data,
+            headers=HEADERS,
         )
         assert r.status_code == 422, r.text
         body = r.json()
@@ -134,7 +150,10 @@ class TestKnowledgePackIntegrityIs422:
         files = {"file": ("bad.rka-pack.zip", buf.read(), "application/zip")}
         data = {"project_id": "proj_kpg_dst_bad", "project_name": "KPG Dst Bad"}
         r = await api_client.post(
-            "/api/projects/import", files=files, data=data, headers=HEADERS,
+            "/api/projects/import",
+            files=files,
+            data=data,
+            headers=HEADERS,
         )
         # ValueError → existing 400/409 handler, NOT the new 422.
         assert r.status_code != 422

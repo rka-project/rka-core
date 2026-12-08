@@ -21,8 +21,7 @@ from rka.services.notes import NoteService
 
 async def _ensure_project(db: Database, project_id: str) -> None:
     await db.execute(
-        "INSERT OR IGNORE INTO projects (id, name, description, created_by) "
-        "VALUES (?, ?, ?, ?)",
+        "INSERT OR IGNORE INTO projects (id, name, description, created_by) VALUES (?, ?, ?, ?)",
         [project_id, project_id, "Core reliability fixture", "system"],
     )
 
@@ -33,9 +32,7 @@ async def test_foreign_relation_is_rejected_without_partial_journal_write(
 ) -> None:
     await _ensure_project(db, "prj_alpha")
     await _ensure_project(db, "prj_beta")
-    foreign = await DecisionService(
-        db, project_id="prj_beta"
-    ).create(
+    foreign = await DecisionService(db, project_id="prj_beta").create(
         DecisionCreate(
             question="Foreign decision?",
             phase="design",
@@ -52,18 +49,27 @@ async def test_foreign_relation_is_rejected_without_partial_journal_write(
             )
         )
 
-    assert await db.fetchone(
-        "SELECT id FROM journal WHERE project_id = ? AND content = ?",
-        ["prj_alpha", "This write must roll back."],
-    ) is None
-    assert await db.fetchone(
-        "SELECT id FROM entity_links WHERE project_id = ? AND target_id = ?",
-        ["prj_alpha", foreign.id],
-    ) is None
-    assert await db.fetchone(
-        "SELECT id FROM events WHERE project_id = ? AND summary LIKE ?",
-        ["prj_alpha", "%This write must roll back.%"],
-    ) is None
+    assert (
+        await db.fetchone(
+            "SELECT id FROM journal WHERE project_id = ? AND content = ?",
+            ["prj_alpha", "This write must roll back."],
+        )
+        is None
+    )
+    assert (
+        await db.fetchone(
+            "SELECT id FROM entity_links WHERE project_id = ? AND target_id = ?",
+            ["prj_alpha", foreign.id],
+        )
+        is None
+    )
+    assert (
+        await db.fetchone(
+            "SELECT id FROM events WHERE project_id = ? AND summary LIKE ?",
+            ["prj_alpha", "%This write must roll back.%"],
+        )
+        is None
+    )
 
 
 @pytest.mark.asyncio
@@ -100,9 +106,7 @@ async def test_repeated_relation_update_is_idempotent_and_foreign_failure_is_ato
 
     await notes.update(
         note.id,
-        JournalEntryUpdate(
-            related_decisions=[f"  {local.id}  ", "", local.id]
-        ),
+        JournalEntryUpdate(related_decisions=[f"  {local.id}  ", "", local.id]),
     )
     after_retry = await db.fetchall(
         "SELECT id FROM entity_links WHERE project_id = ? AND source_id = ? "
@@ -156,7 +160,10 @@ async def test_story_and_artifact_links_round_trip_after_database_reopen(
     literature = LiteratureService(db, project_id="prj_story")
     missions = MissionService(db, project_id="prj_story")
     from rka.infra.file_access import FileAccessPolicy
-    artifacts = ArtifactService(db, project_id="prj_story", file_policy=FileAccessPolicy([tmp_path]))
+
+    artifacts = ArtifactService(
+        db, project_id="prj_story", file_policy=FileAccessPolicy([tmp_path])
+    )
 
     pi_note = await notes.create(
         JournalEntryCreate(
@@ -295,9 +302,7 @@ async def test_story_and_artifact_links_round_trip_after_database_reopen(
             "artifact",
             artifact["id"],
         ) in edges
-        assert await ArtifactService(
-            reopened, project_id="prj_story"
-        ).get(artifact["id"])
+        assert await ArtifactService(reopened, project_id="prj_story").get(artifact["id"])
         artifact_count = await reopened.fetchone(
             "SELECT COUNT(*) AS n FROM artifacts WHERE project_id = ? "
             "AND content_hash = (SELECT content_hash FROM artifacts WHERE id = ?)",

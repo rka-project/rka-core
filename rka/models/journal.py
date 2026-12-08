@@ -20,19 +20,38 @@ def validate_capture(mode: JournalCaptureMode, source: str, original: str | None
     if mode == "raw_capture" and not (original or "").strip():
         raise ValueError("raw_capture requires a non-blank verbatim_input")
     if mode == "agent_restatement" and source == "pi" and not (original or "").strip():
-        raise ValueError("PI agent_restatement requires verbatim_input; do not invent missing originals")
+        raise ValueError(
+            "PI agent_restatement requires verbatim_input; do not invent missing originals"
+        )
+
 
 # Legacy types accepted for backward compatibility (silently mapped to v2 types)
 LegacyJournalType = Literal[
-    "finding", "insight", "pi_instruction", "exploration",
-    "idea", "observation", "hypothesis", "methodology", "summary",
+    "finding",
+    "insight",
+    "pi_instruction",
+    "exploration",
+    "idea",
+    "observation",
+    "hypothesis",
+    "methodology",
+    "summary",
 ]
 
 # Combined type for input validation (accepts both old and new)
 AnyJournalType = Literal[
-    "finding", "insight", "pi_instruction", "exploration",
-    "idea", "observation", "hypothesis", "methodology", "summary",
-    "note", "log", "directive",
+    "finding",
+    "insight",
+    "pi_instruction",
+    "exploration",
+    "idea",
+    "observation",
+    "hypothesis",
+    "methodology",
+    "summary",
+    "note",
+    "log",
+    "directive",
 ]
 
 # Mapping from legacy types to v2 types
@@ -105,7 +124,9 @@ class JournalEntryCreate(BaseModel):
     related_literature: list[str] | None = None
     related_mission: str | None = None
     supersedes: str | None = None
-    confidence: Literal["hypothesis", "tested", "verified", "superseded", "retracted"] = "hypothesis"
+    confidence: Literal["hypothesis", "tested", "verified", "superseded", "retracted"] = (
+        "hypothesis"
+    )
     importance: Literal["critical", "high", "normal", "low", "archived"] = "normal"
     status: Literal["draft", "active", "superseded", "retracted"] = "active"
     pinned: bool = False
@@ -133,11 +154,15 @@ class JournalEntryUpdate(BaseModel):
     type: AnyJournalType | None = None
     summary: str | None = None
     source: Literal["brain", "executor", "pi", "web_ui", "llm"] | None = Field(
-        None, deprecated=True, description="Use correct_note_attribution; non-null updates are rejected.",
+        None,
+        deprecated=True,
+        description="Use correct_note_attribution; non-null updates are rejected.",
     )
     phase: str | None = None
     verbatim_input: str | None = Field(
-        None, deprecated=True, description="Use correct_note_attribution; non-null updates are rejected.",
+        None,
+        deprecated=True,
+        description="Use correct_note_attribution; non-null updates are rejected.",
     )
     confidence: Literal["hypothesis", "tested", "verified", "superseded", "retracted"] | None = None
     importance: Literal["critical", "high", "normal", "low", "archived"] | None = None
@@ -150,8 +175,13 @@ class JournalEntryUpdate(BaseModel):
 
     @model_validator(mode="after")
     def _normalize_type(self) -> JournalEntryUpdate:
-        if self.__dict__.get("source") is not None or self.__dict__.get("verbatim_input") is not None:
-            raise ValueError("source/verbatim_input require correct_note_attribution with reason and revision")
+        if (
+            self.__dict__.get("source") is not None
+            or self.__dict__.get("verbatim_input") is not None
+        ):
+            raise ValueError(
+                "source/verbatim_input require correct_note_attribution with reason and revision"
+            )
         if self.type is not None:
             self.type = normalize_journal_type(self.type)  # type: ignore[assignment]
         return self
@@ -218,7 +248,8 @@ class JournalAttributionCorrection(BaseModel):
     source: Literal["brain", "executor", "pi", "llm", "web_ui"]
     verbatim_input: str | None
     capture_mode: JournalCaptureMode | None = Field(
-        default=None, description="Omitted/null preserves the previous capture mode. "
+        default=None,
+        description="Omitted/null preserves the previous capture mode. "
         "Explicit mode changes are revision-guarded; raw_capture needs a supplied original.",
     )
 
@@ -227,7 +258,9 @@ class JournalAttributionCorrection(BaseModel):
         if not self.reason.strip():
             raise ValueError("attribution correction requires a non-blank reason")
         if self.source == "pi" and not (self.verbatim_input or "").strip():
-            raise ValueError("PI attribution correction requires verbatim_input; do not invent missing originals")
+            raise ValueError(
+                "PI attribution correction requires verbatim_input; do not invent missing originals"
+            )
         if self.capture_mode is not None:
             validate_capture(self.capture_mode, self.source, self.verbatim_input)
         return self

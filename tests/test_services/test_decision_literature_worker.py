@@ -106,7 +106,8 @@ class TestDecisionQueue:
 
         assert dec.tags == ["architecture"]
         jobs = await db.fetchall(
-            "SELECT job_type FROM jobs WHERE entity_id = ?", [dec.id],
+            "SELECT job_type FROM jobs WHERE entity_id = ?",
+            [dec.id],
         )
         assert [j["job_type"] for j in jobs] == []  # no LLM, no embeddings
 
@@ -127,8 +128,11 @@ class TestDecisionQueue:
         )
 
         worker = EnrichmentWorker(
-            db=db, embeddings=embeddings,
-            poll_interval=0.01, lease_seconds=60, max_attempts=3,
+            db=db,
+            embeddings=embeddings,
+            poll_interval=0.01,
+            lease_seconds=60,
+            max_attempts=3,
         )
 
         handled = 0
@@ -192,7 +196,8 @@ class TestLiteratureQueue:
 
         assert sorted(lit.tags) == ["nlp", "transformers"]
         jobs = await db.fetchall(
-            "SELECT job_type FROM jobs WHERE entity_id = ?", [lit.id],
+            "SELECT job_type FROM jobs WHERE entity_id = ?",
+            [lit.id],
         )
         assert jobs == []
 
@@ -212,8 +217,11 @@ class TestLiteratureQueue:
         )
 
         worker = EnrichmentWorker(
-            db=db, embeddings=embeddings,
-            poll_interval=0.01, lease_seconds=60, max_attempts=3,
+            db=db,
+            embeddings=embeddings,
+            poll_interval=0.01,
+            lease_seconds=60,
+            max_attempts=3,
         )
 
         handled = 0

@@ -31,11 +31,7 @@ def _now() -> str:
 
 def _precise_now() -> str:
     """Microsecond-precise ISO 8601 UTC timestamp."""
-    return (
-        datetime.now(timezone.utc)
-        .isoformat(timespec="microseconds")
-        .replace("+00:00", "Z")
-    )
+    return datetime.now(timezone.utc).isoformat(timespec="microseconds").replace("+00:00", "Z")
 
 
 class BaseService:
@@ -89,9 +85,17 @@ class BaseService:
                 caused_by_event, caused_by_entity, phase, details, project_id)
                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             [
-                event_id, event_type, entity_type, entity_id,
-                actor, summary, caused_by_event, caused_by_entity,
-                phase, json.dumps(details) if details else None, resolved_project_id,
+                event_id,
+                event_type,
+                entity_type,
+                entity_id,
+                actor,
+                summary,
+                caused_by_event,
+                caused_by_entity,
+                phase,
+                json.dumps(details) if details else None,
+                resolved_project_id,
             ],
         )
         await self.db.commit()
@@ -112,7 +116,14 @@ class BaseService:
         await self.db.execute(
             """INSERT INTO audit_log (action, entity_type, entity_id, actor, details, project_id)
                VALUES (?, ?, ?, ?, ?, ?)""",
-            [action, entity_type, entity_id, actor, json.dumps(details) if details else None, resolved_project_id],
+            [
+                action,
+                entity_type,
+                entity_id,
+                actor,
+                json.dumps(details) if details else None,
+                resolved_project_id,
+            ],
         )
         await self.db.commit()
 
@@ -199,7 +210,9 @@ class BaseService:
         "cluster": {"table": "fts_clusters", "columns": ["id", "label", "synthesis"]},
     }
 
-    async def _sync_fts(self, entity_type: str, entity_id: str, data: dict, *, strict: bool = False) -> None:
+    async def _sync_fts(
+        self, entity_type: str, entity_id: str, data: dict, *, strict: bool = False
+    ) -> None:
         """Insert or update an entity's FTS5 index entry.
 
         The managed transaction becomes a savepoint when a caller already
@@ -214,17 +227,14 @@ class BaseService:
             return
         try:
             async with self.db.transaction():
-                await self.db.execute(
-                    f"DELETE FROM {config['table']} WHERE id = ?", [entity_id]
-                )
+                await self.db.execute(f"DELETE FROM {config['table']} WHERE id = ?", [entity_id])
                 cols = config["columns"]
                 values = [data.get(c, "") or "" for c in cols]
                 values[0] = entity_id  # id column
                 placeholders = ", ".join("?" for _ in cols)
                 col_names = ", ".join(cols)
                 await self.db.execute(
-                    f"INSERT INTO {config['table']} "
-                    f"({col_names}) VALUES ({placeholders})",
+                    f"INSERT INTO {config['table']} ({col_names}) VALUES ({placeholders})",
                     values,
                 )
         except Exception as exc:
@@ -233,7 +243,9 @@ class BaseService:
             logger.warning(
                 "FTS5 sync failed for %s/%s: %s — search index NOT updated for "
                 "this entity; run `rka admin reindex` to repair.",
-                entity_type, entity_id, exc,
+                entity_type,
+                entity_id,
+                exc,
             )
 
     # ---- Embedding sync ----
@@ -262,7 +274,9 @@ class BaseService:
                 "Embedding sync failed for %s/%s: %s — vector index NOT updated "
                 "for this entity; it remains searchable by its previous text. "
                 "Run an embedding backfill to repair.",
-                entity_type, entity_id, exc,
+                entity_type,
+                entity_id,
+                exc,
             )
 
     async def _sync_indexes(self, entity_type: str, entity_id: str, data: dict) -> None:
@@ -336,11 +350,22 @@ class BaseService:
 
     # Mirrors the CHECK constraint on entity_links.link_type (migration 023).
     # A new type needs a migration that rebuilds that constraint.
-    _LINK_TYPES: ClassVar[frozenset[str]] = frozenset({
-        "justified_by", "informed_by", "supersedes", "motivated", "references",
-        "cites", "produced", "derived_from", "resolved_as", "answers",
-        "evidence_for", "triggered",
-    })
+    _LINK_TYPES: ClassVar[frozenset[str]] = frozenset(
+        {
+            "justified_by",
+            "informed_by",
+            "supersedes",
+            "motivated",
+            "references",
+            "cites",
+            "produced",
+            "derived_from",
+            "resolved_as",
+            "answers",
+            "evidence_for",
+            "triggered",
+        }
+    )
 
     _LINK_ENTITY_TABLES: ClassVar[dict[str, str]] = {
         "artifact": "artifacts",
@@ -368,9 +393,7 @@ class BaseService:
         """Require a typed edge endpoint to exist in the active project."""
         table = self._LINK_ENTITY_TABLES.get(entity_type)
         if table is None:
-            raise EntityLinkValidationError(
-                f"unsupported entity link type {entity_type!r}"
-            )
+            raise EntityLinkValidationError(f"unsupported entity link type {entity_type!r}")
         row = await self.db.fetchone(
             f"SELECT id FROM {table} WHERE id = ? AND project_id = ?",
             [entity_id, project_id],

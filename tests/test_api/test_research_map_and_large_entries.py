@@ -59,10 +59,11 @@ async def test_large_note_round_trips_exact_content(api_client: httpx.AsyncClien
 
 
 @pytest.mark.asyncio
-async def test_ingest_document_without_heading_split_preserves_large_body(api_client: httpx.AsyncClient):
+async def test_ingest_document_without_heading_split_preserves_large_body(
+    api_client: httpx.AsyncClient,
+):
     document = "\n\n".join(
-        " ".join(f"doc_{section}_{word}" for word in range(300))
-        for section in range(10)
+        " ".join(f"doc_{section}_{word}" for word in range(300)) for section in range(10)
     )
 
     ingest_response = await api_client.post(

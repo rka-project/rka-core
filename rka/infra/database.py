@@ -155,17 +155,13 @@ class Database:
 
         task = asyncio.current_task()
         if self._transaction_owner is task:
-            raise RuntimeError(
-                "Cannot run migrations inside an application-managed transaction"
-            )
+            raise RuntimeError("Cannot run migrations inside an application-managed transaction")
 
         count = 0
         async with self._access_lock:
             conn = self.conn
             if conn.in_transaction:
-                raise RuntimeError(
-                    "Cannot run migrations while an unmanaged transaction is active"
-                )
+                raise RuntimeError("Cannot run migrations while an unmanaged transaction is active")
 
             # Ensure the tracking table exists.  Each migration re-reads its
             # ledger row after BEGIN IMMEDIATE because another process may have
@@ -272,13 +268,9 @@ class Database:
         try:
             timeout_ms = int(raw)
         except ValueError as exc:
-            raise ValueError(
-                "RKA_MIGRATION_LOCK_TIMEOUT_MS must be an integer"
-            ) from exc
+            raise ValueError("RKA_MIGRATION_LOCK_TIMEOUT_MS must be an integer") from exc
         if not 1 <= timeout_ms <= 600_000:
-            raise ValueError(
-                "RKA_MIGRATION_LOCK_TIMEOUT_MS must be between 1 and 600000"
-            )
+            raise ValueError("RKA_MIGRATION_LOCK_TIMEOUT_MS must be between 1 and 600000")
         return timeout_ms
 
     async def _begin_migration_transaction(
@@ -327,13 +319,10 @@ class Database:
         deadline = loop.time() + timeout_seconds
         if self.db_path == ":memory:" and not configured_lock_path:
             try:
-                await asyncio.wait_for(
-                    self._phase2_memory_lock.acquire(), timeout=timeout_seconds
-                )
+                await asyncio.wait_for(self._phase2_memory_lock.acquire(), timeout=timeout_seconds)
             except TimeoutError as exc:
                 raise TimeoutError(
-                    "Timed out waiting for in-memory sqlite-vec Phase 2 "
-                    "startup lock"
+                    "Timed out waiting for in-memory sqlite-vec Phase 2 startup lock"
                 ) from exc
             try:
                 yield
@@ -360,8 +349,7 @@ class Database:
                 remaining = deadline - loop.time()
                 if remaining <= 0:
                     raise TimeoutError(
-                        "Timed out waiting for sqlite-vec Phase 2 "
-                        f"startup lock: {lock_path}"
+                        f"Timed out waiting for sqlite-vec Phase 2 startup lock: {lock_path}"
                     )
                 await asyncio.sleep(min(0.05, remaining))
             yield
@@ -397,8 +385,7 @@ class Database:
     ) -> bool:
         """Check data-preserving runtime migration prerequisites."""
         cursor = await conn.execute(
-            "SELECT 1 FROM sqlite_master "
-            "WHERE type = 'table' AND name = 'runtime_schema_upgrades'"
+            "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'runtime_schema_upgrades'"
         )
         if await cursor.fetchone() is None:
             return False
@@ -516,6 +503,7 @@ class Database:
 
         try:
             import sqlite_vec
+
             await self._conn._execute(sqlite_vec.load, self._conn._conn)
             self._vec_loaded = True
             logger.info("sqlite-vec extension loaded successfully via sqlite_vec package")
@@ -592,9 +580,7 @@ class Database:
             "SAVEPOINT",
             "RELEASE",
         }:
-            raise RuntimeError(
-                "raw transaction control is not allowed; use Database.transaction()"
-            )
+            raise RuntimeError("raw transaction control is not allowed; use Database.transaction()")
 
     async def execute(self, sql: str, params: list | tuple | None = None) -> aiosqlite.Cursor:
         """Execute one statement without permitting raw transaction control.
@@ -794,11 +780,7 @@ class Database:
             if not line.startswith("-- requires-table:"):
                 continue
             _, _, raw_tables = line.partition(":")
-            tables.extend(
-                table.strip()
-                for table in raw_tables.split(",")
-                if table.strip()
-            )
+            tables.extend(table.strip() for table in raw_tables.split(",") if table.strip())
         return tables
 
     @staticmethod
@@ -811,9 +793,7 @@ class Database:
                 continue
             _, _, raw_upgrades = line.partition(":")
             upgrades.extend(
-                upgrade.strip()
-                for upgrade in raw_upgrades.split(",")
-                if upgrade.strip()
+                upgrade.strip() for upgrade in raw_upgrades.split(",") if upgrade.strip()
             )
         return upgrades
 

@@ -176,8 +176,10 @@ class ClaimVerificationPackRequest(BaseModel):
         if not any(
             value.strip()
             for values in (
-                self.claim_ids, self.cluster_ids,
-                self.research_question_ids, self.angle_queries,
+                self.claim_ids,
+                self.cluster_ids,
+                self.research_question_ids,
+                self.angle_queries,
             )
             for value in values
         ):

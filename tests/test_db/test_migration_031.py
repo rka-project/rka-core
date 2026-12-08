@@ -9,11 +9,7 @@ import pytest
 
 
 MIGRATION = (
-    Path(__file__).parents[2]
-    / "rka"
-    / "db"
-    / "migrations"
-    / "031_add_claim_evidence_status.sql"
+    Path(__file__).parents[2] / "rka" / "db" / "migrations" / "031_add_claim_evidence_status.sql"
 )
 
 

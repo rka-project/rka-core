@@ -60,10 +60,7 @@ class DecisionOptionsService(BaseService):
             [decision_id, self.project_id],
         )
         if decision is None:
-            raise ValueError(
-                f"decision {decision_id!r} not found in project "
-                f"{self.project_id}"
-            )
+            raise ValueError(f"decision {decision_id!r} not found in project {self.project_id}")
         return decision
 
     async def _require_owned_option(self, option_id: str) -> dict:
@@ -75,8 +72,7 @@ class DecisionOptionsService(BaseService):
         )
         if option is None:
             raise ValueError(
-                f"decision_option {option_id!r} not found in project "
-                f"{self.project_id}"
+                f"decision_option {option_id!r} not found in project {self.project_id}"
             )
         return option
 
@@ -176,9 +172,7 @@ class DecisionOptionsService(BaseService):
             for option_id in created_ids:
                 option = await self.get(option_id)
                 if option is None:  # pragma: no cover - impossible after insert
-                    raise RuntimeError(
-                        "created decision option was not readable"
-                    )
+                    raise RuntimeError("created decision option was not readable")
                 created.append(option)
             return created
 
@@ -214,9 +208,7 @@ class DecisionOptionsService(BaseService):
         Raises ValueError on self-reference.
         """
         if dominator_id is not None and dominator_id == option_id:
-            raise ValueError(
-                f"decision_option {option_id} cannot dominate itself"
-            )
+            raise ValueError(f"decision_option {option_id} cannot dominate itself")
         async with self.db.transaction():
             target = await self._require_owned_option(option_id)
             if dominator_id is not None:
@@ -233,8 +225,7 @@ class DecisionOptionsService(BaseService):
             )
             if cursor.rowcount != 1:  # pragma: no cover - protected by write lock
                 raise ValueError(
-                    f"decision_option {option_id!r} not found in project "
-                    f"{self.project_id}"
+                    f"decision_option {option_id!r} not found in project {self.project_id}"
                 )
 
     # --------------------------------------------------------- pareto filter
@@ -280,8 +271,7 @@ class DecisionOptionsService(BaseService):
             )
             if target_cursor.rowcount != 1:
                 raise ValueError(
-                    f"decision_option {option_id!r} not found in project "
-                    f"{self.project_id}"
+                    f"decision_option {option_id!r} not found in project {self.project_id}"
                 )
             # Mirror onto the decisions row. Advance updated_at so downstream
             # readers see the recommendation change. See
@@ -298,8 +288,7 @@ class DecisionOptionsService(BaseService):
             )
             if decision_cursor.rowcount != 1:
                 raise ValueError(
-                    f"decision {target['decision_id']!r} not found in project "
-                    f"{self.project_id}"
+                    f"decision {target['decision_id']!r} not found in project {self.project_id}"
                 )
 
     # --------------------------------------------------- record_pi_selection
@@ -356,7 +345,4 @@ class DecisionOptionsService(BaseService):
                 ],
             )
             if cursor.rowcount != 1:  # pragma: no cover - protected by write lock
-                raise ValueError(
-                    f"decision {decision_id!r} not found in project "
-                    f"{self.project_id}"
-                )
+                raise ValueError(f"decision {decision_id!r} not found in project {self.project_id}")

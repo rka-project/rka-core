@@ -138,10 +138,12 @@ async def test_split_cluster_failure_rolls_back_new_cluster_and_membership(
     with pytest.raises(RuntimeError, match="split membership failure"):
         await svc.split_cluster(
             "ecl_cluster_atomic_one",
-            [{
-                "label": "new split",
-                "claim_ids": ["clm_cluster_atomic_one"],
-            }],
+            [
+                {
+                    "label": "new split",
+                    "claim_ids": ["clm_cluster_atomic_one"],
+                }
+            ],
         )
     monkeypatch.setattr(db, "execute", real_execute)
 
@@ -160,10 +162,13 @@ async def test_split_cluster_failure_rolls_back_new_cluster_and_membership(
              AND project_id = 'proj_default'"""
     )
     assert membership == {"cluster_id": "ecl_cluster_atomic_one"}
-    assert await db.fetchall(
-        """SELECT source_id FROM entity_links
+    assert (
+        await db.fetchall(
+            """SELECT source_id FROM entity_links
            WHERE project_id = 'proj_default' AND link_type = 'answers'"""
-    ) == []
+        )
+        == []
+    )
 
 
 @pytest.mark.asyncio
@@ -212,10 +217,13 @@ async def test_merge_cluster_failure_rolls_back_target_and_source_edges(
             "cluster_id": "ecl_cluster_atomic_two",
         },
     ]
-    assert await db.fetchall(
-        """SELECT source_id FROM entity_links
+    assert (
+        await db.fetchall(
+            """SELECT source_id FROM entity_links
            WHERE project_id = 'proj_default' AND link_type = 'answers'"""
-    ) == []
+        )
+        == []
+    )
 
 
 @pytest.mark.asyncio
@@ -390,10 +398,12 @@ async def test_split_cluster_links_each_new_cluster_to_its_rq(db) -> None:
 
     result = await service.split_cluster(
         "ecl_cluster_atomic_one",
-        [{
-            "label": "new split",
-            "claim_ids": ["clm_cluster_atomic_one"],
-        }],
+        [
+            {
+                "label": "new split",
+                "claim_ids": ["clm_cluster_atomic_one"],
+            }
+        ],
     )
     new_cluster_id = result["new_clusters"][0]["id"]
 
@@ -421,11 +431,13 @@ async def test_split_cluster_rejects_non_rq_parent(db) -> None:
     with pytest.raises(ValueError, match="is not a research_question"):
         await service.split_cluster(
             "ecl_cluster_atomic_one",
-            [{
-                "label": "invalid split",
-                "research_question_id": "dec_cluster_design",
-                "claim_ids": ["clm_cluster_atomic_one"],
-            }],
+            [
+                {
+                    "label": "invalid split",
+                    "research_question_id": "dec_cluster_design",
+                    "claim_ids": ["clm_cluster_atomic_one"],
+                }
+            ],
         )
 
     assert await db.fetchone(

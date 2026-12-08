@@ -33,9 +33,7 @@ def _available_port() -> int:
         return int(sock.getsockname()[1])
 
 
-def _run_cli(
-    cli: list[str], args: list[str], env: dict[str, str], cwd: Path
-) -> str:
+def _run_cli(cli: list[str], args: list[str], env: dict[str, str], cwd: Path) -> str:
     result = subprocess.run(
         [*cli, *args],
         cwd=cwd,
@@ -103,7 +101,9 @@ def _probe_public_rest_contract(base_url: str) -> None:
 
         note_input = {
             "content": "The disposable run observed a 12 percent improvement.",
-            "type": "note", "source": "executor", "request_id": "startup-note-1",
+            "type": "note",
+            "source": "executor",
+            "request_id": "startup-note-1",
         }
         note = client.post(
             "/api/notes",
@@ -214,9 +214,7 @@ def _assert_writer_export_bundle(path: Path) -> None:
 
 def _assert_migration_state(db_path: Path, *, require_vec: bool) -> None:
     with sqlite3.connect(db_path) as conn:
-        migrations = {
-            row[0] for row in conn.execute("SELECT filename FROM schema_migrations")
-        }
+        migrations = {row[0] for row in conn.execute("SELECT filename FROM schema_migrations")}
         tables = {
             row[0]
             for row in conn.execute(
@@ -237,9 +235,7 @@ def _assert_migration_state(db_path: Path, *, require_vec: bool) -> None:
         }
     missing_migrations = required_migrations - migrations
     if missing_migrations:
-        raise RuntimeError(
-            f"migrate omitted vector migrations: {sorted(missing_migrations)}"
-        )
+        raise RuntimeError(f"migrate omitted vector migrations: {sorted(missing_migrations)}")
 
     required_tables = {
         "journal_write_receipts",
@@ -261,9 +257,7 @@ def _assert_migration_state(db_path: Path, *, require_vec: bool) -> None:
         raise RuntimeError(f"migrate omitted Phase-2 tables: {sorted(missing_tables)}")
 
 
-def _probe_phase2_file_lock(
-    python: str, db_path: Path, env: dict[str, str], cwd: Path
-) -> None:
+def _probe_phase2_file_lock(python: str, db_path: Path, env: dict[str, str], cwd: Path) -> None:
     """Exercise real lock contention through the selected installed package."""
     probe = """
 import asyncio
@@ -290,9 +284,7 @@ asyncio.run(main())
     _run_cli([python], ["-c", probe, str(db_path)], probe_env, cwd)
 
 
-async def _probe_mcp(
-    python: str, cwd: Path, env: dict[str, str], errlog: TextIO
-) -> None:
+async def _probe_mcp(python: str, cwd: Path, env: dict[str, str], errlog: TextIO) -> None:
     params = StdioServerParameters(
         command=python,
         args=["-m", "rka", "mcp"],
@@ -319,24 +311,20 @@ async def _probe_mcp(
             }
             missing = required - names
             if missing:
-                raise RuntimeError(
-                    f"MCP startup omitted required tools: {sorted(missing)}"
-                )
+                raise RuntimeError(f"MCP startup omitted required tools: {sorted(missing)}")
 
             # Exercise packaged guidance before any dynamic registration. This
             # also checks the installed wheel, not only source-checkout tests.
             inventory = await session.call_tool("rka_list_skills", {})
             if inventory.isError:
                 raise RuntimeError(f"MCP skill inventory failed: {inventory.content}")
-            skills = json.loads("\n".join(
-                block.text for block in inventory.content if hasattr(block, "text")
-            ))
+            skills = json.loads(
+                "\n".join(block.text for block in inventory.content if hasattr(block, "text"))
+            )
             if "executor" not in {item["name"] for item in skills.get("skills", [])}:
                 raise RuntimeError("MCP skill inventory omitted the Executor guide")
             guide = await session.call_tool("rka_read_skill", {"name": "executor"})
-            guide_text = "\n".join(
-                block.text for block in guide.content if hasattr(block, "text")
-            )
+            guide_text = "\n".join(block.text for block in guide.content if hasattr(block, "text"))
             if guide.isError or "# Executor Skill" not in guide_text:
                 raise RuntimeError("MCP startup could not read the packaged Executor guide")
 
@@ -346,26 +334,32 @@ async def _probe_mcp(
             )
             if result.isError:
                 raise RuntimeError(f"MCP health call failed: {result.content}")
-            rendered = "\n".join(
-                block.text for block in result.content if hasattr(block, "text")
-            )
+            rendered = "\n".join(block.text for block in result.content if hasattr(block, "text"))
             payload = json.loads(rendered)
             if payload.get("status") not in {"ok", "healthy"}:
                 raise RuntimeError(f"unexpected MCP health result: {rendered}")
 
             # Read the REST-created receipt through the actual stdio transport.
-            receipt_result = await session.call_tool("rka_query", {"args": {
-                "operation": "note_write_receipt", "project_id": "prj_public_contract_smoke",
-                "request_id": "startup-note-1",
-            }})
+            receipt_result = await session.call_tool(
+                "rka_query",
+                {
+                    "args": {
+                        "operation": "note_write_receipt",
+                        "project_id": "prj_public_contract_smoke",
+                        "request_id": "startup-note-1",
+                    }
+                },
+            )
             if receipt_result.isError:
                 raise RuntimeError(f"MCP receipt read failed: {receipt_result.content}")
-            receipt = json.loads("\n".join(
-                block.text for block in receipt_result.content if hasattr(block, "text")
-            ))
-            if (receipt.get("request_id") != "startup-note-1"
-                    or receipt.get("project_id") != "prj_public_contract_smoke"
-                    or receipt.get("journal_id") != receipt.get("entry", {}).get("id")):
+            receipt = json.loads(
+                "\n".join(block.text for block in receipt_result.content if hasattr(block, "text"))
+            )
+            if (
+                receipt.get("request_id") != "startup-note-1"
+                or receipt.get("project_id") != "prj_public_contract_smoke"
+                or receipt.get("journal_id") != receipt.get("entry", {}).get("id")
+            ):
                 raise RuntimeError("MCP receipt omitted scoped creation identity")
 
 
@@ -506,8 +500,7 @@ def main() -> None:
                     brand_content_type = brand_icon.headers.get("content-type", "")
                     if "image/svg+xml" not in brand_content_type:
                         raise RuntimeError(
-                            "web brand icon has unexpected content type: "
-                            f"{brand_content_type}"
+                            f"web brand icon has unexpected content type: {brand_content_type}"
                         )
                     if not brand_icon.text.lstrip().startswith("<svg"):
                         raise RuntimeError(

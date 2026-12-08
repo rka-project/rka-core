@@ -84,17 +84,24 @@ async def readonly_sqlite(path: Path, *, timeout_seconds: float = 30, maintenanc
         maintenance_lease.retain_connection(source)
     else:
         lease = RuntimeLease(source).acquire()
+
     async def open_connection():
         nonlocal connection
         connection = await aiosqlite.connect(
-            source.as_uri() + "?mode=ro", uri=True, isolation_level=None, timeout=2,
+            source.as_uri() + "?mode=ro",
+            uri=True,
+            isolation_level=None,
+            timeout=2,
         )
+
     try:
         await finish_before_cancellation(open_connection())
         connection.row_factory = aiosqlite.Row
         await connection.execute("PRAGMA query_only = ON")
         await connection.execute("PRAGMA trusted_schema = OFF")
-        await connection._execute(connection._conn.setlimit, sqlite3.SQLITE_LIMIT_LENGTH, 2 * 1024 * 1024)
+        await connection._execute(
+            connection._conn.setlimit, sqlite3.SQLITE_LIMIT_LENGTH, 2 * 1024 * 1024
+        )
         deadline = time.monotonic() + timeout_seconds
         await connection.set_progress_handler(lambda: int(time.monotonic() > deadline), 1000)
         available = await connection._execute(_load_vec, connection._conn)
@@ -114,4 +121,5 @@ async def readonly_sqlite(path: Path, *, timeout_seconds: float = 30, maintenanc
                 lease.close()
             if maintenance_lease is not None:
                 maintenance_lease.release_connection()
+
         await finish_before_cancellation(close_connection())

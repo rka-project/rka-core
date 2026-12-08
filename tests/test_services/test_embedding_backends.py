@@ -41,10 +41,7 @@ def _openai_responder(dim: int = 4):
         return httpx.Response(
             200,
             json={
-                "data": [
-                    {"embedding": [float(i)] * dim, "index": i}
-                    for i in range(len(inputs))
-                ],
+                "data": [{"embedding": [float(i)] * dim, "index": i} for i in range(len(inputs))],
                 "model": body.get("model", "unknown"),
             },
         )
@@ -107,9 +104,7 @@ def test_make_backend_openai_compat_dispatch():
 
 
 def test_make_backend_ollama_dispatch():
-    b = make_backend(
-        {"backend": "ollama", "config": {"base_url": "http://x", "model": "m"}}
-    )
+    b = make_backend({"backend": "ollama", "config": {"base_url": "http://x", "model": "m"}})
     assert isinstance(b, OllamaBackend)
     assert b.model_name == "m"
 
@@ -132,9 +127,7 @@ def test_make_backend_missing_backend_raises():
 @pytest.mark.asyncio
 async def test_openai_compat_embed_returns_vector():
     client = httpx.AsyncClient(transport=_openai_responder(dim=4), base_url="http://x")
-    b = OpenAICompatBackend(
-        base_url="http://x", model="m", api_key=None, dim=4, http_client=client
-    )
+    b = OpenAICompatBackend(base_url="http://x", model="m", api_key=None, dim=4, http_client=client)
     vec = await b.embed("hello")
     assert len(vec) == 4
 
@@ -142,9 +135,7 @@ async def test_openai_compat_embed_returns_vector():
 @pytest.mark.asyncio
 async def test_openai_compat_embed_batch_preserves_order():
     client = httpx.AsyncClient(transport=_openai_responder(dim=3), base_url="http://x")
-    b = OpenAICompatBackend(
-        base_url="http://x", model="m", dim=3, http_client=client
-    )
+    b = OpenAICompatBackend(base_url="http://x", model="m", dim=3, http_client=client)
     out = await b.embed_batch(["a", "b", "c"])
     assert len(out) == 3
     # The mock returns distinct indices; assert per-input vectors come back
@@ -164,12 +155,8 @@ async def test_openai_compat_orders_batch_by_response_index():
             },
         )
 
-    client = httpx.AsyncClient(
-        transport=httpx.MockTransport(handler), base_url="http://x"
-    )
-    backend = OpenAICompatBackend(
-        base_url="http://x", model="m", dim=2, http_client=client
-    )
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler), base_url="http://x")
+    backend = OpenAICompatBackend(base_url="http://x", model="m", dim=2, http_client=client)
 
     assert await backend.embed_batch(["first", "second"]) == [
         [1.0, 1.0],
@@ -190,12 +177,8 @@ async def test_openai_compat_rejects_duplicate_or_missing_batch_indices():
             },
         )
 
-    client = httpx.AsyncClient(
-        transport=httpx.MockTransport(handler), base_url="http://x"
-    )
-    backend = OpenAICompatBackend(
-        base_url="http://x", model="m", dim=2, http_client=client
-    )
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler), base_url="http://x")
+    backend = OpenAICompatBackend(base_url="http://x", model="m", dim=2, http_client=client)
 
     with pytest.raises(ValueError, match="invalid embedding index"):
         await backend.embed_batch(["first", "second"])
@@ -213,9 +196,7 @@ async def test_openai_compat_applies_query_and_document_templates():
             json={"data": [{"embedding": [0.1] * 3, "index": 0}]},
         )
 
-    client = httpx.AsyncClient(
-        transport=httpx.MockTransport(handler), base_url="http://x"
-    )
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler), base_url="http://x")
     b = OpenAICompatBackend(
         base_url="http://x",
         model="transport-alias",
@@ -230,10 +211,7 @@ async def test_openai_compat_applies_query_and_document_templates():
     await b.embed("decision record", is_query=False)
 
     assert captured == [
-        [
-            "Instruct: retrieve research context.\n"
-            "Query: why map nine types to three?"
-        ],
+        ["Instruct: retrieve research context.\nQuery: why map nine types to three?"],
         ["decision record"],
     ]
     # Provenance uses the vector-space identity; HTTP requests still use the
@@ -252,15 +230,12 @@ async def test_openai_compat_templates_apply_to_batches():
             200,
             json={
                 "data": [
-                    {"embedding": [float(i)] * 2, "index": i}
-                    for i in range(len(body["input"]))
+                    {"embedding": [float(i)] * 2, "index": i} for i in range(len(body["input"]))
                 ]
             },
         )
 
-    client = httpx.AsyncClient(
-        transport=httpx.MockTransport(handler), base_url="http://x"
-    )
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler), base_url="http://x")
     b = OpenAICompatBackend(
         base_url="http://x",
         model="m",
@@ -274,13 +249,9 @@ async def test_openai_compat_templates_apply_to_batches():
 
 def test_openai_compat_rejects_invalid_templates():
     with pytest.raises(ValueError, match="exactly one"):
-        OpenAICompatBackend(
-            base_url="http://x", model="m", query_template="missing placeholder"
-        )
+        OpenAICompatBackend(base_url="http://x", model="m", query_template="missing placeholder")
     with pytest.raises(ValueError, match="exactly one"):
-        OpenAICompatBackend(
-            base_url="http://x", model="m", document_template="{text} {text}"
-        )
+        OpenAICompatBackend(base_url="http://x", model="m", document_template="{text} {text}")
 
 
 @pytest.mark.asyncio
@@ -315,9 +286,7 @@ async def test_openai_compat_omits_authorization_when_api_key_absent():
         )
 
     client = httpx.AsyncClient(transport=httpx.MockTransport(handler), base_url="http://x")
-    b = OpenAICompatBackend(
-        base_url="http://x", model="m", api_key=None, dim=3, http_client=client
-    )
+    b = OpenAICompatBackend(base_url="http://x", model="m", api_key=None, dim=3, http_client=client)
     await b.embed("x")
     assert captured["auth"] is None
 
@@ -325,9 +294,7 @@ async def test_openai_compat_omits_authorization_when_api_key_absent():
 @pytest.mark.asyncio
 async def test_openai_compat_test_connection_reports_dim_on_success():
     client = httpx.AsyncClient(transport=_openai_responder(dim=8), base_url="http://x")
-    b = OpenAICompatBackend(
-        base_url="http://x", model="m", dim=0, http_client=client
-    )
+    b = OpenAICompatBackend(base_url="http://x", model="m", dim=0, http_client=client)
     result = await b.test_connection()
     assert result.ok is True
     assert result.detected_dim == 8
@@ -341,9 +308,7 @@ async def test_openai_compat_test_connection_returns_not_ok_on_connect_error():
         raise httpx.ConnectError("nope")
 
     client = httpx.AsyncClient(transport=httpx.MockTransport(handler), base_url="http://x")
-    b = OpenAICompatBackend(
-        base_url="http://x", model="m", http_client=client
-    )
+    b = OpenAICompatBackend(base_url="http://x", model="m", http_client=client)
     result = await b.test_connection()
     assert result.ok is False
     assert "connection refused" in result.detail
@@ -358,10 +323,10 @@ async def test_openai_compat_retries_5xx(monkeypatch):
         pass
 
     monkeypatch.setattr(oc.asyncio, "sleep", _no_sleep)
-    client = httpx.AsyncClient(transport=_flaky_responder(failures_first=2, dim=3), base_url="http://x")
-    b = OpenAICompatBackend(
-        base_url="http://x", model="m", dim=0, http_client=client
+    client = httpx.AsyncClient(
+        transport=_flaky_responder(failures_first=2, dim=3), base_url="http://x"
     )
+    b = OpenAICompatBackend(base_url="http://x", model="m", dim=0, http_client=client)
     vec = await b.embed("x")
     assert len(vec) == 3
 
@@ -634,7 +599,10 @@ async def test_openai_compat_embed_raises_on_dim_drift_after_construction():
     self._dim. Real-world scenario: user mistypes dim in advanced UI."""
     client = httpx.AsyncClient(transport=_openai_responder(dim=8), base_url="http://x")
     b = OpenAICompatBackend(
-        base_url="http://x", model="m", dim=4, http_client=client  # configured 4, server 8
+        base_url="http://x",
+        model="m",
+        dim=4,
+        http_client=client,  # configured 4, server 8
     )
     with pytest.raises(EmbeddingConfigError, match="dim mismatch"):
         await b.embed("hello")

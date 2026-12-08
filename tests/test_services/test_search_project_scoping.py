@@ -26,8 +26,7 @@ from rka.services.search import SearchService
 
 async def _project(db: Database, pid: str) -> None:
     await db.execute(
-        "INSERT OR IGNORE INTO projects (id, name, description, created_by) "
-        "VALUES (?, ?, ?, ?)",
+        "INSERT OR IGNORE INTO projects (id, name, description, created_by) VALUES (?, ?, ?, ?)",
         [pid, pid, pid, "system"],
     )
 
@@ -111,7 +110,9 @@ class TestALargeProjectCannotStarveASmallOne:
 class TestAccentedWordsSurviveTokenization:
     def test_the_sanitizer_keeps_them_whole(self):
         assert re.findall(r"\w+", "Buçinca résumé Größe", re.UNICODE) == [
-            "Buçinca", "résumé", "Größe",
+            "Buçinca",
+            "résumé",
+            "Größe",
         ]
 
     def test_the_old_pattern_substituted_rather_than_dropped(self):
@@ -132,7 +133,9 @@ class TestAccentedWordsSurviveTokenization:
         letters whole without keeping the underscore.
         """
         assert re.findall(r"[^\W_]+", "snake_case-mixed", re.UNICODE) == [
-            "snake", "case", "mixed",
+            "snake",
+            "case",
+            "mixed",
         ]
 
     def test_the_sanitizer_agrees(self):
@@ -160,10 +163,25 @@ class TestHostileInputStillDoesNotCrash:
     """The property the ASCII pattern was protecting; keep it."""
 
     @pytest.mark.asyncio
-    @pytest.mark.parametrize("q", [
-        '"unbalanced', "a NEAR b", "foo OR", "*", "()", "a AND (b", '""',
-        "col:val", "-", "^", "NOT", "a*b", "'", "\\",
-    ])
+    @pytest.mark.parametrize(
+        "q",
+        [
+            '"unbalanced',
+            "a NEAR b",
+            "foo OR",
+            "*",
+            "()",
+            "a AND (b",
+            '""',
+            "col:val",
+            "-",
+            "^",
+            "NOT",
+            "a*b",
+            "'",
+            "\\",
+        ],
+    )
     async def test_no_query_raises(self, db: Database, q: str):
         await _project(db, "prj_h")
         await _entry(db, "prj_h", "jrn_h", "ordinary content")

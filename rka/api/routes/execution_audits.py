@@ -39,8 +39,11 @@ async def list_execution_audits(
     svc: ExecutionAuditService = Depends(get_scoped_execution_audit_service),
 ):
     return await svc.list(
-        target_type=target_type, target_id=target_id, verdict=verdict,
-        limit=limit, offset=offset,
+        target_type=target_type,
+        target_id=target_id,
+        verdict=verdict,
+        limit=limit,
+        offset=offset,
     )
 
 

@@ -104,9 +104,7 @@ class EmbeddingBackend(Protocol):
         """Embed a single string. Returns a `dim`-length float list."""
         ...
 
-    async def embed_batch(
-        self, texts: list[str], *, is_query: bool = False
-    ) -> list[list[float]]:
+    async def embed_batch(self, texts: list[str], *, is_query: bool = False) -> list[list[float]]:
         """Embed many strings. Length-N input → length-N output."""
         ...
 

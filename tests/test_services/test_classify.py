@@ -80,7 +80,9 @@ def test_detect_paper_manuscript():
 
 
 def test_detect_action_items():
-    assert detect_content_hint("TODO: fix the parser\nNext Steps: deploy") == ContentHint.action_items
+    assert (
+        detect_content_hint("TODO: fix the parser\nNext Steps: deploy") == ContentHint.action_items
+    )
 
 
 def test_detect_brainstorm():

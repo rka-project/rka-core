@@ -34,15 +34,19 @@ def scan_id(text: str) -> str:
 
 
 def counts(text: str) -> dict[str, int]:
-    return {key.lower(): int(value) for key, value in re.findall(
-        r"(Processed|Created|Skipped|Errors): (\d+)", text
-    )}
+    return {
+        key.lower(): int(value)
+        for key, value in re.findall(r"(Processed|Created|Skipped|Errors): (\d+)", text)
+    }
 
 
 async def log_rows(db) -> list[dict]:
-    return [dict(row) for row in await db.fetchall(
-        "SELECT scan_id, file_path, category, entity_type, entity_id FROM bootstrap_log ORDER BY id"
-    )]
+    return [
+        dict(row)
+        for row in await db.fetchall(
+            "SELECT scan_id, file_path, category, entity_type, entity_id FROM bootstrap_log ORDER BY id"
+        )
+    ]
 
 
 async def test_bootstrap_is_logged_and_review_lists_what_it_created(host_inbox, db):
@@ -58,9 +62,7 @@ async def test_bootstrap_is_logged_and_review_lists_what_it_created(host_inbox, 
     assert all(row["entity_type"] == "journal" and row["category"] for row in rows)
     # Every logged id is a real journal entry in the project.
     for row in rows:
-        entry = await db.fetchone(
-            "SELECT project_id FROM journal WHERE id = ?", [row["entity_id"]]
-        )
+        entry = await db.fetchone("SELECT project_id FROM journal WHERE id = ?", [row["entity_id"]])
         assert entry is not None and entry["project_id"] == PID
 
     review = await verb_dispatch.dispatch_query_typed(
@@ -88,9 +90,13 @@ async def test_second_bootstrap_of_an_unchanged_folder_creates_nothing(host_inbo
 
 def ingest_body(**extra) -> dict:
     return {
-        "scan_id": "scn_RETRY", "relative_path": "note.txt", "filename": "note.txt",
+        "scan_id": "scn_RETRY",
+        "relative_path": "note.txt",
+        "filename": "note.txt",
         "content": "A note sent twice by a client that timed out.",
-        "content_type": "text", "proposed_type": "note", **extra,
+        "content_type": "text",
+        "proposed_type": "note",
+        **extra,
     }
 
 
@@ -112,9 +118,11 @@ async def test_same_content_in_another_project_is_not_a_duplicate(host_inbox, db
     async with client() as api:
         other = (await api.post("/api/projects", json={"name": "Other"})).json()["id"]
         first = (await api.post("/api/workspace/ingest/with-content", json=body)).json()
-        elsewhere = (await api.post(
-            "/api/workspace/ingest/with-content", json=body, headers={"X-RKA-Project": other}
-        )).json()
+        elsewhere = (
+            await api.post(
+                "/api/workspace/ingest/with-content", json=body, headers={"X-RKA-Project": other}
+            )
+        ).json()
     assert first["entity_count"] == 1
     assert elsewhere["entity_count"] == 1 and "duplicate" not in elsewhere
 
@@ -150,9 +158,9 @@ async def test_overlapping_requests_for_one_file_create_one_entry(host_inbox, db
     client, _ = host_inbox
     body = ingest_body(file_hash="c" * 64, category="note")
     async with client() as api:
-        replies = await asyncio.gather(*[
-            api.post("/api/workspace/ingest/with-content", json=body) for _ in range(4)
-        ])
+        replies = await asyncio.gather(
+            *[api.post("/api/workspace/ingest/with-content", json=body) for _ in range(4)]
+        )
     results = [reply.json() for reply in replies]
     assert sum(1 for item in results if not item.get("duplicate")) == 1
     assert len({tuple(item["entity_ids"]) for item in results}) == 1
@@ -164,8 +172,12 @@ async def test_bibtex_is_logged_as_literature(host_inbox, db):
     client, _ = host_inbox
     bibtex = "@article{doe2024latency, title={Latency under load}, author={Doe, J.}, year={2024}}"
     body = ingest_body(
-        content=bibtex, content_type="bibtex", relative_path="refs.bib", filename="refs.bib",
-        file_hash="d" * 64, category="bibliography",
+        content=bibtex,
+        content_type="bibtex",
+        relative_path="refs.bib",
+        filename="refs.bib",
+        file_hash="d" * 64,
+        category="bibliography",
     )
     async with client() as api:
         reply = (await api.post("/api/workspace/ingest/with-content", json=body)).json()

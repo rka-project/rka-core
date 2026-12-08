@@ -156,22 +156,15 @@ async def test_bulk_resolution_is_project_attested_read_only_and_closes_claim_so
             "terminal": True,
         }
     }
-    assert [row["id"] for row in packet["entity_links"]] == [
-        "lnk_resolver_source"
-    ]
-    assert [row["id"] for row in packet["claim_edges"]] == [
-        "ced_resolver_contradiction"
-    ]
+    assert [row["id"] for row in packet["entity_links"]] == ["lnk_resolver_source"]
+    assert [row["id"] for row in packet["claim_edges"]] == ["ced_resolver_contradiction"]
 
     second_packet = await EntityResolverService(db).resolve_entities(
         PROJECT_ID,
         [claim_id],
         include_sources=True,
     )
-    assert (
-        second_packet["entities"][claim_id]["revision"]
-        == claim["revision"]
-    )
+    assert second_packet["entities"][claim_id]["revision"] == claim["revision"]
 
 
 @pytest.mark.asyncio
@@ -261,9 +254,7 @@ async def test_currentness_fails_closed_on_expired_retracted_and_invalid_metadat
         "confidence:retracted",
         "status:retracted",
     ]
-    claim_currency = packet["entities"]["clm_resolver_invalid_staleness"][
-        "currentness"
-    ]
+    claim_currency = packet["entities"]["clm_resolver_invalid_staleness"]["currentness"]
     assert claim_currency["is_current"] is False
     assert claim_currency["reasons"] == [
         "expired",
@@ -344,9 +335,7 @@ async def test_same_type_ids_are_loaded_in_one_batch_and_json_is_normalized(
     )
 
     decision_queries = [
-        query
-        for query in queries
-        if "SELECT * FROM decisions WHERE id IN" in query
+        query for query in queries if "SELECT * FROM decisions WHERE id IN" in query
     ]
     assert len(decision_queries) == 1
     assert packet["requested_ids"] == sorted(decision_ids)

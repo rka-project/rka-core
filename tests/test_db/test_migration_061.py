@@ -22,13 +22,17 @@ async def test_upgrade_from_059_is_additive_and_repeatable(tmp_path, monkeypatch
     try:
         await db.initialize_schema()
         await db.initialize_phase2_schema()
-        await db.execute("INSERT INTO journal (id, project_id, type, content, source, confidence) "
-                         "VALUES ('jrn_old', 'proj_default', 'note', 'Exact legacy text', 'pi', 'tested')")
+        await db.execute(
+            "INSERT INTO journal (id, project_id, type, content, source, confidence) "
+            "VALUES ('jrn_old', 'proj_default', 'note', 'Exact legacy text', 'pi', 'tested')"
+        )
         await db.commit()
         old = await db.fetchone("SELECT * FROM journal WHERE id='jrn_old'")
         # Upgrade this fixture by this migration alone; future independent
         # migrations must not change what this test is asserting.
-        shutil.copy2(source / "061_journal_write_receipts.sql", before / "061_journal_write_receipts.sql")
+        shutil.copy2(
+            source / "061_journal_write_receipts.sql", before / "061_journal_write_receipts.sql"
+        )
         assert await db.run_migrations() == 1
         assert await db.fetchone("SELECT * FROM journal WHERE id='jrn_old'") == old
         assert await db.fetchall("SELECT * FROM journal_write_receipts") == []

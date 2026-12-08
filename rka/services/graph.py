@@ -153,9 +153,7 @@ class GraphService:
         # boundary: never return an edge whose endpoint did not resolve here.
         valid_ids = set(nodes)
         edges = [
-            edge
-            for edge in edges
-            if edge["source"] in valid_ids and edge["target"] in valid_ids
+            edge for edge in edges if edge["source"] in valid_ids and edge["target"] in valid_ids
         ]
 
         return {"nodes": list(nodes.values()), "edges": edges}
@@ -332,8 +330,7 @@ class GraphService:
             table = self._ENTITY_TABLES[entity_type]
             placeholders = ",".join("?" for _ in ids)
             rows = await self.db.fetchall(
-                f"SELECT id FROM {table} "
-                f"WHERE project_id = ? AND id IN ({placeholders})",
+                f"SELECT id FROM {table} WHERE project_id = ? AND id IN ({placeholders})",
                 [project_id, *ids],
             )
             found.update(row["id"] for row in rows)
@@ -1103,9 +1100,7 @@ class GraphService:
                 continue
             info = table_map.get(etype)
             if not info:
-                attested = set(
-                    await self._attest_project_entities(missing, project_id=project_id)
-                )
+                attested = set(await self._attest_project_entities(missing, project_id=project_id))
                 for eid in missing:
                     if eid not in attested:
                         continue
@@ -1180,8 +1175,7 @@ class GraphService:
             placeholders = ",".join("?" for _ in ids)
             select = ", ".join(("id", *columns))
             rows = await self.db.fetchall(
-                f"SELECT {select} FROM {table} "
-                f"WHERE project_id = ? AND id IN ({placeholders})",
+                f"SELECT {select} FROM {table} WHERE project_id = ? AND id IN ({placeholders})",
                 [project_id, *ids],
             )
             for row in rows:
@@ -1190,9 +1184,7 @@ class GraphService:
                 node["currentness"] = _currentness(record, as_of=as_of)
                 node["lifecycle_status"] = record.get("status")
                 node["superseded_by"] = record.get("superseded_by")
-                node["stale"] = (
-                    bool(record.get("stale")) if "stale" in record else None
-                )
+                node["stale"] = bool(record.get("stale")) if "stale" in record else None
 
     async def _augment_claim_scope_nodes(
         self,

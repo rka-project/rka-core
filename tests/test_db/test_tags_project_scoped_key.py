@@ -88,9 +88,7 @@ async def test_a_tag_write_still_lands_in_the_change_cursor(db):
         "SELECT COUNT(*) AS n FROM change_events WHERE source_table = 'tags'"
     )
     await _tag(db, project_id="prj_cursor", entity_id="jrn_cursor")
-    after = await db.fetchone(
-        "SELECT COUNT(*) AS n FROM change_events WHERE source_table = 'tags'"
-    )
+    after = await db.fetchone("SELECT COUNT(*) AS n FROM change_events WHERE source_table = 'tags'")
     assert after["n"] == before["n"] + 1
 
 

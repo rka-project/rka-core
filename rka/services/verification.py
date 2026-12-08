@@ -48,8 +48,11 @@ _LOW_SUPPORT_THRESHOLD = 0.08
 
 
 def _tokens(text: str) -> set:
-    return {t for t in re.findall(r"[a-zA-Z0-9]+", (text or "").lower())
-            if t not in _STOPWORDS and len(t) > 2}
+    return {
+        t
+        for t in re.findall(r"[a-zA-Z0-9]+", (text or "").lower())
+        if t not in _STOPWORDS and len(t) > 2
+    }
 
 
 def _support(claim_text: str, evidence_text: str):
@@ -104,12 +107,15 @@ class VerificationService(BaseService):
             evidence = " ".join(r["content"] or "" for r in ev_rows)
             score, scorable = _support(d["rationale"], evidence)
             if scorable and score < _LOW_SUPPORT_THRESHOLD:
-                findings.append({
-                    "item_type": "decision", "item_id": d["id"],
-                    "label": (d["question"] or "")[:100],
-                    "support": round(score, 2),
-                    "detail": "rationale shares almost no content with its justified_by evidence",
-                })
+                findings.append(
+                    {
+                        "item_type": "decision",
+                        "item_id": d["id"],
+                        "label": (d["question"] or "")[:100],
+                        "support": round(score, 2),
+                        "detail": "rationale shares almost no content with its justified_by evidence",
+                    }
+                )
 
         # Clusters: synthesis supported by member claims?
         cl_rows = await self.db.fetchall(
@@ -132,12 +138,15 @@ class VerificationService(BaseService):
             evidence = " ".join(r["content"] or "" for r in member_rows)
             score, scorable = _support(c["synthesis"], evidence)
             if scorable and score < _LOW_SUPPORT_THRESHOLD:
-                findings.append({
-                    "item_type": "cluster", "item_id": c["id"],
-                    "label": (c["label"] or "")[:100],
-                    "support": round(score, 2),
-                    "detail": "synthesis shares almost no content with its member claims",
-                })
+                findings.append(
+                    {
+                        "item_type": "cluster",
+                        "item_id": c["id"],
+                        "label": (c["label"] or "")[:100],
+                        "support": round(score, 2),
+                        "detail": "synthesis shares almost no content with its member claims",
+                    }
+                )
 
         return {
             "checked_decisions": len(dec_rows),
@@ -199,12 +208,14 @@ class VerificationService(BaseService):
                         continue
                     existing.add(key)
                     review_id = generate_id("review")
-                    context = json.dumps({
-                        "stale_root": root,
-                        "root_status": impact["root_status"],
-                        "via": node["via"],
-                        "depth": node["depth"],
-                    })
+                    context = json.dumps(
+                        {
+                            "stale_root": root,
+                            "root_status": impact["root_status"],
+                            "via": node["via"],
+                            "depth": node["depth"],
+                        }
+                    )
                     await self.db.execute(
                         """INSERT INTO review_queue
                            (id, item_type, item_id, flag, context, priority,
@@ -213,11 +224,13 @@ class VerificationService(BaseService):
                                    'system', ?)""",
                         [review_id, node["type"], node["id"], context, pid],
                     )
-                    filed.append({
-                        "review_id": review_id,
-                        "item_id": node["id"],
-                        "stale_root": root,
-                    })
+                    filed.append(
+                        {
+                            "review_id": review_id,
+                            "item_id": node["id"],
+                            "stale_root": root,
+                        }
+                    )
             await self.db.commit()
             if filed:
                 await self.audit(
@@ -267,14 +280,20 @@ class VerificationService(BaseService):
         for r in rows:
             rel = _relevance(r["content"] or "")
             if rel >= 0.15:
-                warnings.append({
-                    "id": r["id"], "kind": r["confidence"],
-                    "relevance": round(rel, 2),
-                    "superseded_by": r["superseded_by"],
-                    "excerpt": (r["content"] or "")[:200],
-                    "guidance": ("do not assert; see successor" if r["superseded_by"]
-                                 else "retracted; do not rely on this finding"),
-                })
+                warnings.append(
+                    {
+                        "id": r["id"],
+                        "kind": r["confidence"],
+                        "relevance": round(rel, 2),
+                        "superseded_by": r["superseded_by"],
+                        "excerpt": (r["content"] or "")[:200],
+                        "guidance": (
+                            "do not assert; see successor"
+                            if r["superseded_by"]
+                            else "retracted; do not rely on this finding"
+                        ),
+                    }
+                )
 
         ce_rows = await self.db.fetchall(
             """SELECT ce.source_claim_id, ce.target_claim_id,
@@ -286,20 +305,25 @@ class VerificationService(BaseService):
             [pid],
         )
         for r in ce_rows:
-            rel = max(_relevance(r["source_content"] or ""),
-                      _relevance(r["target_content"] or ""))
+            rel = max(_relevance(r["source_content"] or ""), _relevance(r["target_content"] or ""))
             if rel >= 0.15:
-                warnings.append({
-                    "id": r["source_claim_id"], "kind": "contradicted",
-                    "relevance": round(rel, 2),
-                    "contradicts": r["target_claim_id"],
-                    "excerpt": (r["source_content"] or "")[:200],
-                    "guidance": "unresolved contradiction; verify before relying on either side",
-                })
+                warnings.append(
+                    {
+                        "id": r["source_claim_id"],
+                        "kind": "contradicted",
+                        "relevance": round(rel, 2),
+                        "contradicts": r["target_claim_id"],
+                        "excerpt": (r["source_content"] or "")[:200],
+                        "guidance": "unresolved contradiction; verify before relying on either side",
+                    }
+                )
 
         warnings.sort(key=lambda w: w["relevance"], reverse=True)
-        return {"mission_id": mission_id, "warnings": warnings[:20],
-                "checked": {"stale_journal": len(rows), "contradictions": len(ce_rows)}}
+        return {
+            "mission_id": mission_id,
+            "warnings": warnings[:20],
+            "checked": {"stale_journal": len(rows), "contradictions": len(ce_rows)},
+        }
 
     # ------------------------------------------------------------------
     # C1 — belief-as-of (temporal reconstruction)
@@ -331,24 +355,30 @@ class VerificationService(BaseService):
             [pid, date],
         )
         for r in rows:
-            overturned_later = bool(
+            overturned_later = bool(r["successor_created"] and r["successor_created"] > date) or (
+                r["status"] == "abandoned"
+            )
+            current_then = (r["superseded_by"] is None and r["status"] == "active") or bool(
                 r["successor_created"] and r["successor_created"] > date
-            ) or (r["status"] == "abandoned")
-            current_then = (
-                r["superseded_by"] is None and r["status"] == "active"
-            ) or bool(r["successor_created"] and r["successor_created"] > date)
+            )
             if current_then:
-                entry = {"id": r["id"], "question": (r["question"] or "")[:120],
-                         "chosen": (r["chosen"] or "")[:120]}
+                entry = {
+                    "id": r["id"],
+                    "question": (r["question"] or "")[:120],
+                    "chosen": (r["chosen"] or "")[:120],
+                }
                 then_decisions.append(entry)
                 if overturned_later or r["superseded_by"]:
                     if r["successor_created"] and r["successor_created"] > date:
-                        changed.append({
-                            "id": r["id"], "type": "decision",
-                            "was": (r["chosen"] or "")[:120],
-                            "changed_at": r["successor_created"],
-                            "superseded_by": r["superseded_by"],
-                        })
+                        changed.append(
+                            {
+                                "id": r["id"],
+                                "type": "decision",
+                                "was": (r["chosen"] or "")[:120],
+                                "changed_at": r["successor_created"],
+                                "superseded_by": r["superseded_by"],
+                            }
+                        )
 
         then_journal: list[dict] = []
         j_rows = await self.db.fetchall(
@@ -362,8 +392,7 @@ class VerificationService(BaseService):
         )
         for r in j_rows:
             superseded_by_then = bool(
-                r["superseded_by"] and r["successor_created"]
-                and r["successor_created"] <= date
+                r["superseded_by"] and r["successor_created"] and r["successor_created"] <= date
             )
             retracted_now = r["confidence"] == "retracted"
             # Approximation: a retraction is assumed to have happened at
@@ -371,21 +400,33 @@ class VerificationService(BaseService):
             retracted_then = retracted_now and (r["updated_at"] or "") <= date
             if superseded_by_then or retracted_then:
                 continue
-            entry = {"id": r["id"], "excerpt": (r["content"] or "")[:120],
-                     "confidence_now": r["confidence"]}
+            entry = {
+                "id": r["id"],
+                "excerpt": (r["content"] or "")[:120],
+                "confidence_now": r["confidence"],
+            }
             if retracted_now and not retracted_then:
                 entry["approximate"] = True
-                changed.append({
-                    "id": r["id"], "type": "journal", "was": (r["content"] or "")[:120],
-                    "changed_at": r["updated_at"], "change": "retracted",
-                    "approximate": True,
-                })
+                changed.append(
+                    {
+                        "id": r["id"],
+                        "type": "journal",
+                        "was": (r["content"] or "")[:120],
+                        "changed_at": r["updated_at"],
+                        "change": "retracted",
+                        "approximate": True,
+                    }
+                )
             elif r["superseded_by"] and r["successor_created"] and r["successor_created"] > date:
-                changed.append({
-                    "id": r["id"], "type": "journal", "was": (r["content"] or "")[:120],
-                    "changed_at": r["successor_created"],
-                    "superseded_by": r["superseded_by"],
-                })
+                changed.append(
+                    {
+                        "id": r["id"],
+                        "type": "journal",
+                        "was": (r["content"] or "")[:120],
+                        "changed_at": r["successor_created"],
+                        "superseded_by": r["superseded_by"],
+                    }
+                )
             then_journal.append(entry)
 
         return {
@@ -396,6 +437,8 @@ class VerificationService(BaseService):
                 "journal": then_journal[:100],
             },
             "changed_since": sorted(changed, key=lambda c: c.get("changed_at") or ""),
-            "note": ("supersession transitions are exact (successor created_at); "
-                     "retraction transitions are approximated by updated_at"),
+            "note": (
+                "supersession transitions are exact (successor created_at); "
+                "retraction transitions are approximated by updated_at"
+            ),
         }

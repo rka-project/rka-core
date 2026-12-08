@@ -49,27 +49,47 @@ async def test_integrity_check_clean_db(api_client: httpx.AsyncClient):
 @pytest.mark.asyncio
 async def test_integrity_detects_claim_count_mismatch(api_client: httpx.AsyncClient):
     # Create a note, cluster, claim, and edge — but manually set wrong claim_count
-    note = await api_client.post("/api/notes", json={
-        "content": "Integrity test", "type": "note", "source": "executor",
-    })
-    cluster = await api_client.post("/api/clusters", json={
-        "label": "Mismatched cluster",
-    })
-    claim = await api_client.post("/api/claims", json={
-        "source_entry_id": note.json()["id"], "claim_type": "evidence",
-        "content": "Test claim", "confidence": 0.8,
-    })
-    await api_client.post("/api/claims/edges", json={
-        "source_claim_id": claim.json()["id"],
-        "cluster_id": cluster.json()["id"],
-        "relation": "member_of", "confidence": 1.0,
-    })
+    note = await api_client.post(
+        "/api/notes",
+        json={
+            "content": "Integrity test",
+            "type": "note",
+            "source": "executor",
+        },
+    )
+    cluster = await api_client.post(
+        "/api/clusters",
+        json={
+            "label": "Mismatched cluster",
+        },
+    )
+    claim = await api_client.post(
+        "/api/claims",
+        json={
+            "source_entry_id": note.json()["id"],
+            "claim_type": "evidence",
+            "content": "Test claim",
+            "confidence": 0.8,
+        },
+    )
+    await api_client.post(
+        "/api/claims/edges",
+        json={
+            "source_claim_id": claim.json()["id"],
+            "cluster_id": cluster.json()["id"],
+            "relation": "member_of",
+            "confidence": 1.0,
+        },
+    )
 
     # Manually corrupt the claim_count to create a mismatch
     # The edge creation already incremented it to 1, so let's set it to 99
-    await api_client.put(f"/api/clusters/{cluster.json()['id']}", json={
-        "label": "Mismatched cluster",  # need at least one field
-    })
+    await api_client.put(
+        f"/api/clusters/{cluster.json()['id']}",
+        json={
+            "label": "Mismatched cluster",  # need at least one field
+        },
+    )
     # Actually we can't easily corrupt via API. The integrity check tests the query itself works.
     # Let's just verify the endpoint returns the right structure.
     r = await api_client.get("/api/integrity")
@@ -81,7 +101,9 @@ async def test_integrity_detects_claim_count_mismatch(api_client: httpx.AsyncCli
 @pytest.mark.asyncio
 async def test_maintenance_totals_are_independent_of_page(api_client):
     for i in range(2):
-        response = await api_client.post("/api/notes", json={"content": f"Synthetic {i}", "type": "note", "source": "executor"})
+        response = await api_client.post(
+            "/api/notes", json={"content": f"Synthetic {i}", "type": "note", "source": "executor"}
+        )
         assert response.status_code in (200, 201)
     summary = (await api_client.get("/api/maintenance/summary")).json()
     pages = []
@@ -93,7 +115,11 @@ async def test_maintenance_totals_are_independent_of_page(api_client):
         pages.append(page)
     assert [p["returned_count"] for p in pages] == [3, 3, 0]
     assert [p["has_more"] for p in pages] == [True, False, False]
-    for category in ("entries_without_tags", "entries_without_claims", "entries_missing_cross_refs"):
+    for category in (
+        "entries_without_tags",
+        "entries_without_claims",
+        "entries_missing_cross_refs",
+    ):
         assert pages[0]["categories"][category]["ids"] != pages[1]["categories"][category]["ids"]
 
 

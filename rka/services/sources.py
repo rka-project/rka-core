@@ -32,9 +32,7 @@ from rka.services.interpretation import (
 
 
 _SAFE_PROJECT_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}\Z")
-_REGISTRATION_ACTORS = {
-    "pi", "brain", "executor", "web_ui", "llm", "import", "system"
-}
+_REGISTRATION_ACTORS = {"pi", "brain", "executor", "web_ui", "llm", "import", "system"}
 _TARGET_TABLES = {"journal": "journal", "claim": "claims", "decision": "decisions"}
 
 
@@ -53,9 +51,7 @@ def verify_registered_source_artifact(
 
     source_id = str(source.get("id") or "<unknown>")
     if artifact is None or artifact.get("id") != source.get("artifact_id"):
-        raise SourceRegistrationError(
-            f"registered source {source_id!r} has no managed artifact"
-        )
+        raise SourceRegistrationError(f"registered source {source_id!r} has no managed artifact")
     source_hash = str(source.get("content_hash") or "")
     if expected_content_hash is not None and source_hash != expected_content_hash:
         raise SourceRegistrationError(
@@ -135,13 +131,12 @@ class SourceService(BaseService):
     ):
         super().__init__(db, llm=llm, embeddings=embeddings, project_id=project_id)
         if not _SAFE_PROJECT_ID.fullmatch(project_id) or project_id in {".", ".."}:
-            raise SourceRegistrationError(
-                "Project ID is not safe for registered-source storage"
-            )
+            raise SourceRegistrationError("Project ID is not safe for registered-source storage")
         if max_bytes < 1:
             raise ValueError("max_bytes must be positive")
         self.max_bytes = max_bytes
         from rka.infra.file_access import FileAccessPolicy
+
         self.file_policy = file_policy if file_policy is not None else FileAccessPolicy()
         if storage_root is None:
             if db.db_path == ":memory:" or str(db.db_path).startswith("file:"):
@@ -163,9 +158,7 @@ class SourceService(BaseService):
         try:
             provenance_json = self._canonical_json(data.provenance)
         except (TypeError, ValueError) as exc:
-            raise SourceRegistrationError(
-                "provenance must be a JSON-serializable object"
-            ) from exc
+            raise SourceRegistrationError("provenance must be a JSON-serializable object") from exc
         if len(provenance_json.encode("utf-8")) > 100_000:
             raise SourceRegistrationError("provenance exceeds 100000 UTF-8 bytes")
 
@@ -219,9 +212,7 @@ class SourceService(BaseService):
                     project_root=project_root,
                     expected_content_hash=content_hash,
                 )
-                return RegisterSourceResult(
-                    source=self._row_to_source(existing), duplicate=True
-                )
+                return RegisterSourceResult(source=self._row_to_source(existing), duplicate=True)
 
             source_id = generate_id("registered_source")
             artifact_id = generate_id("artifact")
@@ -375,7 +366,7 @@ class SourceService(BaseService):
         params.extend([limit, offset])
         rows = await self.db.fetchall(
             f"""SELECT * FROM registered_sources
-                WHERE {' AND '.join(conditions)}
+                WHERE {" AND ".join(conditions)}
                 ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?""",
             params,
         )
@@ -433,7 +424,10 @@ class SourceService(BaseService):
                 raise InterpretationConflictError(
                     "source admission requires a pending or in_review candidate"
                 )
-            if candidate["source_type"] != "artifact" or candidate["source_id"] != source["artifact_id"]:
+            if (
+                candidate["source_type"] != "artifact"
+                or candidate["source_id"] != source["artifact_id"]
+            ):
                 raise SourceRegistrationError(
                     "candidate must be grounded in this registered source's artifact"
                 )
@@ -687,7 +681,9 @@ class SourceService(BaseService):
         values = dict(row)
         raw_provenance = values.get("provenance") or "{}"
         try:
-            provenance = json.loads(raw_provenance) if isinstance(raw_provenance, str) else raw_provenance
+            provenance = (
+                json.loads(raw_provenance) if isinstance(raw_provenance, str) else raw_provenance
+            )
         except json.JSONDecodeError:
             provenance = {}
         values["provenance"] = provenance if isinstance(provenance, dict) else {}

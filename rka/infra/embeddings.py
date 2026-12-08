@@ -153,9 +153,7 @@ class EmbeddingService:
         self.runtime_error_code = None
         return result
 
-    async def embed_batch(
-        self, texts: list[str], is_query: bool = False
-    ) -> list[list[float]]:
+    async def embed_batch(self, texts: list[str], is_query: bool = False) -> list[list[float]]:
         """Batch embed multiple texts."""
         try:
             result = await self._backend.embed_batch(texts, is_query=is_query)
@@ -212,8 +210,10 @@ class EmbeddingService:
         from rka.services.embedding_index import embedding_index_search_status
 
         return await embedding_index_search_status(
-            self.db, generation=self.index_generation,
-            space_signature=self.space_signature, dim=self.dim,
+            self.db,
+            generation=self.index_generation,
+            space_signature=self.space_signature,
+            dim=self.dim,
         )
 
     async def needs_reembed(
@@ -318,8 +318,7 @@ class EmbeddingService:
                     )
                 else:
                     await self.db.execute(
-                        f"INSERT INTO {table} "
-                        "(id, project_id, embedding) VALUES (?, ?, ?)",
+                        f"INSERT INTO {table} (id, project_id, embedding) VALUES (?, ?, ?)",
                         [entity_id, project_id, vec_blob],
                     )
                 await self.db.execute(

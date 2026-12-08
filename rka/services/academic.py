@@ -21,10 +21,17 @@ logger = logging.getLogger(__name__)
 class AcademicImportService:
     """Import and enrich literature from academic sources."""
 
-    def __init__(self, lit_service: LiteratureService, note_service: "NoteService | None" = None, *, file_policy=None):
+    def __init__(
+        self,
+        lit_service: LiteratureService,
+        note_service: "NoteService | None" = None,
+        *,
+        file_policy=None,
+    ):
         self.lit = lit_service
         self._note_svc = note_service
         from rka.infra.file_access import FileAccessPolicy
+
         self.file_policy = file_policy if file_policy is not None else FileAccessPolicy()
 
     # ---- BibTeX Import ----
@@ -45,9 +52,14 @@ class AcademicImportService:
         try:
             entries = self._parse_bibtex(bibtex_content)
         except BibtexParseError as exc:
-            return {"imported": [], "skipped": [], "errors": [
-                {"title": "BibTeX input", "code": "bibtex_parse_error", "error": str(exc)},
-            ], "total_parsed": 0}
+            return {
+                "imported": [],
+                "skipped": [],
+                "errors": [
+                    {"title": "BibTeX input", "code": "bibtex_parse_error", "error": str(exc)},
+                ],
+                "total_parsed": 0,
+            }
         results = {"imported": [], "skipped": [], "errors": [], "total_parsed": len(entries)}
 
         for entry in entries:
@@ -59,10 +71,12 @@ class AcademicImportService:
                         [entry["doi"], self.lit.project_id],
                     )
                     if existing:
-                        results["skipped"].append({
-                            "title": entry.get("title", "Unknown"),
-                            "reason": f"Duplicate DOI: {entry['doi']}",
-                        })
+                        results["skipped"].append(
+                            {
+                                "title": entry.get("title", "Unknown"),
+                                "reason": f"Duplicate DOI: {entry['doi']}",
+                            }
+                        )
                         continue
 
                 # Check for duplicate by title (fuzzy)
@@ -72,10 +86,12 @@ class AcademicImportService:
                         [entry["title"], self.lit.project_id],
                     )
                     if existing:
-                        results["skipped"].append({
-                            "title": entry["title"],
-                            "reason": "Duplicate title",
-                        })
+                        results["skipped"].append(
+                            {
+                                "title": entry["title"],
+                                "reason": "Duplicate title",
+                            }
+                        )
                         continue
 
                 data = LiteratureCreate(
@@ -97,16 +113,16 @@ class AcademicImportService:
                 results["imported"].append({"id": lit.id, "title": lit.title})
 
             except Exception as exc:
-                results["errors"].append({
-                    "title": entry.get("title", "Unknown"),
-                    "error": str(exc),
-                })
+                results["errors"].append(
+                    {
+                        "title": entry.get("title", "Unknown"),
+                        "error": str(exc),
+                    }
+                )
 
         return results
 
-    async def import_bibtex_file(
-        self, file_path: str, **kwargs
-    ) -> dict:
+    async def import_bibtex_file(self, file_path: str, **kwargs) -> dict:
         """Import from a .bib file path."""
         content = self.file_policy.read_bytes(file_path, max_bytes=2 * 1024 * 1024).decode("utf-8")
         return await self.import_bibtex(content, **kwargs)
@@ -137,18 +153,26 @@ class AcademicImportService:
         for entry in library.entries:
             fields = {key.lower(): field for key, field in entry.fields_dict.items()}
             parsed = {
-                "title": self._clean_bibtex_value(fields.get("title", {}).value if "title" in fields else ""),
+                "title": self._clean_bibtex_value(
+                    fields.get("title", {}).value if "title" in fields else ""
+                ),
                 "authors": self._parse_bibtex_authors(
                     fields.get("author", {}).value if "author" in fields else ""
                 ),
                 "year": self._safe_int(fields.get("year", {}).value if "year" in fields else None),
                 "venue": self._clean_bibtex_value(
-                    fields.get("journal", {}).value if "journal" in fields
-                    else fields.get("booktitle", {}).value if "booktitle" in fields
+                    fields.get("journal", {}).value
+                    if "journal" in fields
+                    else fields.get("booktitle", {}).value
+                    if "booktitle" in fields
                     else ""
                 ),
-                "doi": self._clean_bibtex_value(fields.get("doi", {}).value if "doi" in fields else ""),
-                "url": self._clean_bibtex_value(fields.get("url", {}).value if "url" in fields else ""),
+                "doi": self._clean_bibtex_value(
+                    fields.get("doi", {}).value if "doi" in fields else ""
+                ),
+                "url": self._clean_bibtex_value(
+                    fields.get("url", {}).value if "url" in fields else ""
+                ),
                 "abstract": self._clean_bibtex_value(
                     fields.get("abstract", {}).value if "abstract" in fields else ""
                 ),
@@ -194,7 +218,8 @@ class AcademicImportService:
         authors = re.split(r"\s+and\s+", author_str)
         return [
             re.sub(r"\s+", " ", a.replace("{", "").replace("}", "")).strip()
-            for a in authors if a.strip()
+            for a in authors
+            if a.strip()
         ]
 
     @staticmethod
@@ -219,6 +244,7 @@ class AcademicImportService:
 
         try:
             from habanero import Crossref
+
             cr = Crossref()
             result = cr.works(ids=lit.doi)
             msg = result.get("message", {})
@@ -234,8 +260,7 @@ class AcademicImportService:
                 author_list = msg.get("author", [])
                 if author_list:
                     updates["authors"] = [
-                        f"{a.get('given', '')} {a.get('family', '')}".strip()
-                        for a in author_list
+                        f"{a.get('given', '')} {a.get('family', '')}".strip() for a in author_list
                     ]
 
             if not lit.year:
@@ -263,6 +288,7 @@ class AcademicImportService:
                 return {"status": "no_updates", "message": "All fields already populated"}
 
             from rka.models.literature import LiteratureUpdate
+
             await self.lit.update(lit_id, LiteratureUpdate(**updates), actor="system")
             return {"status": "enriched", "fields_updated": list(updates.keys())}
 
@@ -405,17 +431,21 @@ class AcademicImportService:
                     tags=entry_tags,
                 )
                 entry = await self._note_svc.create(data, actor=source)
-                results["created"].append({
-                    "id": entry.id,
-                    "type": entry_type,
-                    "heading": heading or f"Section {i + 1}",
-                    "length": len(body),
-                })
+                results["created"].append(
+                    {
+                        "id": entry.id,
+                        "type": entry_type,
+                        "heading": heading or f"Section {i + 1}",
+                        "length": len(body),
+                    }
+                )
             except Exception as exc:
-                results["errors"].append({
-                    "section": heading or f"Section {i + 1}",
-                    "error": str(exc),
-                })
+                results["errors"].append(
+                    {
+                        "section": heading or f"Section {i + 1}",
+                        "error": str(exc),
+                    }
+                )
 
         return results
 
@@ -435,10 +465,11 @@ class AcademicImportService:
         sections = []
 
         # Content before the first heading (preamble)
-        preamble = content[:matches[0].start()].strip()
+        preamble = content[: matches[0].start()].strip()
         if preamble:
-            sections.append({"heading": None, "body": preamble,
-                             "original": content[:matches[0].start()]})
+            sections.append(
+                {"heading": None, "body": preamble, "original": content[: matches[0].start()]}
+            )
 
         # Each heading + its body
         for i, match in enumerate(matches):
@@ -449,8 +480,9 @@ class AcademicImportService:
             if body or heading:
                 # Include any whitespace-only preamble in the first slice.
                 raw_start = 0 if i == 0 and not preamble else match.start()
-                sections.append({"heading": heading, "body": body,
-                                 "original": content[raw_start:end]})
+                sections.append(
+                    {"heading": heading, "body": body, "original": content[raw_start:end]}
+                )
 
         return sections
 

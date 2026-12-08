@@ -28,16 +28,13 @@ def _local_base_url(value: str) -> str:
     parsed = urlparse(value.strip())
     if (
         parsed.scheme != "http"
-        or parsed.hostname
-        not in {"localhost", "127.0.0.1", "::1", "host.docker.internal"}
+        or parsed.hostname not in {"localhost", "127.0.0.1", "::1", "host.docker.internal"}
         or parsed.username
         or parsed.password
         or parsed.query
         or parsed.fragment
     ):
-        raise ValueError(
-            "LM Studio base URL must be an uncredentialed local-machine http URL"
-        )
+        raise ValueError("LM Studio base URL must be an uncredentialed local-machine http URL")
     return value.rstrip("/")
 
 

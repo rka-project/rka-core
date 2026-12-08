@@ -78,9 +78,7 @@ async def test_lifecycle_preserves_negative_evidence_and_requires_review(db) -> 
         )
     )
     assert run.status == "queued"
-    assert [(event.action, event.to_status) for event in run.events] == [
-        ("created", "queued")
-    ]
+    assert [(event.action, event.to_status) for event in run.events] == [("created", "queued")]
 
     observation_input = ExperimentObservationCreate(
         run_id=run.id,

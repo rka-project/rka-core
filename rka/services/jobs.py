@@ -90,17 +90,13 @@ class JobQueue:
                 [dedupe_key, job_type, project_id],
             )
             if row is None:
-                raise RuntimeError(
-                    "Active dedupe conflict disappeared before it could be read"
-                )
+                raise RuntimeError("Active dedupe conflict disappeared before it could be read")
             return row["id"]
 
     async def claim_next(self, worker_id: str) -> dict[str, Any] | None:
         """Claim the next runnable job."""
         if not isinstance(worker_id, str) or not worker_id or len(worker_id) > 128:
-            raise ValueError(
-                "worker_id must be a non-empty identifier up to 128 characters"
-            )
+            raise ValueError("worker_id must be a non-empty identifier up to 128 characters")
         now = _now()
         lease_until = _after_seconds(self.lease_seconds)
         async with self.db.transaction():

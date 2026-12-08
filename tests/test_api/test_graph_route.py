@@ -112,9 +112,7 @@ async def test_multi_hop_neither_field_returns_422_affordance_g_shape(
         "/api/graph/multi-hop",
         json={"max_depth": 2},
     )
-    assert r.status_code == 422, (
-        f"neither-provided body should be rejected; got {r.status_code}"
-    )
+    assert r.status_code == 422, f"neither-provided body should be rejected; got {r.status_code}"
     body = r.json()
     # Affordance-G shape: {error, detail, hint}
     assert set(body.keys()) == {"error", "detail", "hint"}, (

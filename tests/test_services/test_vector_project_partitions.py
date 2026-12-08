@@ -39,15 +39,12 @@ async def _journal(db, entry_id: str, project_id: str, content: str) -> None:
 
 async def _clear_project_filter_marker(db) -> None:
     await db.execute(
-        "DELETE FROM runtime_schema_upgrades "
-        "WHERE name = '053_vec_project_filters_v1'"
+        "DELETE FROM runtime_schema_upgrades WHERE name = '053_vec_project_filters_v1'"
     )
 
 
 @pytest.mark.asyncio
-async def test_fresh_vec_tables_expose_project_filters_without_oversharding(
-    db, monkeypatch
-):
+async def test_fresh_vec_tables_expose_project_filters_without_oversharding(db, monkeypatch):
     if not db.vec_available:
         pytest.skip("sqlite-vec extension not loaded")
 
@@ -68,15 +65,12 @@ async def test_fresh_vec_tables_expose_project_filters_without_oversharding(
         assert "project_id text" in sql
         assert "project_id text partition key" not in sql
 
-    row = await db.fetchone(
-        "SELECT sql FROM sqlite_master WHERE name = 'vec_artifacts'"
-    )
+    row = await db.fetchone("SELECT sql FROM sqlite_master WHERE name = 'vec_artifacts'")
     sql = " ".join((row["sql"] or "").lower().split())
     assert "entity_type text" in sql
     assert "entity_type text partition key" not in sql
     assert await db.fetchone(
-        "SELECT name FROM runtime_schema_upgrades "
-        "WHERE name = '053_vec_project_filters_v1'"
+        "SELECT name FROM runtime_schema_upgrades WHERE name = '053_vec_project_filters_v1'"
     ) == {"name": "053_vec_project_filters_v1"}
 
     async def fail_if_lock_is_taken(_conn):
@@ -98,8 +92,7 @@ async def test_legacy_partition_migration_preserves_vectors_and_isolates_orphans
     await _journal(db, "jrn_beta", "proj_beta", "beta")
     await db.execute("DROP TABLE vec_journal")
     await db.execute(
-        "CREATE VIRTUAL TABLE vec_journal USING vec0("
-        "id TEXT PRIMARY KEY, embedding float[4])"
+        "CREATE VIRTUAL TABLE vec_journal USING vec0(id TEXT PRIMARY KEY, embedding float[4])"
     )
     for entity_id, values in (
         ("jrn_alpha", [1.0, 0.0, 0.0, 0.0]),
@@ -115,9 +108,7 @@ async def test_legacy_partition_migration_preserves_vectors_and_isolates_orphans
     result = await ensure_vec_table_partitions(db)
 
     assert result["vec_journal"] is True
-    rows = await db.fetchall(
-        "SELECT id, project_id FROM vec_journal ORDER BY id"
-    )
+    rows = await db.fetchall("SELECT id, project_id FROM vec_journal ORDER BY id")
     assert rows == [
         {"id": "jrn_alpha", "project_id": "proj_alpha"},
         {"id": "jrn_beta", "project_id": "proj_beta"},
@@ -148,15 +139,14 @@ async def test_sparse_partition_key_schema_is_compacted_to_metadata_filter(db):
     result = await ensure_vec_table_partitions(db)
 
     assert result["vec_journal"] is True
-    schema = await db.fetchone(
-        "SELECT sql FROM sqlite_master WHERE name = 'vec_journal'"
-    )
+    schema = await db.fetchone("SELECT sql FROM sqlite_master WHERE name = 'vec_journal'")
     normalized = " ".join((schema["sql"] or "").lower().split())
     assert "project_id text" in normalized
     assert "project_id text partition key" not in normalized
-    assert await db.fetchone(
-        "SELECT id, project_id FROM vec_journal WHERE id = 'jrn_alpha'"
-    ) == {"id": "jrn_alpha", "project_id": "proj_alpha"}
+    assert await db.fetchone("SELECT id, project_id FROM vec_journal WHERE id = 'jrn_alpha'") == {
+        "id": "jrn_alpha",
+        "project_id": "proj_alpha",
+    }
 
 
 @pytest.mark.asyncio
@@ -201,8 +191,7 @@ async def test_dual_partition_artifact_schema_upgrades_without_data_loss(db):
             [entity_id, project_id, entity_type, embedding],
         )
     await db.execute(
-        "DELETE FROM runtime_schema_upgrades "
-        "WHERE name = '053_vec_project_filters_v1'"
+        "DELETE FROM runtime_schema_upgrades WHERE name = '053_vec_project_filters_v1'"
     )
     await db.execute(
         "INSERT OR IGNORE INTO runtime_schema_upgrades (name, details) "
@@ -212,15 +201,12 @@ async def test_dual_partition_artifact_schema_upgrades_without_data_loss(db):
     result = await ensure_vec_table_partitions(db)
 
     assert result["vec_artifacts"] is True
-    schema = await db.fetchone(
-        "SELECT sql FROM sqlite_master WHERE name = 'vec_artifacts'"
-    )
+    schema = await db.fetchone("SELECT sql FROM sqlite_master WHERE name = 'vec_artifacts'")
     normalized = " ".join((schema["sql"] or "").lower().split())
     assert "project_id text partition key" not in normalized
     assert "entity_type text partition key" not in normalized
     rows = await db.fetchall(
-        "SELECT id, project_id, entity_type, embedding "
-        "FROM vec_artifacts ORDER BY id"
+        "SELECT id, project_id, entity_type, embedding FROM vec_artifacts ORDER BY id"
     )
     assert {
         row["id"]: (
@@ -229,13 +215,9 @@ async def test_dual_partition_artifact_schema_upgrades_without_data_loss(db):
             bytes(row["embedding"]),
         )
         for row in rows
-    } == {
-        entity_id: (*metadata[entity_id], embedding)
-        for entity_id, embedding in vectors.items()
-    }
+    } == {entity_id: (*metadata[entity_id], embedding) for entity_id, embedding in vectors.items()}
     markers = await db.fetchall(
-        "SELECT name FROM runtime_schema_upgrades "
-        "WHERE name LIKE '053_vec_project_%' ORDER BY name"
+        "SELECT name FROM runtime_schema_upgrades WHERE name LIKE '053_vec_project_%' ORDER BY name"
     )
     assert [row["name"] for row in markers] == [
         "053_vec_project_filters_v1",
@@ -272,8 +254,7 @@ async def test_shared_artifact_migration_recovers_artifact_and_figure_types(db):
     )
     await db.execute("DROP TABLE vec_artifacts")
     await db.execute(
-        "CREATE VIRTUAL TABLE vec_artifacts USING vec0("
-        "id TEXT PRIMARY KEY, embedding float[4])"
+        "CREATE VIRTUAL TABLE vec_artifacts USING vec0(id TEXT PRIMARY KEY, embedding float[4])"
     )
     for entity_id in ("art_migrate", "fig_migrate", "lost_migrate"):
         await db.execute(
@@ -304,12 +285,8 @@ async def test_shared_artifact_migration_recovers_artifact_and_figure_types(db):
             "entity_type": "__orphan__",
         },
     ]
-    issues = await KnowledgePackService(
-        db, project_id="proj_alpha"
-    ).check_integrity()
-    vector_issue = next(
-        issue for issue in issues if issue["category"] == "orphaned_vector_rows"
-    )
+    issues = await KnowledgePackService(db, project_id="proj_alpha").check_integrity()
+    vector_issue = next(issue for issue in issues if issue["category"] == "orphaned_vector_rows")
     assert "lost_migrate" in vector_issue["ids"]
 
 
@@ -321,9 +298,7 @@ async def test_shared_artifact_migration_recovers_artifact_and_figure_types(db):
         "INSERT INTO vec_journal (id, project_id, embedding)",
     ],
 )
-async def test_partition_migration_rolls_back_on_failure(
-    db, monkeypatch, failure_prefix
-):
+async def test_partition_migration_rolls_back_on_failure(db, monkeypatch, failure_prefix):
     if not db.vec_available:
         pytest.skip("sqlite-vec extension not loaded")
 
@@ -335,16 +310,14 @@ async def test_partition_migration_rolls_back_on_failure(
     ):
         await db.execute(f"DROP TABLE {table_name}")
         await db.execute(
-            f"CREATE VIRTUAL TABLE {table_name} USING vec0("
-            "id TEXT PRIMARY KEY, embedding float[4])"
+            f"CREATE VIRTUAL TABLE {table_name} USING vec0(id TEXT PRIMARY KEY, embedding float[4])"
         )
         await db.execute(
             f"INSERT INTO {table_name} (id, embedding) VALUES (?, ?)",
             [entity_id, vector],
         )
     await db.execute(
-        "DELETE FROM runtime_schema_upgrades "
-        "WHERE name = '053_vec_project_filters_v1'"
+        "DELETE FROM runtime_schema_upgrades WHERE name = '053_vec_project_filters_v1'"
     )
     original_execute = db.execute
 
@@ -361,19 +334,17 @@ async def test_partition_migration_rolls_back_on_failure(
         ("vec_claims", "clm_survives", claim_vector),
         ("vec_journal", "jrn_survives", journal_vector),
     ):
-        schema = await db.fetchone(
-            "SELECT sql FROM sqlite_master WHERE name = ?", [table_name]
-        )
+        schema = await db.fetchone("SELECT sql FROM sqlite_master WHERE name = ?", [table_name])
         assert "project_id text" not in (schema["sql"] or "").lower()
-        row = await db.fetchone(
-            f"SELECT id, embedding FROM {table_name} WHERE id = ?", [entity_id]
-        )
+        row = await db.fetchone(f"SELECT id, embedding FROM {table_name} WHERE id = ?", [entity_id])
         assert row["id"] == entity_id
         assert bytes(row["embedding"]) == vector
-    assert await db.fetchone(
-        "SELECT name FROM runtime_schema_upgrades "
-        "WHERE name = '053_vec_project_filters_v1'"
-    ) is None
+    assert (
+        await db.fetchone(
+            "SELECT name FROM runtime_schema_upgrades WHERE name = '053_vec_project_filters_v1'"
+        )
+        is None
+    )
     integrity = await db.fetchone("PRAGMA integrity_check")
     assert list(integrity.values()) == ["ok"]
 
@@ -393,8 +364,7 @@ async def test_reopening_legacy_file_migrates_before_search(tmp_path):
     await _journal(legacy, "jrn_legacy", "proj_alpha", "legacy vector")
     await legacy.execute("DROP TABLE vec_journal")
     await legacy.execute(
-        "CREATE VIRTUAL TABLE vec_journal USING vec0("
-        "id TEXT PRIMARY KEY, embedding float[4])"
+        "CREATE VIRTUAL TABLE vec_journal USING vec0(id TEXT PRIMARY KEY, embedding float[4])"
     )
     await legacy.execute(
         "INSERT INTO vec_journal (id, embedding) VALUES ('jrn_legacy', ?)",
@@ -406,8 +376,7 @@ async def test_reopening_legacy_file_migrates_before_search(tmp_path):
            VALUES ('proj_alpha', 'journal', 'jrn_legacy', 'hash', 'legacy', 4)"""
     )
     await legacy.execute(
-        "DELETE FROM runtime_schema_upgrades "
-        "WHERE name = '053_vec_project_filters_v1'"
+        "DELETE FROM runtime_schema_upgrades WHERE name = '053_vec_project_filters_v1'"
     )
     await legacy.close()
 
@@ -416,9 +385,7 @@ async def test_reopening_legacy_file_migrates_before_search(tmp_path):
     await reopened.initialize_schema()
     await reopened.initialize_phase2_schema()
     try:
-        schema = await reopened.fetchone(
-            "SELECT sql FROM sqlite_master WHERE name = 'vec_journal'"
-        )
+        schema = await reopened.fetchone("SELECT sql FROM sqlite_master WHERE name = 'vec_journal'")
         normalized = " ".join((schema["sql"] or "").lower().split())
         assert "project_id text" in normalized
         assert "project_id text partition key" not in normalized
@@ -436,17 +403,14 @@ async def test_reopening_legacy_file_migrates_before_search(tmp_path):
         assert rows[0]["id"] == "jrn_legacy"
         assert rows[0]["distance"] == pytest.approx(0.0)
         assert await reopened.fetchone(
-            "SELECT name FROM runtime_schema_upgrades "
-            "WHERE name = '053_vec_project_filters_v1'"
+            "SELECT name FROM runtime_schema_upgrades WHERE name = '053_vec_project_filters_v1'"
         ) == {"name": "053_vec_project_filters_v1"}
     finally:
         await reopened.close()
 
 
 @pytest.mark.asyncio
-async def test_concurrent_runtime_upgrade_waits_and_rereads_schema(
-    tmp_path, monkeypatch
-):
+async def test_concurrent_runtime_upgrade_waits_and_rereads_schema(tmp_path, monkeypatch):
     db_path = str(tmp_path / "concurrent-upgrade.db")
     seed = Database(db_path)
     await seed.connect()
@@ -503,10 +467,7 @@ async def test_concurrent_runtime_upgrade_waits_and_rereads_schema(
         if table_name == "vec_artifacts":
             columns.append("entity_type TEXT partition key")
         columns.append("embedding float[4]")
-        await seed.execute(
-            f"CREATE VIRTUAL TABLE {table_name} USING vec0("
-            f"{', '.join(columns)})"
-        )
+        await seed.execute(f"CREATE VIRTUAL TABLE {table_name} USING vec0({', '.join(columns)})")
         for entity_id, vector in table_vectors.items():
             if table_name == "vec_artifacts":
                 await seed.execute(
@@ -517,13 +478,11 @@ async def test_concurrent_runtime_upgrade_waits_and_rereads_schema(
                 )
             else:
                 await seed.execute(
-                    f"INSERT INTO {table_name} "
-                    "(id, project_id, embedding) VALUES (?, ?, ?)",
+                    f"INSERT INTO {table_name} (id, project_id, embedding) VALUES (?, ?, ?)",
                     [entity_id, "proj_stale", vector],
                 )
     await seed.execute(
-        "DELETE FROM runtime_schema_upgrades "
-        "WHERE name = '053_vec_project_filters_v1'"
+        "DELETE FROM runtime_schema_upgrades WHERE name = '053_vec_project_filters_v1'"
     )
     await seed.commit()
     await seed.close()
@@ -582,9 +541,7 @@ async def test_concurrent_runtime_upgrade_waits_and_rereads_schema(
         assert not second_load_started.is_set()
         assert not second_task.done()
         release_first.set()
-        await asyncio.wait_for(
-            asyncio.gather(first_task, second_task), timeout=5
-        )
+        await asyncio.wait_for(asyncio.gather(first_task, second_task), timeout=5)
     finally:
         release_first.set()
         if not first_task.done():
@@ -601,14 +558,8 @@ async def test_concurrent_runtime_upgrade_waits_and_rereads_schema(
 
     assert first_load_calls == 1
     assert second_load_calls == 1
-    assert sum(
-        sum(result.values()) for result in upgrade_results[id(first)]
-    ) == 6
-    assert not any(
-        value
-        for result in upgrade_results[id(second)]
-        for value in result.values()
-    )
+    assert sum(sum(result.values()) for result in upgrade_results[id(first)]) == 6
+    assert not any(value for result in upgrade_results[id(second)] for value in result.values())
     monkeypatch.setattr(
         embedding_reshape_module,
         "ensure_vec_table_partitions",
@@ -628,24 +579,19 @@ async def test_concurrent_runtime_upgrade_waits_and_rereads_schema(
             normalized = " ".join((schema["sql"] or "").lower().split())
             assert "project_id text" in normalized
             assert "project_id text partition key" not in normalized
-            rows = await verify.fetchall(
-                f"SELECT * FROM {table_name} ORDER BY id"
-            )
+            rows = await verify.fetchall(f"SELECT * FROM {table_name} ORDER BY id")
             assert len(rows) == len(table_vectors)
             for row in rows:
                 assert row["project_id"] == "proj_alpha"
                 assert bytes(row["embedding"]) == table_vectors[row["id"]]
             if table_name == "vec_artifacts":
                 assert "entity_type text partition key" not in normalized
-                assert {
-                    row["id"]: row["entity_type"] for row in rows
-                } == {
+                assert {row["id"]: row["entity_type"] for row in rows} == {
                     "art_concurrent": "artifact",
                     "fig_concurrent": "figure",
                 }
         assert await verify.fetchone(
-            "SELECT name FROM runtime_schema_upgrades "
-            "WHERE name = '053_vec_project_filters_v1'"
+            "SELECT name FROM runtime_schema_upgrades WHERE name = '053_vec_project_filters_v1'"
         ) == {"name": "053_vec_project_filters_v1"}
     finally:
         await verify.close()
@@ -748,12 +694,9 @@ async def test_store_embedding_persists_project_and_entity_partitions(db):
         project_id="proj_alpha",
     )
 
-    journal = await db.fetchone(
-        "SELECT project_id FROM vec_journal WHERE id = 'jrn_partitioned'"
-    )
+    journal = await db.fetchone("SELECT project_id FROM vec_journal WHERE id = 'jrn_partitioned'")
     figure = await db.fetchone(
-        "SELECT project_id, entity_type FROM vec_artifacts "
-        "WHERE id = 'fig_partitioned'"
+        "SELECT project_id, entity_type FROM vec_artifacts WHERE id = 'fig_partitioned'"
     )
     assert journal == {"project_id": "proj_alpha"}
     assert figure == {
@@ -794,8 +737,7 @@ async def test_main_backfill_indexes_figures_with_both_partitions(db):
     assert status.state == "complete"
     assert status.processed == 1
     assert await db.fetchone(
-        "SELECT project_id, entity_type FROM vec_artifacts "
-        "WHERE id = 'fig_backfill'"
+        "SELECT project_id, entity_type FROM vec_artifacts WHERE id = 'fig_backfill'"
     ) == {"project_id": "proj_alpha", "entity_type": "figure"}
 
 
@@ -828,6 +770,4 @@ async def test_project_delete_removes_shared_artifact_and_figure_vectors(db):
 
     await ProjectService(db).delete_project("proj_doomed", confirm=True)
 
-    assert await db.fetchall(
-        "SELECT id FROM vec_artifacts WHERE project_id = 'proj_doomed'"
-    ) == []
+    assert await db.fetchall("SELECT id FROM vec_artifacts WHERE project_id = 'proj_doomed'") == []

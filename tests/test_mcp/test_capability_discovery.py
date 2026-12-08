@@ -123,9 +123,7 @@ async def test_capabilities_query_preserves_capability_requirement_error(
     capability_backend,
 ):
     body = await error_body(
-        capability_backend.rka_query(
-            QueryCapabilitiesArgs(required_capabilities=["embedding"])
-        )
+        capability_backend.rka_query(QueryCapabilitiesArgs(required_capabilities=["embedding"]))
     )
     assert body["error"] == "unsupported_capability_combination"
     assert body["issues"][0]["status"] == "unavailable"

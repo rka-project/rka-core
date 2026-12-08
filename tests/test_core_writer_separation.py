@@ -30,12 +30,8 @@ def test_core_python_distribution_contains_no_writer_runtime() -> None:
 
 
 def test_core_exposes_no_reference_validation_write_path() -> None:
-    operations = (ROOT / "rka/mcp/operations_schema.py").read_text(
-        encoding="utf-8"
-    )
-    routes = (ROOT / "rka/api/routes/manuscripts.py").read_text(
-        encoding="utf-8"
-    )
+    operations = (ROOT / "rka/mcp/operations_schema.py").read_text(encoding="utf-8")
+    routes = (ROOT / "rka/api/routes/manuscripts.py").read_text(encoding="utf-8")
     worker = (ROOT / "rka/services/worker.py").read_text(encoding="utf-8")
 
     assert '"validate_reference": {' not in operations
@@ -45,20 +41,14 @@ def test_core_exposes_no_reference_validation_write_path() -> None:
 
 
 def test_core_plugin_metadata_has_no_writing_activation_triggers() -> None:
-    manifest = json.loads(
-        (ROOT / "plugin/.claude-plugin/plugin.json").read_text(encoding="utf-8")
-    )
-    searchable = " ".join(
-        [manifest.get("description", ""), *manifest.get("keywords", [])]
-    ).lower()
+    manifest = json.loads((ROOT / "plugin/.claude-plugin/plugin.json").read_text(encoding="utf-8"))
+    searchable = " ".join([manifest.get("description", ""), *manifest.get("keywords", [])]).lower()
     for forbidden in ("manuscript drafting", "latex", "venue selection"):
         assert forbidden not in searchable
 
 
 def test_marketplace_advertises_writer_as_separate() -> None:
-    marketplace = json.loads(
-        (ROOT / ".claude-plugin/marketplace.json").read_text(encoding="utf-8")
-    )
+    marketplace = json.loads((ROOT / ".claude-plugin/marketplace.json").read_text(encoding="utf-8"))
     description = marketplace["plugins"][0]["description"].lower()
     assert "separate" in description
     assert "rka-writer" in description

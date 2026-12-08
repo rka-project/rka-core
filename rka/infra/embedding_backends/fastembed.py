@@ -136,26 +136,31 @@ class FastEmbedBackend:
         out = await self.embed_batch([text], is_query=is_query)
         return out[0]
 
-    async def embed_batch(
-        self, texts: list[str], *, is_query: bool = False
-    ) -> list[list[float]]:
+    async def embed_batch(self, texts: list[str], *, is_query: bool = False) -> list[list[float]]:
         if not texts:
             return []
         batches = self.resource_limits.plan(texts, lambda t: self._prefix(t, is_query=is_query))
         if self._model is not None:
             # Private compatibility seam for explicitly injected in-process
             # models. No persisted configuration can select this path.
-            return await run_native(lambda: self._sync_embed_batches(batches),
-                                    timeout=self.resource_limits.call_timeout_seconds)
+            return await run_native(
+                lambda: self._sync_embed_batches(batches),
+                timeout=self.resource_limits.call_timeout_seconds,
+            )
         from rka.infra.native_embedding_process import NATIVE_PROCESS
+
         options = {"model_name": self._model_name, "threads": self._threads}
         if self._cache_dir:
             options["cache_dir"] = self._cache_dir
         cancelled = threading.Event()
         try:
             vectors = await run_native(
-                lambda: NATIVE_PROCESS.call(options, batches,
-                                           timeout=self.resource_limits.call_timeout_seconds, cancelled=cancelled),
+                lambda: NATIVE_PROCESS.call(
+                    options,
+                    batches,
+                    timeout=self.resource_limits.call_timeout_seconds,
+                    cancelled=cancelled,
+                ),
                 timeout=self.resource_limits.call_timeout_seconds,
             )
             if len(vectors) != len(texts):

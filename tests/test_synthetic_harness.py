@@ -43,9 +43,7 @@ from v3.tracing.metrics import story_scores  # noqa: E402
 
 # eval-harness/ has a hyphen (not an importable package name); load the
 # corpus generator by file path instead.
-_CORPUS_PATH = (
-    Path(__file__).resolve().parent.parent / "eval-harness" / "synthetic" / "corpus.py"
-)
+_CORPUS_PATH = Path(__file__).resolve().parent.parent / "eval-harness" / "synthetic" / "corpus.py"
 _spec = importlib.util.spec_from_file_location("rka_synthetic_corpus", _CORPUS_PATH)
 assert _spec is not None and _spec.loader is not None
 corpus = importlib.util.module_from_spec(_spec)
@@ -60,17 +58,21 @@ REPORT_DESCRIPTION = (
     "and replay results, the battery attack, and the current signature decision."
 )
 REPORT_ANGLES = [
-    "fragment injection", "replay multicast", "battery exhaustion",
-    "signature scheme", "threat model", "FUOTA scope",
+    "fragment injection",
+    "replay multicast",
+    "battery exhaustion",
+    "signature scheme",
+    "threat model",
+    "FUOTA scope",
 ]
 
 # Raw FTS-hostile queries (copied from stress_test.py test_edge_cases) —
 # each one must return 200, never a 500 from the FTS layer.
 FTS_HOSTILE_QUERIES = [
-    'v2.0-rc1 AND (rollback OR NOT signed)',
+    "v2.0-rc1 AND (rollback OR NOT signed)",
     'C++ a*b "quoted"',
     '"""',
-    'NEAR(x y)',
+    "NEAR(x y)",
 ]
 
 # Share one event loop across the module so the module-scoped harness
@@ -186,9 +188,7 @@ async def harness(tmp_path_factory: pytest.TempPathFactory):
                 json={
                     "source_entry_id": shadow_note.json()["id"],
                     "claim_type": "result",
-                    "content": (
-                        "Shadow result for signature latency and fragment acceptance."
-                    ),
+                    "content": ("Shadow result for signature latency and fragment acceptance."),
                     "confidence": 0.5,
                 },
             )
@@ -219,8 +219,13 @@ async def harness(tmp_path_factory: pytest.TempPathFactory):
             assert shadow_report.ok, f"shadow reindex failures: {shadow_report.failures}"
 
             yield SimpleNamespace(
-                app=app, client=client, gt=gt,
-                post=post, put=put, get=get, headers=headers,
+                app=app,
+                client=client,
+                gt=gt,
+                post=post,
+                put=put,
+                get=get,
+                headers=headers,
             )
     finally:
         await lifespan.__aexit__(None, None, None)
@@ -263,14 +268,11 @@ async def test_write_path_integrity(harness):
         "missions": gt["counts"]["missions"],
     }
     for table, want in expected.items():
-        row = await db.fetchone(
-            f"SELECT COUNT(*) AS n FROM {table} WHERE project_id = ?", [pid]
-        )
+        row = await db.fetchone(f"SELECT COUNT(*) AS n FROM {table} WHERE project_id = ?", [pid])
         assert row["n"] == want, f"{table}: {row['n']} rows in DB vs {want} expected"
 
     row = await db.fetchone(
-        "SELECT COUNT(*) AS n FROM entity_links "
-        "WHERE project_id = ? AND link_type = 'supersedes'",
+        "SELECT COUNT(*) AS n FROM entity_links WHERE project_id = ? AND link_type = 'supersedes'",
         [pid],
     )
     assert row["n"] == len(gt["supersede_chains"]) == 2, (
@@ -278,8 +280,7 @@ async def test_write_path_integrity(harness):
     )
 
     row = await db.fetchone(
-        "SELECT COUNT(*) AS n FROM claim_edges "
-        "WHERE project_id = ? AND relation = 'contradicts'",
+        "SELECT COUNT(*) AS n FROM claim_edges WHERE project_id = ? AND relation = 'contradicts'",
         [pid],
     )
     assert row["n"] == 1, f"expected 1 contradicts claim_edge, found {row['n']}"
@@ -365,8 +366,12 @@ async def test_chain_traversal(harness):
     for ch in harness.gt["chains"]:
         out = await harness.post(
             "/api/graph/multi-hop",
-            {"query": ch.get("question", ch["name"]), "seeds": [ch["path"][0]],
-             "max_nodes": 50, "max_depth": 3},
+            {
+                "query": ch.get("question", ch["name"]),
+                "seeds": [ch["path"][0]],
+                "max_nodes": 50,
+                "max_depth": 3,
+            },
         )
         reached = _ids_in(out)
         missing = [nid for nid in ch["path"] if nid not in reached]

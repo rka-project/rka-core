@@ -28,17 +28,18 @@ class ResearcherToolsService(BaseService):
         )
         if rq is None:
             raise ValueError(
-                "research question is not available in this project: "
-                f"{research_question_id}"
+                f"research question is not available in this project: {research_question_id}"
             )
         if rq["kind"] != "research_question":
             raise ValueError(
-                f"Decision {research_question_id} is not a research_question "
-                f"(kind={rq['kind']})"
+                f"Decision {research_question_id} is not a research_question (kind={rq['kind']})"
             )
 
     async def _index_new_row(
-        self, entity_type: str, entity_id: str, fts_data: dict,
+        self,
+        entity_type: str,
+        entity_id: str,
+        fts_data: dict,
     ) -> None:
         """Index a row this service inserted with raw SQL.
 
@@ -139,7 +140,9 @@ class ResearcherToolsService(BaseService):
     # 2. Evidence Assembly
     # ------------------------------------------------------------------
 
-    async def assemble_evidence(self, research_question_id: str, fmt: str = "progress_report") -> str:
+    async def assemble_evidence(
+        self, research_question_id: str, fmt: str = "progress_report"
+    ) -> str:
         """Assemble evidence under an RQ into a structured markdown draft."""
         rq = await self.db.fetchone(
             "SELECT id, question, rationale, status FROM decisions WHERE id = ? AND project_id = ?",
@@ -200,10 +203,14 @@ class ResearcherToolsService(BaseService):
                     for lr in lit_rows:
                         lit_ids.add(lr["id"])
 
-        literature = await self.db.fetchall(
-            f"SELECT id, title, authors, year FROM literature WHERE project_id = ? AND id IN ({','.join('?' * len(lit_ids))})",
-            [self.project_id] + list(lit_ids),
-        ) if lit_ids else []
+        literature = (
+            await self.db.fetchall(
+                f"SELECT id, title, authors, year FROM literature WHERE project_id = ? AND id IN ({','.join('?' * len(lit_ids))})",
+                [self.project_id] + list(lit_ids),
+            )
+            if lit_ids
+            else []
+        )
 
         if fmt == "lit_review":
             return self._format_lit_review(rq, clusters, cluster_claims, literature)
@@ -212,11 +219,15 @@ class ResearcherToolsService(BaseService):
         else:
             return self._format_progress_report(rq, clusters, cluster_claims, decisions)
 
-    def _format_progress_report(self, rq: dict, clusters: list, cluster_claims: dict, decisions: list) -> str:
+    def _format_progress_report(
+        self, rq: dict, clusters: list, cluster_claims: dict, decisions: list
+    ) -> str:
         lines = [f"# Progress Report: {rq['question']}", ""]
         total_claims = sum(len(v) for v in cluster_claims.values())
         total_gaps = sum(c["gap_count"] or 0 for c in clusters)
-        lines.append(f"**Status**: {len(clusters)} clusters, {total_claims} claims, {total_gaps} gaps")
+        lines.append(
+            f"**Status**: {len(clusters)} clusters, {total_claims} claims, {total_gaps} gaps"
+        )
         lines.append("")
 
         lines.append("## Key Findings")
@@ -226,7 +237,9 @@ class ResearcherToolsService(BaseService):
             reverse=True,
         )[:10]
         for c in top_claims:
-            lines.append(f"- [{c['claim_type']}] {c['content']} (confidence: {c.get('confidence', 0.5):.2f}, source: {c['source_entry_id']})")
+            lines.append(
+                f"- [{c['claim_type']}] {c['content']} (confidence: {c.get('confidence', 0.5):.2f}, source: {c['source_entry_id']})"
+            )
         lines.append("")
 
         if decisions:
@@ -254,7 +267,9 @@ class ResearcherToolsService(BaseService):
 
         return "\n".join(lines)
 
-    def _format_lit_review(self, rq: dict, clusters: list, cluster_claims: dict, literature: list) -> str:
+    def _format_lit_review(
+        self, rq: dict, clusters: list, cluster_claims: dict, literature: list
+    ) -> str:
         lines = [f"# Literature Review: {rq['question']}", ""]
 
         for cl in clusters:
@@ -266,7 +281,9 @@ class ResearcherToolsService(BaseService):
             if claims:
                 lines.append("**Key findings:**")
                 for c in claims:
-                    lines.append(f"- {c['content']} (confidence: {c.get('confidence', 0.5):.2f}, source: {c['source_entry_id']})")
+                    lines.append(
+                        f"- {c['content']} (confidence: {c.get('confidence', 0.5):.2f}, source: {c['source_entry_id']})"
+                    )
                 lines.append("")
 
         if literature:
@@ -305,7 +322,9 @@ class ResearcherToolsService(BaseService):
             lines.append("")
 
         result_claims = [
-            c for claims in cluster_claims.values() for c in claims
+            c
+            for claims in cluster_claims.values()
+            for c in claims
             if c["claim_type"] in ("result", "evidence")
         ]
         if result_claims:
@@ -353,7 +372,8 @@ class ResearcherToolsService(BaseService):
                 [cluster_id, rq_id, spec["label"], self.project_id, _now(), _now()],
             )
             await self._index_new_row(
-                "cluster", cluster_id,
+                "cluster",
+                cluster_id,
                 {"label": spec["label"], "synthesis": ""},
             )
             if rq_id:
@@ -382,8 +402,7 @@ class ResearcherToolsService(BaseService):
                 )
                 if membership is None:
                     raise ValueError(
-                        "split claim is not a current same-project member "
-                        "of the source cluster"
+                        "split claim is not a current same-project member of the source cluster"
                     )
                 # Remove old member_of edge
                 await self.db.execute(
@@ -408,7 +427,9 @@ class ResearcherToolsService(BaseService):
                 [len(claim_ids), cluster_id, self.project_id],
             )
             total_reassigned += len(claim_ids)
-            created_clusters.append({"id": cluster_id, "label": spec["label"], "claim_count": len(claim_ids)})
+            created_clusters.append(
+                {"id": cluster_id, "label": spec["label"], "claim_count": len(claim_ids)}
+            )
 
         # Update source cluster claim_count
         remaining = await self.db.fetchone(
@@ -479,9 +500,7 @@ class ResearcherToolsService(BaseService):
             [self.project_id, *normalized_source_ids],
         )
         if {row["id"] for row in source_rows} != set(normalized_source_ids):
-            raise ValueError(
-                "every source cluster must be available in this project"
-            )
+            raise ValueError("every source cluster must be available in this project")
 
         # Resolve a shared parent automatically. If the sources span multiple
         # RQs, require the caller to make the semantic reassignment explicit.
@@ -506,11 +525,20 @@ class ResearcherToolsService(BaseService):
                (id, research_question_id, label, synthesis, confidence, claim_count,
                 synthesized_by, project_id, created_at, updated_at)
                VALUES (?, ?, ?, ?, 'emerging', 0, ?, ?, ?, ?)""",
-            [target_id, research_question_id, target_label, target_synthesis,
-             "brain" if target_synthesis else "llm", self.project_id, _now(), _now()],
+            [
+                target_id,
+                research_question_id,
+                target_label,
+                target_synthesis,
+                "brain" if target_synthesis else "llm",
+                self.project_id,
+                _now(),
+                _now(),
+            ],
         )
         await self._index_new_row(
-            "cluster", target_id,
+            "cluster",
+            target_id,
             {"label": target_label, "synthesis": target_synthesis or ""},
         )
         if research_question_id:
@@ -609,7 +637,9 @@ class ResearcherToolsService(BaseService):
             if ann.get("note"):
                 content_parts.append(f"**Note**: {ann['note']}")
 
-        journal_content = "\n".join(content_parts) if content_parts else f"Reading notes for {lit['title']}"
+        journal_content = (
+            "\n".join(content_parts) if content_parts else f"Reading notes for {lit['title']}"
+        )
 
         # Create journal entry
         journal_id = generate_id("journal")
@@ -624,7 +654,9 @@ class ResearcherToolsService(BaseService):
             [journal_id, journal_content, related_lit, self.project_id, now, now],
         )
         await self._index_new_row(
-            "journal", journal_id, {"content": journal_content, "summary": ""},
+            "journal",
+            journal_id,
+            {"content": journal_content, "summary": ""},
         )
 
         # Create entity link: journal -> literature
@@ -647,11 +679,21 @@ class ResearcherToolsService(BaseService):
                 """INSERT INTO claims
                    (id, source_entry_id, claim_type, content, confidence, project_id, created_at, updated_at)
                    VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
-                [claim_id, journal_id, ann["claim_type"], ann["passage"],
-                 ann.get("confidence", 0.5), self.project_id, now, now],
+                [
+                    claim_id,
+                    journal_id,
+                    ann["claim_type"],
+                    ann["passage"],
+                    ann.get("confidence", 0.5),
+                    self.project_id,
+                    now,
+                    now,
+                ],
             )
             await self._index_new_row(
-                "claim", claim_id, {"content": ann["passage"]},
+                "claim",
+                claim_id,
+                {"content": ann["passage"]},
             )
 
             # derived_from link
@@ -675,8 +717,7 @@ class ResearcherToolsService(BaseService):
                 )
                 if cluster is None:
                     raise ValueError(
-                        f"Evidence cluster {cluster_id} not found in project "
-                        f"{self.project_id}"
+                        f"Evidence cluster {cluster_id} not found in project {self.project_id}"
                     )
                 edge_id = generate_id("claim_edge")
                 await self.db.execute(
@@ -694,12 +735,14 @@ class ResearcherToolsService(BaseService):
                 )
                 assigned += 1
 
-            created_claims.append({
-                "id": claim_id,
-                "claim_type": ann["claim_type"],
-                "content": ann["passage"][:80],
-                "cluster_id": cluster_id,
-            })
+            created_claims.append(
+                {
+                    "id": claim_id,
+                    "claim_type": ann["claim_type"],
+                    "content": ann["passage"][:80],
+                    "cluster_id": cluster_id,
+                }
+            )
 
         # Auto-advance literature status
         if lit["status"] == "to_read":
@@ -816,11 +859,18 @@ class ResearcherToolsService(BaseService):
                     related_decisions, project_id, created_at, updated_at)
                    VALUES (?, ?, 'note', 'brain', 'verified', 'active',
                            ?, ?, ?, ?)""",
-                [journal_id, f"RQ Conclusion ({status}): {conclusion}",
-                 related_dec, self.project_id, now, now],
+                [
+                    journal_id,
+                    f"RQ Conclusion ({status}): {conclusion}",
+                    related_dec,
+                    self.project_id,
+                    now,
+                    now,
+                ],
             )
             await self._index_new_row(
-                "journal", journal_id,
+                "journal",
+                journal_id,
                 {"content": f"RQ Conclusion ({status}): {conclusion}", "summary": ""},
             )
             # Link journal -> decision
@@ -844,8 +894,7 @@ class ResearcherToolsService(BaseService):
                 )
                 if cluster is None:
                     raise ValueError(
-                        f"Evidence cluster {ecl_id} not found in project "
-                        f"{self.project_id}"
+                        f"Evidence cluster {ecl_id} not found in project {self.project_id}"
                     )
                 link_id = generate_id("link")
                 await self.db.execute(
@@ -902,11 +951,14 @@ class ResearcherToolsService(BaseService):
     ) -> dict:
         """Implementation for :meth:`flag_stale` inside its transaction."""
         now = _now()
-        table = {"clm": "claims", "ecl": "evidence_clusters", "dec": "decisions"}.get(entity_id.split("_", 1)[0])
+        table = {"clm": "claims", "ecl": "evidence_clusters", "dec": "decisions"}.get(
+            entity_id.split("_", 1)[0]
+        )
         if table is None:
             raise ValueError(f"Unsupported entity type for {entity_id}")
         before = await self.db.fetchone(
-            f"SELECT * FROM {table} WHERE id = ? AND project_id = ?", [entity_id, self.project_id],
+            f"SELECT * FROM {table} WHERE id = ? AND project_id = ?",
+            [entity_id, self.project_id],
         )
         if before is None:
             raise ValueError("entity not found in project")
@@ -935,36 +987,70 @@ class ResearcherToolsService(BaseService):
             raise ValueError(f"Unsupported entity type for {entity_id}")
 
         await self.db.commit()
-        await self.audit("update", {"claims": "claim", "evidence_clusters": "cluster", "decisions": "decision"}[table],
-                         entity_id, "system", {"action": "flag_stale", "reason": reason, "staleness": staleness,
-                         "previous_review": {k: before.get(k) for k in RESOLUTION_FIELDS}, "flagged": flagged})
+        await self.audit(
+            "update",
+            {"claims": "claim", "evidence_clusters": "cluster", "decisions": "decision"}[table],
+            entity_id,
+            "system",
+            {
+                "action": "flag_stale",
+                "reason": reason,
+                "staleness": staleness,
+                "previous_review": {k: before.get(k) for k in RESOLUTION_FIELDS},
+                "flagged": flagged,
+            },
+        )
         return {"flagged": flagged, "total_flagged": len(flagged)}
 
-    async def resolve_stale(self, entity_id: str, verdict: str, resolution: str,
-                            resolved_by: str, journal_id: str | None = None) -> dict:
+    async def resolve_stale(
+        self,
+        entity_id: str,
+        verdict: str,
+        resolution: str,
+        resolved_by: str,
+        journal_id: str | None = None,
+    ) -> dict:
         """Close review, not structural invalidation. Exact retries reuse receipts."""
         table, kind = {"clm": ("claims", "claim"), "ecl": ("evidence_clusters", "cluster")}.get(
-            entity_id.split("_", 1)[0], (None, None))
+            entity_id.split("_", 1)[0], (None, None)
+        )
         if table is None:
             raise ValueError("resolve_stale supports only claims and clusters")
-        if verdict not in {"current", "dismissed", "historical", "retired", "superseded", "retracted"}:
+        if verdict not in {
+            "current",
+            "dismissed",
+            "historical",
+            "retired",
+            "superseded",
+            "retracted",
+        }:
             raise ValueError("invalid stale resolution verdict")
         if not resolution.strip() or resolved_by not in {"brain", "executor", "pi"}:
             raise ValueError("nonblank resolution and declared brain/executor/pi actor required")
         async with self.db.transaction():
-            before = await self.db.fetchone(f"SELECT * FROM {table} WHERE id = ? AND project_id = ?",
-                                           [entity_id, self.project_id])
+            before = await self.db.fetchone(
+                f"SELECT * FROM {table} WHERE id = ? AND project_id = ?",
+                [entity_id, self.project_id],
+            )
             if before is None:
                 raise ValueError("entity not found in project")
             if journal_id:
                 await self._require_link_entity("journal", journal_id, project_id=self.project_id)
-            intent = {"staleness_verdict": verdict, "staleness_resolution": resolution,
-                      "staleness_resolved_by": resolved_by, "staleness_resolution_journal_id": journal_id}
+            intent = {
+                "staleness_verdict": verdict,
+                "staleness_resolution": resolution,
+                "staleness_resolved_by": resolved_by,
+                "staleness_resolution_journal_id": journal_id,
+            }
             if before.get("staleness_reviewed_at"):
                 if any(before.get(k) != v for k, v in intent.items()):
                     raise ValueError("already reviewed differently; reflag before a new resolution")
                 return await self._stale_receipt(entity_id, kind, before)
-            if not (before.get("stale") or before.get("needs_reprocessing") or before.get("staleness") in {"yellow", "red"}):
+            if not (
+                before.get("stale")
+                or before.get("needs_reprocessing")
+                or before.get("staleness") in {"yellow", "red"}
+            ):
                 raise ValueError("entity has no open stale review; flag it first")
             reviewed_at = _precise_now()
             await self.db.execute(
@@ -972,24 +1058,57 @@ class ResearcherToolsService(BaseService):
                 "staleness_reviewed_at = ?, staleness_verdict = ?, staleness_resolution = ?, "
                 "staleness_resolution_journal_id = ?, staleness_resolved_by = ?, updated_at = ? "
                 "WHERE id = ? AND project_id = ?",
-                [reviewed_at, verdict, resolution, journal_id, resolved_by, reviewed_at, entity_id, self.project_id])
+                [
+                    reviewed_at,
+                    verdict,
+                    resolution,
+                    journal_id,
+                    resolved_by,
+                    reviewed_at,
+                    entity_id,
+                    self.project_id,
+                ],
+            )
             if journal_id:
-                await self.add_link("journal", journal_id, "references", kind, entity_id, created_by=resolved_by)
+                await self.add_link(
+                    "journal", journal_id, "references", kind, entity_id, created_by=resolved_by
+                )
             closed_reviews = await self.db.fetchall(
                 "SELECT id FROM review_queue WHERE project_id = ? AND item_type = ? AND item_id = ? "
                 "AND status IN ('pending', 'acknowledged') AND flag IN ('stale_dependency', 're_distill_review')",
-                [self.project_id, kind, entity_id])
+                [self.project_id, kind, entity_id],
+            )
             await self.db.execute(
                 "UPDATE review_queue SET status = 'resolved', resolved_by = ?, resolution = ?, resolved_at = ? "
                 "WHERE project_id = ? AND item_type = ? AND item_id = ? AND status IN ('pending', 'acknowledged') "
                 "AND flag IN ('stale_dependency', 're_distill_review')",
-                [resolved_by, resolution, reviewed_at, self.project_id, kind, entity_id])
-            await self.audit("update", kind, entity_id, resolved_by, {"action": "resolve_stale",
-                "closed_review_ids": [row["id"] for row in closed_reviews],
-                "before": {k: before.get(k) for k in (*RESOLUTION_FIELDS, "stale", "staleness", "stale_reason", "needs_reprocessing")},
-                "after": {**intent, "staleness_reviewed_at": reviewed_at},
-            })
-            after = await self.db.fetchone(f"SELECT * FROM {table} WHERE id = ? AND project_id = ?", [entity_id, self.project_id])
+                [resolved_by, resolution, reviewed_at, self.project_id, kind, entity_id],
+            )
+            await self.audit(
+                "update",
+                kind,
+                entity_id,
+                resolved_by,
+                {
+                    "action": "resolve_stale",
+                    "closed_review_ids": [row["id"] for row in closed_reviews],
+                    "before": {
+                        k: before.get(k)
+                        for k in (
+                            *RESOLUTION_FIELDS,
+                            "stale",
+                            "staleness",
+                            "stale_reason",
+                            "needs_reprocessing",
+                        )
+                    },
+                    "after": {**intent, "staleness_reviewed_at": reviewed_at},
+                },
+            )
+            after = await self.db.fetchone(
+                f"SELECT * FROM {table} WHERE id = ? AND project_id = ?",
+                [entity_id, self.project_id],
+            )
             return await self._stale_receipt(entity_id, kind, after)
 
     async def _stale_receipt(self, entity_id, kind, record):
@@ -997,14 +1116,21 @@ class ResearcherToolsService(BaseService):
             "SELECT id FROM audit_log WHERE project_id = ? AND entity_type = ? AND entity_id = ? "
             "AND action = 'update' AND json_extract(details, '$.action') = 'resolve_stale' "
             "AND json_extract(details, '$.after.staleness_reviewed_at') = ? ORDER BY id DESC LIMIT 1",
-            [self.project_id, kind, entity_id, record["staleness_reviewed_at"]])
+            [self.project_id, kind, entity_id, record["staleness_reviewed_at"]],
+        )
         link = await self.db.fetchone(
             "SELECT id FROM entity_links WHERE project_id = ? AND source_type = 'journal' AND source_id = ? "
             "AND link_type = 'references' AND target_type = ? AND target_id = ?",
-            [self.project_id, record.get("staleness_resolution_journal_id"), kind, entity_id])
-        return {"entity_id": entity_id, "project_id": self.project_id,
-                **{k: record.get(k) for k in RESOLUTION_FIELDS}, "currentness": currentness(record),
-                "audit_id": audit["id"] if audit else None, "provenance_link_id": link["id"] if link else None}
+            [self.project_id, record.get("staleness_resolution_journal_id"), kind, entity_id],
+        )
+        return {
+            "entity_id": entity_id,
+            "project_id": self.project_id,
+            **{k: record.get(k) for k in RESOLUTION_FIELDS},
+            "currentness": currentness(record),
+            "audit_id": audit["id"] if audit else None,
+            "provenance_link_id": link["id"] if link else None,
+        }
 
     async def _propagate_from_claim(self, claim_id: str, reason: str, now: str) -> list[dict]:
         """Propagate staleness from a claim to parent clusters and their decisions."""
@@ -1067,7 +1193,11 @@ class ResearcherToolsService(BaseService):
 
     async def check_freshness(self, days_threshold: int = 30) -> dict:
         """Scan for potentially stale knowledge items. Pure SQL — no LLM."""
-        if not isinstance(days_threshold, int) or isinstance(days_threshold, bool) or days_threshold < 1:
+        if (
+            not isinstance(days_threshold, int)
+            or isinstance(days_threshold, bool)
+            or days_threshold < 1
+        ):
             raise ValueError("days_threshold must be a positive integer")
         pid = self.project_id
         categories = {}
@@ -1075,7 +1205,7 @@ class ResearcherToolsService(BaseService):
         # 1. Claims already flagged stale
         flagged_claims = await self.db.fetchall(
             f"""SELECT id, staleness, stale_reason FROM claims
-               WHERE project_id = ? AND {pending_review_sql('claim')}
+               WHERE project_id = ? AND {pending_review_sql("claim")}
                ORDER BY updated_at DESC LIMIT 50""",
             [pid],
         )
@@ -1131,7 +1261,8 @@ class ResearcherToolsService(BaseService):
             [pid, f"-{days_threshold} days"],
         )
         categories["aging_clusters"] = {
-            "count": len(old_clusters), "ids": [r["id"] for r in old_clusters],
+            "count": len(old_clusters),
+            "ids": [r["id"] for r in old_clusters],
             "description": f"Clusters not reviewed or updated for {days_threshold} days",
             "fix_action": "Brain reviews cluster currency and flags stale if needed",
         }
@@ -1139,7 +1270,7 @@ class ResearcherToolsService(BaseService):
         # 4. Clusters with >50% stale claims
         stale_clusters = await self.db.fetchall(
             f"""SELECT ec.id FROM evidence_clusters ec
-               WHERE ec.project_id = ? AND {pending_review_sql('cluster', 'ec')}
+               WHERE ec.project_id = ? AND {pending_review_sql("cluster", "ec")}
                LIMIT 50""",
             [pid],
         )
@@ -1199,7 +1330,9 @@ class ResearcherToolsService(BaseService):
                 "message": (
                     f"Using text search — found {len(candidates)} candidates. "
                     "Enable RKA_EMBEDDINGS_ENABLED=true for vector similarity."
-                ) if candidates else (
+                )
+                if candidates
+                else (
                     "No similar claims found via text search. "
                     "Enable RKA_EMBEDDINGS_ENABLED=true for vector similarity."
                 ),
@@ -1249,10 +1382,14 @@ class ResearcherToolsService(BaseService):
         return {
             "entity_id": entity_id,
             "candidates": candidates,
-            "message": f"Found {len(candidates)} similar claims for review." if candidates else "No similar claims found.",
+            "message": f"Found {len(candidates)} similar claims for review."
+            if candidates
+            else "No similar claims found.",
         }
 
-    async def _fts_contradiction_fallback(self, entity_id: str, content: str, max_results: int) -> list[dict]:
+    async def _fts_contradiction_fallback(
+        self, entity_id: str, content: str, max_results: int
+    ) -> list[dict]:
         """Fallback: use FTS5 keyword matching when vector search unavailable."""
         # Extract key terms (first 5 significant words)
         words = [w for w in content.split() if len(w) > 3][:5]

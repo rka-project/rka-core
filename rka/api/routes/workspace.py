@@ -168,8 +168,14 @@ async def ingest_with_content(
 
         if data.content_type in ("text", "code"):
             entity_type = "journal"
-            if data.proposed_type in ("finding", "methodology", "observation",
-                                       "summary", "idea", "pi_instruction"):
+            if data.proposed_type in (
+                "finding",
+                "methodology",
+                "observation",
+                "summary",
+                "idea",
+                "pi_instruction",
+            ):
                 result = await academic_svc.ingest_document(
                     content=data.content,
                     source=data.source,
@@ -181,6 +187,7 @@ async def ingest_with_content(
             else:
                 # Fallback: create a single journal entry
                 from rka.models.journal import JournalEntryCreate
+
                 entry_data = JournalEntryCreate(
                     content=data.content,
                     capture_mode="raw_capture",
@@ -203,6 +210,7 @@ async def ingest_with_content(
         else:  # pdf_metadata
             entity_type = "literature"
             from rka.models.literature import LiteratureCreate
+
             meta = data.metadata
             lit_data = LiteratureCreate(
                 title=meta.get("title", data.filename),
@@ -221,8 +229,12 @@ async def ingest_with_content(
         # served as before, without a log.
         if data.file_hash:
             await workspace_svc.log_bootstrap(
-                data.scan_id, data.file_hash, data.relative_path,
-                data.category or "unknown", entity_type, entity_ids,
+                data.scan_id,
+                data.file_hash,
+                data.relative_path,
+                data.category or "unknown",
+                entity_type,
+                entity_ids,
             )
         return {
             "scan_id": data.scan_id,

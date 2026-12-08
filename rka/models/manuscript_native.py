@@ -84,9 +84,7 @@ ManuscriptRhetoricalMove = Literal[
     "other",
 ]
 ManuscriptCitationRole = Literal["imports", "bounds", "baseline", "extends", "refutes"]
-ManuscriptCitationVerificationState = Literal[
-    "unverified", "self_attested", "verified", "rejected"
-]
+ManuscriptCitationVerificationState = Literal["unverified", "self_attested", "verified", "rejected"]
 ManuscriptClaimUnitRelationship = Literal["advances", "tests", "bounds", "mentions"]
 ManuscriptCheckpointKind = Literal[
     "venue",
@@ -99,9 +97,7 @@ ManuscriptCheckpointKind = Literal[
 ManuscriptCheckpointStatus = Literal["pending", "resolved", "rejected", "superseded"]
 ManuscriptReferenceState = Literal["active", "retired"]
 VerificationVerdict = Literal["pass", "warn", "block", "error"]
-VerificationDimensionVerdict = Literal[
-    "pass", "warn", "block", "error", "not_checked"
-]
+VerificationDimensionVerdict = Literal["pass", "warn", "block", "error", "not_checked"]
 
 
 def _json_value(value: Any) -> Any:
@@ -230,13 +226,11 @@ class ManuscriptClaimVersion(BaseModel):
     falsification_criteria: list[str] = Field(default_factory=list)
     created_at: str
 
-    _parse_prohibited_wording = field_validator(
-        "prohibited_wording", mode="before"
-    )(_json_value)
+    _parse_prohibited_wording = field_validator("prohibited_wording", mode="before")(_json_value)
     _parse_conditions = field_validator("conditions", mode="before")(_json_value)
-    _parse_falsification_criteria = field_validator(
-        "falsification_criteria", mode="before"
-    )(_json_value)
+    _parse_falsification_criteria = field_validator("falsification_criteria", mode="before")(
+        _json_value
+    )
 
 
 class ManuscriptClaimRatificationCreate(BaseModel):
@@ -489,13 +483,10 @@ class ManuscriptReferenceManifestReplace(BaseModel):
             folded_key = member.citation_key.casefold()
             if folded_key in citation_keys:
                 raise ValueError(
-                    "reference manifest citation keys must be unique "
-                    "case-insensitively"
+                    "reference manifest citation keys must be unique case-insensitively"
                 )
             if member.literature_id in literature_ids:
-                raise ValueError(
-                    "reference manifest may bind one literature record only once"
-                )
+                raise ValueError("reference manifest may bind one literature record only once")
             citation_keys.add(folded_key)
             literature_ids.add(member.literature_id)
         return self
@@ -560,9 +551,7 @@ class ManuscriptCheckpoint(BaseModel):
     created_at: str
     resolved_at: str | None = None
 
-    _parse_dependency_snapshot = field_validator(
-        "dependency_snapshot", mode="before"
-    )(_json_value)
+    _parse_dependency_snapshot = field_validator("dependency_snapshot", mode="before")(_json_value)
 
 
 class ManuscriptClaimVerificationAttestationCreate(BaseModel):
@@ -588,18 +577,12 @@ class ManuscriptClaimVerificationAttestationCreate(BaseModel):
     completed_at: str
 
 
-class ManuscriptClaimVerificationAttestation(
-    ManuscriptClaimVerificationAttestationCreate
-):
+class ManuscriptClaimVerificationAttestation(ManuscriptClaimVerificationAttestationCreate):
     """Full immutable verification-attestation row."""
 
     id: str
     project_id: str
     created_at: str
 
-    _parse_dependency_snapshot = field_validator(
-        "dependency_snapshot", mode="before"
-    )(_json_value)
-    _parse_full_json_payload = field_validator(
-        "full_json_payload", mode="before"
-    )(_json_value)
+    _parse_dependency_snapshot = field_validator("dependency_snapshot", mode="before")(_json_value)
+    _parse_full_json_payload = field_validator("full_json_payload", mode="before")(_json_value)

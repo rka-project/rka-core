@@ -112,9 +112,9 @@ async def test_041_upgrade_preserves_candidates_hints_and_review_events(
         )
 
         assert await database.run_migrations() == 1
-        upgraded = await InterpretationService(
-            database, project_id="proj_default"
-        ).get_detail(first.id)
+        upgraded = await InterpretationService(database, project_id="proj_default").get_detail(
+            first.id
+        )
         assert upgraded is not None
         assert upgraded.review_status == "in_review"
         assert upgraded.revision == reviewed.revision

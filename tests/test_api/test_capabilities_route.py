@@ -201,7 +201,9 @@ async def test_partial_coverage_has_warning_and_never_claims_backfill_completion
 
     app = api_client._transport.app
     app.state.embeddings = PartialEmbeddings()
-    response = await api_client.get("/api/capabilities", params={"required_capability": "embedding"})
+    response = await api_client.get(
+        "/api/capabilities", params={"required_capability": "embedding"}
+    )
     assert response.status_code == 200
     embedding = response.json()["embedding"]
     assert embedding["available"] and embedding["search_mode"] == "hybrid"

@@ -28,9 +28,7 @@ class _StubBackend:
     async def embed(self, text: str, is_query: bool = False) -> list[float]:
         return [0.0] * self.dim
 
-    async def embed_batch(
-        self, texts: list[str], is_query: bool = False
-    ) -> list[list[float]]:
+    async def embed_batch(self, texts: list[str], is_query: bool = False) -> list[list[float]]:
         return [[0.0] * self.dim for _ in texts]
 
 
@@ -117,7 +115,7 @@ async def test_needs_reembed_true_when_model_name_mismatches(db):
         entity_id="jrn_model_swap",
         content_hash=_hash(text),
         model_name="nomic-768",  # mismatch
-        dimensions=4096,         # match
+        dimensions=4096,  # match
     )
     result = await svc.needs_reembed("journal", "jrn_model_swap", text)
     assert result is True
@@ -134,7 +132,7 @@ async def test_needs_reembed_true_when_dimensions_mismatches(db):
         entity_id="jrn_dim_swap",
         content_hash=_hash(text),
         model_name="some-model",  # match
-        dimensions=768,           # mismatch
+        dimensions=768,  # mismatch
     )
     result = await svc.needs_reembed("journal", "jrn_dim_swap", text)
     assert result is True

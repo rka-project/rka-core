@@ -54,14 +54,17 @@ async def test_source_registration_query_and_explicit_admission(source_client) -
     source = result["source"]
     assert result["duplicate"] is False
 
-    duplicate = await source_client.post("/api/sources", json={
-        "source_kind": "pasted_text",
-        "pasted_text": "Exact source text.",
-        "title": "Source note",
-        "ownership_kind": "researcher",
-        "provenance": {"session": "api-test"},
-        "registered_by": "web_ui",
-    })
+    duplicate = await source_client.post(
+        "/api/sources",
+        json={
+            "source_kind": "pasted_text",
+            "pasted_text": "Exact source text.",
+            "title": "Source note",
+            "ownership_kind": "researcher",
+            "provenance": {"session": "api-test"},
+            "registered_by": "web_ui",
+        },
+    )
     assert duplicate.status_code == 201
     assert duplicate.json()["source"]["id"] == source["id"]
     assert duplicate.json()["duplicate"] is True
@@ -86,7 +89,11 @@ async def test_source_registration_query_and_explicit_admission(source_client) -
     assert candidate.status_code == 201, candidate.text
     target = await source_client.post(
         "/api/notes",
-        json={"content": "Reviewed canonical summary.", "source": "pi", "verbatim_input": "Reviewed canonical summary."},
+        json={
+            "content": "Reviewed canonical summary.",
+            "source": "pi",
+            "verbatim_input": "Reviewed canonical summary.",
+        },
     )
     assert target.status_code == 201, target.text
 

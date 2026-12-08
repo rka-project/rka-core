@@ -17,8 +17,9 @@ from rka.services.maintenance import MaintenanceService
 PROJECT_ID = "proj_test_gate_audit"
 
 
-async def _seed_decision(db: Database, dec_id: str, parent_id: str | None = None,
-                          tag_as_gate: bool = False) -> None:
+async def _seed_decision(
+    db: Database, dec_id: str, parent_id: str | None = None, tag_as_gate: bool = False
+) -> None:
     await db.execute(
         """INSERT INTO decisions (id, parent_id, phase, question, decided_by, project_id)
            VALUES (?, ?, 'design', ?, 'executor', ?)""",
@@ -82,12 +83,12 @@ async def gate_db(db: Database) -> Database:
     await db.commit()
 
     # Missions.
-    await _seed_mission(db, "mis_a", motivated_by="dec_leaf_a")          # has gate (chain A)
-    await _seed_mission(db, "mis_a_dup", motivated_by="dec_leaf_a")      # same — has gate
-    await _seed_mission(db, "mis_b", motivated_by="dec_leaf_b")          # NO gate (chain B)
+    await _seed_mission(db, "mis_a", motivated_by="dec_leaf_a")  # has gate (chain A)
+    await _seed_mission(db, "mis_a_dup", motivated_by="dec_leaf_a")  # same — has gate
+    await _seed_mission(db, "mis_b", motivated_by="dec_leaf_b")  # NO gate (chain B)
     await _seed_mission(db, "mis_lone_hit", motivated_by="dec_lone_gate")  # depth-1 hit
-    await _seed_mission(db, "mis_no_motivation", motivated_by=None)      # excluded (no FK)
-    await _seed_mission(db, "mis_cycle", motivated_by="dec_cycle_a")     # cycle path; no gate
+    await _seed_mission(db, "mis_no_motivation", motivated_by=None)  # excluded (no FK)
+    await _seed_mission(db, "mis_cycle", motivated_by="dec_cycle_a")  # cycle path; no gate
     await db.execute(
         "UPDATE missions SET status = 'cancelled' WHERE id = ?",
         ["mis_no_motivation"],

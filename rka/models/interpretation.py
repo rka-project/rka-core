@@ -13,12 +13,8 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from rka.models.claim import ClaimType
 
 
-InterpretationSourceType = Literal[
-    "journal", "literature", "artifact", "experiment_observation"
-]
-LocatorKind = Literal[
-    "text_offset", "page", "line_range", "section", "url_fragment", "record"
-]
+InterpretationSourceType = Literal["journal", "literature", "artifact", "experiment_observation"]
+LocatorKind = Literal["text_offset", "page", "line_range", "section", "url_fragment", "record"]
 EpistemicKind = Literal[
     "observation", "reported_fact", "inference", "hypothesis", "plan", "author_intent"
 ]

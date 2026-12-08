@@ -287,6 +287,7 @@ def _read_snapshot(
     source_sha256: str,
 ) -> tuple[dict[str, Any], dict[str, bytes]]:
     from rka.infra.runtime_lease import RuntimeLease
+
     with RuntimeLease(source_path):
         return _read_snapshot_locked(source_path, project_id, source_sha256=source_sha256)
 
@@ -588,8 +589,7 @@ def _validate_internal_writer_relationships(
     """Validate non-FK Writer pointers that must round-trip as one graph."""
 
     versions = {
-        str(row["id"]): row
-        for row in rows_by_table["manuscript_planning_artifact_versions"]
+        str(row["id"]): row for row in rows_by_table["manuscript_planning_artifact_versions"]
     }
     for artifact in rows_by_table["manuscript_planning_artifacts"]:
         current_version = int(artifact["current_version"])
@@ -606,9 +606,7 @@ def _validate_internal_writer_relationships(
                 f"Planning artifact {artifact.get('id')!r} has an invalid current version pointer"
             )
 
-    attestation_ids = {
-        str(row["id"]) for row in rows_by_table["reference_validation_attestations"]
-    }
+    attestation_ids = {str(row["id"]) for row in rows_by_table["reference_validation_attestations"]}
     for issue in rows_by_table["reference_validation_migration_issues"]:
         if str(issue.get("attestation_id")) not in attestation_ids:
             raise LegacyWriterExportError(
@@ -648,9 +646,7 @@ def _collect_core_references(
         artifact_ref = row.get("artifact_ref")
         if isinstance(artifact_ref, str) and artifact_ref.startswith(("art_", "fig_")):
             entity_type = "artifact" if artifact_ref.startswith("art_") else "figure"
-            requests.append(
-                ("manuscript_units", row, "artifact_ref", entity_type, artifact_ref)
-            )
+            requests.append(("manuscript_units", row, "artifact_ref", entity_type, artifact_ref))
 
     for row in rows_by_table["manuscript_planning_evidence_bindings"]:
         entity_type = str(row["entity_type"])

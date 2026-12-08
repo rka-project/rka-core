@@ -54,6 +54,7 @@ def _reimport_server(legacy_flag: str | None):
     # FastMCP _tool_manager is replaced via the module-level mcp = FastMCP(...)
     # call.
     import rka.mcp.server as server
+
     importlib.reload(server)
     return server
 
@@ -78,6 +79,7 @@ def _restore_legacy_env():
     # Reimport with the snapshotted value so the module's tier mapping
     # matches the rest of the session's expectations.
     import rka.mcp.server as server
+
     importlib.reload(server)
 
 
@@ -96,8 +98,7 @@ def test_default_surface_collapses_legacy_tools_to_deferred() -> None:
     """
     server = _reimport_server("0")
     always_on = sorted(
-        n for n, r in server._TOOL_REGISTRY.items()
-        if r["tier"] == server._TIER_ALWAYS_ON
+        n for n, r in server._TOOL_REGISTRY.items() if r["tier"] == server._TIER_ALWAYS_ON
     )
     # Decision 4 + Decision 5, plus two startup package-only reads.
     expected = {
@@ -105,13 +106,12 @@ def test_default_surface_collapses_legacy_tools_to_deferred() -> None:
         "rka_execute",
         "rka_describe",
         "rka_load_tools",  # Decision 5 — escape hatch
-        "rka_help",        # Decision 5 — deprecated alias for rka_describe
+        "rka_help",  # Decision 5 — deprecated alias for rka_describe
         "rka_list_skills",
         "rka_read_skill",
     }
     assert set(always_on) == expected, (
-        f"v2.7.0a3 default always-on surface drift: got {always_on}; "
-        f"expected {sorted(expected)}"
+        f"v2.7.0a3 default always-on surface drift: got {always_on}; expected {sorted(expected)}"
     )
 
 
@@ -120,13 +120,9 @@ def test_default_surface_count_is_seven() -> None:
     navigator + 2 package-only reads). Well below the ~30-50 quality knee and
     dramatically below the v2.7.0a2 baseline of 20."""
     server = _reimport_server("0")
-    always_on = [
-        n for n, r in server._TOOL_REGISTRY.items()
-        if r["tier"] == server._TIER_ALWAYS_ON
-    ]
+    always_on = [n for n, r in server._TOOL_REGISTRY.items() if r["tier"] == server._TIER_ALWAYS_ON]
     assert len(always_on) == 7, (
-        f"v2.7.0a3 default always-on count = {len(always_on)}, "
-        f"expected 7: {sorted(always_on)}"
+        f"v2.7.0a3 default always-on count = {len(always_on)}, expected 7: {sorted(always_on)}"
     )
 
 
@@ -138,10 +134,16 @@ def test_legacy_91_tools_still_callable_in_default_mode() -> None:
     # Spot-check load-bearing legacy tools that callers (CLAUDE.md,
     # skills, orchestrator) reference directly.
     legacy_must_exist = (
-        "rka_add_note", "rka_add_decision", "rka_create_mission",
-        "rka_submit_checkpoint", "rka_submit_report",
-        "rka_link_literature_to_zotero", "rka_ingest_document",
-        "rka_get_status", "rka_get_context", "rka_get_research_map",
+        "rka_add_note",
+        "rka_add_decision",
+        "rka_create_mission",
+        "rka_submit_checkpoint",
+        "rka_submit_report",
+        "rka_link_literature_to_zotero",
+        "rka_ingest_document",
+        "rka_get_status",
+        "rka_get_context",
+        "rka_get_research_map",
     )
     for name in legacy_must_exist:
         assert name in server._TOOL_REGISTRY, (
@@ -166,20 +168,21 @@ def test_v270a2_verbs_demoted_in_default_mode() -> None:
     the 3 always-on dispatch tools (NOT demoted)."""
     server = _reimport_server("0")
     demoted_v270a2_verbs = (
-        "rka_record_note", "rka_record_decision", "rka_record_literature",
-        "rka_mission", "rka_checkpoint", "rka_review", "rka_session",
+        "rka_record_note",
+        "rka_record_decision",
+        "rka_record_literature",
+        "rka_mission",
+        "rka_checkpoint",
+        "rka_review",
+        "rka_session",
     )
     for name in demoted_v270a2_verbs:
         rec = server._TOOL_REGISTRY[name]
         assert rec["tier"] == server._TIER_DEFERRED, (
-            f"v2.7.0a2 verb {name!r} expected deferred in default mode; "
-            f"got tier={rec['tier']!r}"
+            f"v2.7.0a2 verb {name!r} expected deferred in default mode; got tier={rec['tier']!r}"
         )
     # rka_query stays always-on (it IS the read half of the 3-tool surface).
-    assert (
-        server._TOOL_REGISTRY["rka_query"]["tier"]
-        == server._TIER_ALWAYS_ON
-    )
+    assert server._TOOL_REGISTRY["rka_query"]["tier"] == server._TIER_ALWAYS_ON
 
 
 # ---------------------------------------------------------------------------
@@ -195,8 +198,7 @@ def test_legacy_env_flag_restores_v2_7_0a2_surface() -> None:
     """
     server = _reimport_server("1")
     always_on = sorted(
-        n for n, r in server._TOOL_REGISTRY.items()
-        if r["tier"] == server._TIER_ALWAYS_ON
+        n for n, r in server._TOOL_REGISTRY.items() if r["tier"] == server._TIER_ALWAYS_ON
     )
     assert len(always_on) == 24, (
         f"RKA_LEGACY_TOOLS=1 always-on count = {len(always_on)}; "
@@ -206,13 +208,16 @@ def test_legacy_env_flag_restores_v2_7_0a2_surface() -> None:
     assert "rka_get_status" in always_on
     # All 8 v2.7.0a2 verbs are back.
     for verb in (
-        "rka_query", "rka_record_note", "rka_record_decision",
-        "rka_record_literature", "rka_mission", "rka_checkpoint",
-        "rka_review", "rka_session",
+        "rka_query",
+        "rka_record_note",
+        "rka_record_decision",
+        "rka_record_literature",
+        "rka_mission",
+        "rka_checkpoint",
+        "rka_review",
+        "rka_session",
     ):
-        assert verb in always_on, (
-            f"RKA_LEGACY_TOOLS=1 missing v2.7.0a2 verb {verb!r}"
-        )
+        assert verb in always_on, f"RKA_LEGACY_TOOLS=1 missing v2.7.0a2 verb {verb!r}"
     # And the new dispatch tools are also present.
     assert "rka_execute" in always_on
     assert "rka_describe" in always_on
@@ -232,18 +237,18 @@ def test_three_tools_carry_alwaysload_meta_in_default_mode() -> None:
     server = _reimport_server("0")
     mcp_tools = {t.name: t for t in server.mcp._tool_manager.list_tools()}
     expected_pinned = (
-        "rka_query", "rka_execute", "rka_describe",
-        "rka_load_tools", "rka_help",
+        "rka_query",
+        "rka_execute",
+        "rka_describe",
+        "rka_load_tools",
+        "rka_help",
     )
     for name in expected_pinned:
         t = mcp_tools.get(name)
-        assert t is not None, (
-            f"{name!r} not registered with FastMCP in default mode"
-        )
+        assert t is not None, f"{name!r} not registered with FastMCP in default mode"
         meta = getattr(t, "meta", None) or {}
         assert meta.get("anthropic/alwaysLoad") is True, (
-            f"{name!r} missing alwaysLoad meta hint in default mode; "
-            f"got: {meta!r}"
+            f"{name!r} missing alwaysLoad meta hint in default mode; got: {meta!r}"
         )
 
 
@@ -285,12 +290,12 @@ def test_query_execute_describe_are_scoped_correctly() -> None:
     verb-signature kwarg.
     """
     import inspect
+
     server = _reimport_server("0")
     # rka_describe — no project_id parameter
     sig_describe = inspect.signature(server.rka_describe)
     assert "project_id" not in sig_describe.parameters, (
-        f"rka_describe must not carry project_id (UNSCOPED schema "
-        f"lookup): {sig_describe}"
+        f"rka_describe must not carry project_id (UNSCOPED schema lookup): {sig_describe}"
     )
     # rka_execute — typed-args surface: single ``args`` parameter.
     sig_execute = inspect.signature(server.rka_execute)
@@ -301,10 +306,7 @@ def test_query_execute_describe_are_scoped_correctly() -> None:
     assert args_execute.kind in (
         inspect.Parameter.POSITIONAL_OR_KEYWORD,
         inspect.Parameter.KEYWORD_ONLY,
-    ), (
-        f"rka_execute.args must be POSITIONAL_OR_KEYWORD; "
-        f"got {args_execute.kind!r}"
-    )
+    ), f"rka_execute.args must be POSITIONAL_OR_KEYWORD; got {args_execute.kind!r}"
     # rka_query — typed-args surface: single ``args`` parameter.
     sig_query = inspect.signature(server.rka_query)
     assert "args" in sig_query.parameters, (
@@ -313,6 +315,7 @@ def test_query_execute_describe_are_scoped_correctly() -> None:
     # Verify project_id is REQUIRED on a scoped Execute branch (the
     # contract now lives at the model layer).
     from rka.mcp.operation_args import RecordDecisionArgs
+
     pid_field = RecordDecisionArgs.model_fields["project_id"]
     assert pid_field.is_required(), (
         f"RecordDecisionArgs.project_id must be required (kwarg-only at "
@@ -333,14 +336,13 @@ def test_describe_returns_useful_schema_for_record_decision() -> None:
     Phase-X²' hardening; they should be discoverable here too.
     """
     import asyncio
+
     server = _reimport_server("0")
     out = asyncio.run(server.rka_describe(operation="record_decision"))
     # rka_describe returns JSON. Parse it.
     data = json.loads(out)
     # No error.
-    assert "error" not in data, (
-        f"rka_describe('record_decision') returned an error: {data}"
-    )
+    assert "error" not in data, f"rka_describe('record_decision') returned an error: {data}"
     # Operation echoed back.
     assert data.get("operation") == "record_decision"
     # Required fields list contains the canonical names.
@@ -356,6 +358,7 @@ def test_describe_returns_useful_schema_for_read_op() -> None:
     """rka_describe(operation='status') must route through the read
     path and identify rka_query as the dispatching tool."""
     import asyncio
+
     server = _reimport_server("0")
     out = asyncio.run(server.rka_describe(operation="status"))
     data = json.loads(out)
@@ -379,8 +382,7 @@ def test_describe_unknown_operation_returns_structured_error() -> None:
     server = _reimport_server("0")
     data = tool_error_body_sync(server.rka_describe(operation="not_a_real_op"))
     assert data.get("error") == "unknown_operation", (
-        f"rka_describe(<unknown>) should return unknown_operation; "
-        f"got: {data}"
+        f"rka_describe(<unknown>) should return unknown_operation; got: {data}"
     )
 
 
@@ -395,6 +397,7 @@ def test_describe_no_arg_returns_full_catalog() -> None:
     via ``rka_describe('<op_name>')``.
     """
     import asyncio
+
     server = _reimport_server("0")
     out = asyncio.run(server.rka_describe())
     data = json.loads(out)
@@ -413,8 +416,7 @@ def test_describe_no_arg_returns_full_catalog() -> None:
         f"rka_query catalog missing 'status': {data['rka_query'][:200]}"
     )
     assert "record_decision" in data["rka_execute"], (
-        f"rka_execute catalog missing 'record_decision': "
-        f"{data['rka_execute'][:200]}"
+        f"rka_execute catalog missing 'record_decision': {data['rka_execute'][:200]}"
     )
 
 
@@ -437,22 +439,24 @@ def test_execute_unknown_operation_returns_structured_error() -> None:
     via the preserved ``_rka_execute_legacy_impl`` callable.
     """
     import asyncio
+
     server = _reimport_server("0")
     # Call the legacy impl directly — the typed surface would refuse
     # at parse time with a Pydantic ValidationError which is the
     # correct v2.7.0 behaviour (closes compromise #1).
-    out = asyncio.run(server._rka_execute_legacy_impl(
-        operation="not_a_real_op", project_id="prj_test",
-    ))
+    out = asyncio.run(
+        server._rka_execute_legacy_impl(
+            operation="not_a_real_op",
+            project_id="prj_test",
+        )
+    )
     data = json.loads(out)
     assert data.get("error") in {"invalid_operation", "unknown_operation"}, (
         f"_rka_execute_legacy_impl(<unknown>) should return an "
         f"invalid_operation / unknown_operation error; got: {data}"
     )
     blob = json.dumps(data).lower()
-    assert "not_a_real_op" in blob, (
-        f"legacy-impl error response missing offending op name: {data}"
-    )
+    assert "not_a_real_op" in blob, f"legacy-impl error response missing offending op name: {data}"
 
     # Independently verify the typed-args layer rejects the bad
     # operation with a Pydantic ValidationError — this is what an MCP
@@ -460,12 +464,15 @@ def test_execute_unknown_operation_returns_structured_error() -> None:
     import pydantic
     from rka.mcp.operation_args import ExecuteArgsUnion
     from pydantic import TypeAdapter
+
     adapter = TypeAdapter(ExecuteArgsUnion)
     with pytest.raises(pydantic.ValidationError):
-        adapter.validate_python({
-            "operation": "not_a_real_op",
-            "project_id": "prj_test",
-        })
+        adapter.validate_python(
+            {
+                "operation": "not_a_real_op",
+                "project_id": "prj_test",
+            }
+        )
 
 
 def test_execute_operation_enum_includes_load_bearing_ops() -> None:
@@ -477,12 +484,22 @@ def test_execute_operation_enum_includes_load_bearing_ops() -> None:
     # Pull the canonical write-ops tuple from verb_dispatch (single
     # source of truth, declared at rka/mcp/verb_dispatch.py:1679).
     from rka.mcp.verb_dispatch import EXECUTE_OPERATIONS
+
     must_have_ops = (
-        "record_note", "record_decision", "record_literature",
-        "create_mission", "submit_checkpoint", "submit_report",
-        "ingest_document", "import_bibtex", "supersede_decision",
-        "review_cluster", "extract_claims", "resolve_contradiction",
-        "create_project", "reset_session",
+        "record_note",
+        "record_decision",
+        "record_literature",
+        "create_mission",
+        "submit_checkpoint",
+        "submit_report",
+        "ingest_document",
+        "import_bibtex",
+        "supersede_decision",
+        "review_cluster",
+        "extract_claims",
+        "resolve_contradiction",
+        "create_project",
+        "reset_session",
     )
     for op in must_have_ops:
         assert op in EXECUTE_OPERATIONS, (
@@ -507,6 +524,7 @@ async def test_load_tools_can_promote_legacy_in_default_mode() -> None:
     class _FakeSession:
         def __init__(self):
             self.notifications = 0
+
         async def send_tool_list_changed(self):
             self.notifications += 1
 

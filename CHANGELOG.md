@@ -223,6 +223,10 @@ All notable changes to RKA are documented here. Format loosely follows
 
 ### Changed
 
+- Python sources are formatted with `ruff format`, and CI checks it
+  (`ruff format --check`). One mechanical pass over `rka`, `tests`, `scripts`
+  and `plugin`; no behaviour changes. Markdown is excluded, so the skill
+  guides are untouched.
 - CI lints Python with `ruff check` (`rka`, `tests`, `scripts`, `plugin`).
   The rule set is named in `pyproject.toml` (`E4`, `E7`, `E9`, `F`), so a ruff
   upgrade no longer changes what is reported. The existing findings were

@@ -36,11 +36,7 @@ _DISPATCH_SURFACE = {"rka_query", "rka_execute", "rka_describe", "rka_load_tools
 def _surface(**flags: str) -> dict:
     """Import rka.mcp.server in a fresh interpreter with the given env flags
     and report the visible tool surface + skills-category tiers."""
-    env = {
-        k: v
-        for k, v in os.environ.items()
-        if k not in ("RKA_LEGACY_TOOLS", "RKA_SKILL_TOOLS")
-    }
+    env = {k: v for k, v in os.environ.items() if k not in ("RKA_LEGACY_TOOLS", "RKA_SKILL_TOOLS")}
     env.update(flags)
     out = subprocess.run(
         [sys.executable, "-c", _SURFACE_SNIPPET],

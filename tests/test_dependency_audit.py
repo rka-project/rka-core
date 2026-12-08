@@ -21,14 +21,22 @@ def test_clean_report():
     assert audit_failures(clean()) == []
 
 
-@pytest.mark.parametrize("report", [
-    None, [], {}, {"dependencies": []}, {"dependencies": "bad"},
-    {"dependencies": [None]}, {"dependencies": [{}]},
-    {"dependencies": [{"name": "example", "version": "1"}]},
-    {"dependencies": [{"name": "example", "version": "1", "vulns": None}]},
-    {"dependencies": [{"name": "example", "vulns": []}]},
-    {"dependencies": [{"name": "example", "skip_reason": "unavailable"}]},
-])
+@pytest.mark.parametrize(
+    "report",
+    [
+        None,
+        [],
+        {},
+        {"dependencies": []},
+        {"dependencies": "bad"},
+        {"dependencies": [None]},
+        {"dependencies": [{}]},
+        {"dependencies": [{"name": "example", "version": "1"}]},
+        {"dependencies": [{"name": "example", "version": "1", "vulns": None}]},
+        {"dependencies": [{"name": "example", "vulns": []}]},
+        {"dependencies": [{"name": "example", "skip_reason": "unavailable"}]},
+    ],
+)
 def test_incomplete_or_skipped_report_fails(report):
     assert audit_failures(report)
 
@@ -44,7 +52,9 @@ def test_cli_exit_status(tmp_path, valid):
     path = tmp_path / "audit.json"
     path.write_text(json.dumps(clean()) if valid else "{invalid", encoding="utf-8")
     script = Path(__file__).resolve().parents[1] / "scripts" / "verify_dependency_audit.py"
-    result = subprocess.run([sys.executable, str(script), str(path)], capture_output=True, text=True)
+    result = subprocess.run(
+        [sys.executable, str(script), str(path)], capture_output=True, text=True
+    )
     assert result.returncode == (0 if valid else 2)
 
 

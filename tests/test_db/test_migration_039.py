@@ -9,9 +9,7 @@ import pytest
 async def test_immutable_update_triggers_and_redundant_index_are_removed(db) -> None:
     trigger_names = {
         row["name"]
-        for row in await db.fetchall(
-            "SELECT name FROM sqlite_master WHERE type = 'trigger'"
-        )
+        for row in await db.fetchall("SELECT name FROM sqlite_master WHERE type = 'trigger'")
     }
     assert {
         "trg_change_manuscript_claim_versions_update",
@@ -22,9 +20,7 @@ async def test_immutable_update_triggers_and_redundant_index_are_removed(db) -> 
 
     index_names = {
         row["name"]
-        for row in await db.fetchall(
-            "PRAGMA index_list(reference_validation_attestations)"
-        )
+        for row in await db.fetchall("PRAGMA index_list(reference_validation_attestations)")
     }
     assert "idx_reference_validations_job" not in index_names
     assert "uq_reference_validations_job" in index_names

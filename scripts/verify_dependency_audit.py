@@ -29,7 +29,11 @@ def audit_failures(report: object) -> list[str]:
             continue
         version = dependency.get("version")
         vulnerabilities = dependency.get("vulns")
-        if not isinstance(version, str) or not version.strip() or not isinstance(vulnerabilities, list):
+        if (
+            not isinstance(version, str)
+            or not version.strip()
+            or not isinstance(vulnerabilities, list)
+        ):
             failures.append(f"{name}: incomplete audit evidence")
         elif vulnerabilities:
             failures.append(f"{name} {version}: {len(vulnerabilities)} vulnerability reports")
@@ -49,7 +53,9 @@ def main() -> int:
     if failures:
         print("\n".join(failures), file=sys.stderr)
         return 1
-    print(f"Verified {len(report['dependencies'])} audited dependencies: no skips or known vulnerabilities")
+    print(
+        f"Verified {len(report['dependencies'])} audited dependencies: no skips or known vulnerabilities"
+    )
     return 0
 
 

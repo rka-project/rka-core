@@ -62,6 +62,7 @@ def _reimport_server(legacy_flag: str | None):
     else:
         os.environ["RKA_LEGACY_TOOLS"] = legacy_flag
     import rka.mcp.server as server
+
     importlib.reload(server)
     return server
 
@@ -77,6 +78,7 @@ def _restore_legacy_env():
     else:
         os.environ["RKA_LEGACY_TOOLS"] = prior
     import rka.mcp.server as server
+
     importlib.reload(server)
 
 
@@ -94,9 +96,9 @@ def test_three_tools_at_startup_with_default_env() -> None:
     """
     server = _reimport_server("0")
     always_on_dispatch = sorted(
-        n for n, r in server._TOOL_REGISTRY.items()
-        if r["tier"] == server._TIER_ALWAYS_ON
-        and r["category"] == "dispatch"
+        n
+        for n, r in server._TOOL_REGISTRY.items()
+        if r["tier"] == server._TIER_ALWAYS_ON and r["category"] == "dispatch"
     )
     assert always_on_dispatch == ["rka_describe", "rka_execute", "rka_query"], (
         f"v2.7.0a3 default dispatch surface drift; got {always_on_dispatch}"
@@ -105,9 +107,7 @@ def test_three_tools_at_startup_with_default_env() -> None:
     # FastMCP _tool_manager also surfaces them. Spot-check.
     mcp_names = {t.name for t in server.mcp._tool_manager.list_tools()}
     for n in ("rka_query", "rka_execute", "rka_describe"):
-        assert n in mcp_names, (
-            f"{n!r} missing from FastMCP's tools/list in default mode"
-        )
+        assert n in mcp_names, f"{n!r} missing from FastMCP's tools/list in default mode"
 
 
 # ---------------------------------------------------------------------------
@@ -129,8 +129,7 @@ def test_describe_returns_schema_for_known_operation() -> None:
     required = data.get("required_fields") or []
     for field in ("question", "chosen", "rationale", "related_journal"):
         assert field in required, (
-            f"rka_describe('record_decision').required_fields missing "
-            f"{field!r}; got {required}"
+            f"rka_describe('record_decision').required_fields missing {field!r}; got {required}"
         )
     # And the operation is identified as a rka_execute write.
     assert data.get("tool") == "rka_execute"
@@ -151,13 +150,15 @@ def test_describe_suggests_corrections_for_unknown_operation() -> None:
     data = tool_error_body_sync(server.rka_describe(operation="decision"))
     assert data.get("error") == "unknown_operation", data
     suggestions = data.get("did_you_mean") or []
-    assert suggestions, (
-        f"rka_describe('decision') returned no suggestions: {data}"
-    )
+    assert suggestions, f"rka_describe('decision') returned no suggestions: {data}"
     # At least one of the suggestions should be a decision-family op.
     decision_family = {
-        "record_decision", "update_decision", "supersede_decision",
-        "present_decision", "record_pi_selection", "decision_tree",
+        "record_decision",
+        "update_decision",
+        "supersede_decision",
+        "present_decision",
+        "record_pi_selection",
+        "decision_tree",
     }
     overlap = set(suggestions) & decision_family
     assert overlap, (
@@ -211,12 +212,14 @@ def _make_handler(capture: _Capture, response_factory):
                 body = json.loads(request.content)
             except Exception:  # pragma: no cover — body might not be JSON
                 body = request.content.decode("utf-8", errors="replace")
-        capture.requests.append({
-            "method": request.method,
-            "path": request.url.path,
-            "params": dict(request.url.params),
-            "body": body,
-        })
+        capture.requests.append(
+            {
+                "method": request.method,
+                "path": request.url.path,
+                "params": dict(request.url.params),
+                "body": body,
+            }
+        )
         status, payload = response_factory(request.method, request.url.path)
         return httpx.Response(status, json=payload)
 
@@ -224,8 +227,10 @@ def _make_handler(capture: _Capture, response_factory):
 
 
 def _install_capture(
-    server_mod, monkeypatch: pytest.MonkeyPatch,
-    *, response_factory=None,
+    server_mod,
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    response_factory=None,
 ) -> _Capture:
     """Patch server._client (and the session-start hook) so calls go to
     an in-process MockTransport whose requests we capture. Returns the
@@ -374,41 +379,46 @@ async def test_execute_dispatch_parity(
 
     server = _reimport_server("0")
     cap = _install_capture(
-        server, monkeypatch,
-        response_factory=lambda m, p: (200, {
-            "id": "x_1", "ok": True, "type": "note",
-            "confidence": "hypothesis",
-            # Common parser-friendly fields used by legacy post-processing.
-            "project_name": "T", "current_phase": "x",
-            "results": [], "items": [],
-        }),
+        server,
+        monkeypatch,
+        response_factory=lambda m, p: (
+            200,
+            {
+                "id": "x_1",
+                "ok": True,
+                "type": "note",
+                "confidence": "hypothesis",
+                # Common parser-friendly fields used by legacy post-processing.
+                "project_name": "T",
+                "current_phase": "x",
+                "results": [],
+                "items": [],
+            },
+        ),
     )
 
     # Legacy tool call.
     legacy_fn = server._TOOL_REGISTRY[legacy_name]["fn"]
-    await _safely_call(
-        lambda: legacy_fn(project_id="prj_test", **legacy_kw)
-    )
+    await _safely_call(lambda: legacy_fn(project_id="prj_test", **legacy_kw))
     legacy_reqs = list(cap.requests)
     cap.requests.clear()
 
     # v2.7.0 typed-args path: build the typed model and pass to rka_execute.
     adapter = TypeAdapter(ExecuteArgsUnion)
-    typed_args = adapter.validate_python({
-        "operation": operation, "project_id": "prj_test", **execute_kw,
-    })
-    await _safely_call(
-        lambda: server.rka_execute(typed_args)
+    typed_args = adapter.validate_python(
+        {
+            "operation": operation,
+            "project_id": "prj_test",
+            **execute_kw,
+        }
     )
+    await _safely_call(lambda: server.rka_execute(typed_args))
     execute_reqs = list(cap.requests)
 
     assert legacy_reqs, (
-        f"Legacy tool {legacy_name!r} produced no REST traffic "
-        f"(test fixture problem)."
+        f"Legacy tool {legacy_name!r} produced no REST traffic (test fixture problem)."
     )
-    assert execute_reqs, (
-        f"rka_execute(operation={operation!r}) produced no REST traffic"
-    )
+    assert execute_reqs, f"rka_execute(operation={operation!r}) produced no REST traffic"
 
     # The endpoints must align: same method, same path. Body parity is
     # covered by the existing test_v270_legacy_parity.py suite; here we
@@ -448,15 +458,17 @@ def test_execute_enum_promotion() -> None:
     disc = args_prop.get("discriminator", {})
     mapping = disc.get("mapping", {})
     enum_vals = sorted(mapping.keys())
-    assert enum_vals, (
-        f"rka_execute.args has no discriminator.mapping; "
-        f"schema: {args_prop!r}"
-    )
+    assert enum_vals, f"rka_execute.args has no discriminator.mapping; schema: {args_prop!r}"
     # Every load-bearing write op is present.
     for required_op in (
-        "record_note", "record_decision", "create_mission",
-        "submit_checkpoint", "submit_report", "supersede_decision",
-        "record_literature", "review_cluster",
+        "record_note",
+        "record_decision",
+        "create_mission",
+        "submit_checkpoint",
+        "submit_report",
+        "supersede_decision",
+        "record_literature",
+        "review_cluster",
     ):
         assert required_op in enum_vals, (
             f"rka_execute discriminator missing load-bearing op {required_op!r}"
@@ -509,37 +521,39 @@ async def test_query_dispatch_parity(
 
     server = _reimport_server("0")
     cap = _install_capture(
-        server, monkeypatch,
-        response_factory=lambda m, p: (200, {
-            "results": [], "items": [],
-            "project_name": "T", "current_phase": "x",
-        }),
+        server,
+        monkeypatch,
+        response_factory=lambda m, p: (
+            200,
+            {
+                "results": [],
+                "items": [],
+                "project_name": "T",
+                "current_phase": "x",
+            },
+        ),
     )
 
     # Legacy tool call.
     legacy_fn = server._TOOL_REGISTRY[legacy_name]["fn"]
-    await _safely_call(
-        lambda: legacy_fn(project_id="prj_test", **extra_kw)
-    )
+    await _safely_call(lambda: legacy_fn(project_id="prj_test", **extra_kw))
     legacy_reqs = list(cap.requests)
     cap.requests.clear()
 
     # v2.7.0 typed-args call.
     adapter = TypeAdapter(QueryArgsUnion)
-    typed_args = adapter.validate_python({
-        "operation": operation, "project_id": "prj_test", **extra_kw,
-    })
-    await _safely_call(
-        lambda: server.rka_query(typed_args)
+    typed_args = adapter.validate_python(
+        {
+            "operation": operation,
+            "project_id": "prj_test",
+            **extra_kw,
+        }
     )
+    await _safely_call(lambda: server.rka_query(typed_args))
     query_reqs = list(cap.requests)
 
-    assert legacy_reqs, (
-        f"Legacy tool {legacy_name!r} produced no REST traffic"
-    )
-    assert query_reqs, (
-        f"rka_query(args=op={operation!r}) produced no REST traffic"
-    )
+    assert legacy_reqs, f"Legacy tool {legacy_name!r} produced no REST traffic"
+    assert query_reqs, f"rka_query(args=op={operation!r}) produced no REST traffic"
     legacy_paths = [(r["method"], r["path"]) for r in legacy_reqs]
     query_paths = [(r["method"], r["path"]) for r in query_reqs]
     assert legacy_paths[0] == query_paths[0], (
@@ -577,33 +591,36 @@ async def test_provenance_discipline_preserved(
 
     # (a) record_note with source='pi' but no verbatim_input.
     with pytest.raises(pydantic.ValidationError) as excinfo:
-        adapter.validate_python({
-            "operation": "record_note",
-            "project_id": "prj_test",
-            "source": "pi",
-            "content": "PI says X",
-            # NO verbatim_input
-        })
+        adapter.validate_python(
+            {
+                "operation": "record_note",
+                "project_id": "prj_test",
+                "source": "pi",
+                "content": "PI says X",
+                # NO verbatim_input
+            }
+        )
     assert "verbatim_input" in str(excinfo.value).lower()
 
     # (b) record_decision with no related_journal.
     with pytest.raises(pydantic.ValidationError) as excinfo2:
-        adapter.validate_python({
-            "operation": "record_decision",
-            "project_id": "prj_test",
-            "question": "Q?",
-            "chosen": "A",
-            "rationale": "because",
-            "decided_by": "brain",
-            "kind": "decision",
-            "related_journal": [],  # empty -> validator fires
-        })
+        adapter.validate_python(
+            {
+                "operation": "record_decision",
+                "project_id": "prj_test",
+                "question": "Q?",
+                "chosen": "A",
+                "rationale": "because",
+                "decided_by": "brain",
+                "kind": "decision",
+                "related_journal": [],  # empty -> validator fires
+            }
+        )
     assert "related_journal" in str(excinfo2.value).lower()
 
     # No REST traffic — Pydantic rejected at the schema layer.
     assert cap.requests == [], (
-        f"validation failures should not produce REST traffic; "
-        f"got: {cap.requests}"
+        f"validation failures should not produce REST traffic; got: {cap.requests}"
     )
 
 
@@ -643,8 +660,7 @@ def test_legacy_env_flag_round_trip() -> None:
     flip back to "0" and assert the 7-tool default is back."""
     legacy = _reimport_server("1")
     legacy_always_on = sorted(
-        n for n, r in legacy._TOOL_REGISTRY.items()
-        if r["tier"] == legacy._TIER_ALWAYS_ON
+        n for n, r in legacy._TOOL_REGISTRY.items() if r["tier"] == legacy._TIER_ALWAYS_ON
     )
     # 12 v2.6.4 baseline + 8 v2.7.0a2 verbs + rka_load_tools + rka_help
     # + rka_execute + rka_describe + two skill reads = 24 (mirrors the test in
@@ -655,18 +671,20 @@ def test_legacy_env_flag_round_trip() -> None:
     )
     # v2.7.0a2 verbs are visible in this mode.
     for v in (
-        "rka_record_note", "rka_record_decision", "rka_record_literature",
-        "rka_mission", "rka_checkpoint", "rka_review", "rka_session",
+        "rka_record_note",
+        "rka_record_decision",
+        "rka_record_literature",
+        "rka_mission",
+        "rka_checkpoint",
+        "rka_review",
+        "rka_session",
     ):
-        assert v in legacy_always_on, (
-            f"RKA_LEGACY_TOOLS=1 missing v2.7.0a2 verb {v!r}"
-        )
+        assert v in legacy_always_on, f"RKA_LEGACY_TOOLS=1 missing v2.7.0a2 verb {v!r}"
 
     # Flip back; the default 7-tool surface is back.
     default = _reimport_server("0")
     default_always_on = sorted(
-        n for n, r in default._TOOL_REGISTRY.items()
-        if r["tier"] == default._TIER_ALWAYS_ON
+        n for n, r in default._TOOL_REGISTRY.items() if r["tier"] == default._TIER_ALWAYS_ON
     )
     assert len(default_always_on) == 7, (
         f"RKA_LEGACY_TOOLS=0 always-on count = {len(default_always_on)}; "
@@ -690,8 +708,7 @@ def test_alwaysload_meta_on_all_three() -> None:
         assert t is not None, f"{name!r} missing from FastMCP tools/list"
         meta = getattr(t, "meta", None) or {}
         assert meta.get("anthropic/alwaysLoad") is True, (
-            f"{name!r} missing _meta['anthropic/alwaysLoad']=True; "
-            f"got: {meta!r}"
+            f"{name!r} missing _meta['anthropic/alwaysLoad']=True; got: {meta!r}"
         )
 
 
@@ -725,9 +742,13 @@ def test_describe_examples_are_valid_calls() -> None:
     # Provenance fields may live at top-level OR nested under
     # `provenance={...}` (Phase-X²' contract).
     _PROVENANCE_ALIASES = {
-        "related_journal", "motivated_by_decision",
-        "related_decisions", "related_literature", "related_mission",
-        "supersedes_decision_id", "parent_id",
+        "related_journal",
+        "motivated_by_decision",
+        "related_decisions",
+        "related_literature",
+        "related_mission",
+        "supersedes_decision_id",
+        "parent_id",
     }
 
     failures: list[str] = []
@@ -758,16 +779,13 @@ def test_describe_examples_are_valid_calls() -> None:
                 if req in satisfied:
                     continue
                 # Provenance-alias substitution.
-                if req in _PROVENANCE_ALIASES and (
-                    satisfied & _PROVENANCE_ALIASES
-                ):
+                if req in _PROVENANCE_ALIASES and (satisfied & _PROVENANCE_ALIASES):
                     continue
                 failures.append(
                     f"{op_name!r}.examples[{i}].call missing required "
                     f"field {req!r}; got top-level {sorted(top_level_keys)}"
                     f" + nested {sorted(nested_keys)}"
                 )
-    assert not failures, (
-        "OPERATIONS_SCHEMA examples drift detected:\n  - "
-        + "\n  - ".join(failures)
+    assert not failures, "OPERATIONS_SCHEMA examples drift detected:\n  - " + "\n  - ".join(
+        failures
     )

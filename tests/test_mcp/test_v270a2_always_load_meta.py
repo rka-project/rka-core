@@ -39,7 +39,7 @@ import inspect
 import pytest
 
 import rka.mcp.server as _live_server
-from rka.mcp.server import (_TIER_ALWAYS_ON, _TIER_DEFERRED, rka_query, rka_record_literature)
+from rka.mcp.server import _TIER_ALWAYS_ON, _TIER_DEFERRED, rka_query, rka_record_literature
 
 
 # ---------------------------------------------------------------------------
@@ -76,8 +76,7 @@ def test_every_always_on_tool_has_always_load_meta() -> None:
     """
     mcp_tools = _list_mcp_tools()
     always_on_names = sorted(
-        n for n, r in _live_server._TOOL_REGISTRY.items()
-        if r["tier"] == _TIER_ALWAYS_ON
+        n for n, r in _live_server._TOOL_REGISTRY.items() if r["tier"] == _TIER_ALWAYS_ON
     )
     # Sanity-check the population matches Decision 1's pin under
     # RKA_LEGACY_TOOLS=1 (the conftest default): 12 baseline + 8
@@ -115,8 +114,7 @@ def test_every_always_on_tool_has_always_load_meta() -> None:
         f"Each should register with `meta={{'anthropic/alwaysLoad': True}}`."
     )
     assert not wrong_hint, (
-        f"always-on tools have wrong alwaysLoad value (expected True): "
-        f"{wrong_hint}"
+        f"always-on tools have wrong alwaysLoad value (expected True): {wrong_hint}"
     )
 
 
@@ -136,12 +134,9 @@ def test_deferred_tools_do_not_have_always_load_meta() -> None:
     infers this from tier when always_load is None).
     """
     deferred_names = sorted(
-        n for n, r in _live_server._TOOL_REGISTRY.items()
-        if r["tier"] == _TIER_DEFERRED
+        n for n, r in _live_server._TOOL_REGISTRY.items() if r["tier"] == _TIER_DEFERRED
     )
-    assert deferred_names, (
-        "no deferred tools found — has the v2.7.0a2 tier scheme drifted?"
-    )
+    assert deferred_names, "no deferred tools found — has the v2.7.0a2 tier scheme drifted?"
 
     # Contract 1: registry's always_load field is False for deferred.
     bad_registry: list[tuple[str, object]] = []
@@ -210,8 +205,7 @@ def test_always_load_survives_tools_list_response() -> None:
         )
         meta = wire["_meta"]
         assert meta.get("anthropic/alwaysLoad") is True, (
-            f"tool {d.name!r} wire-serialized _meta missing or wrong: "
-            f"{meta!r}"
+            f"tool {d.name!r} wire-serialized _meta missing or wrong: {meta!r}"
         )
         seen_on_wire[d.name] = meta
 
@@ -287,8 +281,7 @@ def test_rka_record_literature_decision_2_compliance() -> None:
     )
     p = params["add_to_library"]
     assert p.default is False, (
-        f"add_to_library default = {p.default!r}, expected False "
-        f"(display-only by default)."
+        f"add_to_library default = {p.default!r}, expected False (display-only by default)."
     )
     # rka/mcp/server.py uses `from __future__ import annotations`, so
     # parameter annotations stringify; accept either the runtime type or
@@ -304,8 +297,7 @@ def test_rka_record_literature_decision_2_compliance() -> None:
     )
     p = params["import_top_n"]
     assert p.default is None, (
-        f"import_top_n default = {p.default!r}, expected None "
-        f"(no ceiling => import all returned)."
+        f"import_top_n default = {p.default!r}, expected None (no ceiling => import all returned)."
     )
     # Annotation should be Optional[int] / int | None.
     ann_str = str(p.annotation)
@@ -316,12 +308,10 @@ def test_rka_record_literature_decision_2_compliance() -> None:
     # Contract 3: both are kwarg-only (the verb signature uses '*' to
     # enforce keyword-only invocation).
     assert params["import_top_n"].kind == inspect.Parameter.KEYWORD_ONLY, (
-        f"import_top_n kind = {params['import_top_n'].kind!r}, "
-        f"expected KEYWORD_ONLY"
+        f"import_top_n kind = {params['import_top_n'].kind!r}, expected KEYWORD_ONLY"
     )
     assert params["add_to_library"].kind == inspect.Parameter.KEYWORD_ONLY, (
-        f"add_to_library kind = {params['add_to_library'].kind!r}, "
-        f"expected KEYWORD_ONLY"
+        f"add_to_library kind = {params['add_to_library'].kind!r}, expected KEYWORD_ONLY"
     )
 
     # Contract 4: cosmetic — docstring no longer asserts "Five+ modes"
@@ -371,9 +361,7 @@ def test_rka_record_literature_decision_3_compliance() -> None:
         "Decision 3 Option A requires the new canonical name."
     )
     p = params["year_min"]
-    assert p.default is None, (
-        f"year_min default = {p.default!r}, expected None"
-    )
+    assert p.default is None, f"year_min default = {p.default!r}, expected None"
     ann_str = str(p.annotation)
     assert "int" in ann_str and ("None" in ann_str or "Optional" in ann_str), (
         f"year_min annotation = {ann_str!r}, expected int | None"
@@ -390,9 +378,7 @@ def test_rka_record_literature_decision_3_compliance() -> None:
         "release; removal scheduled v2.8."
     )
     p = params["year"]
-    assert p.default is None, (
-        f"year default = {p.default!r}, expected None"
-    )
+    assert p.default is None, f"year default = {p.default!r}, expected None"
     ann_str = str(p.annotation)
     assert "int" in ann_str and ("None" in ann_str or "Optional" in ann_str), (
         f"year annotation = {ann_str!r}, expected int | None"
@@ -472,6 +458,4 @@ def test_registry_exposes_always_load_for_audit() -> None:
         wire_flag = meta.get("anthropic/alwaysLoad", False)
         if bool(wire_flag) != flag:
             mismatches.append((name, flag, wire_flag))
-    assert not mismatches, (
-        f"registry/FastMCP always_load mismatch: {mismatches}"
-    )
+    assert not mismatches, f"registry/FastMCP always_load mismatch: {mismatches}"

@@ -28,7 +28,10 @@ class StoredDocumentCheck:
 
 
 async def iter_stored_document_checks(
-    db: Any, *, model_name: str, dimensions: int,
+    db: Any,
+    *,
+    model_name: str,
+    dimensions: int,
 ) -> AsyncIterator[StoredDocumentCheck]:
     """Yield individual proofs/failures, using keyset pages of at most 8 rows."""
     for entity_type, spec in DOCUMENT_SPECS.items():

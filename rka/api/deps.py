@@ -49,6 +49,7 @@ logger = logging.getLogger(__name__)
 
 # ---- Core infrastructure dependencies (read from app.state) ----
 
+
 def get_config(request: Request) -> RKAConfig:
     return request.app.state.config
 
@@ -73,6 +74,7 @@ def get_context_engine(request: Request) -> ContextEngine | None:
 
 
 # ---- Project scoping ----
+
 
 def get_project_id(
     x_rka_project: str | None = Header(default=None, alias="X-RKA-Project"),
@@ -141,6 +143,7 @@ async def require_project(
 # ---- Service factories ----
 # These construct per-request service instances using app.state singletons.
 # The `_scoped` variants validate the project exists first.
+
 
 def get_project_service(db: Database = Depends(get_db)) -> ProjectService:
     return ProjectService(db)
@@ -314,7 +317,9 @@ def get_academic_service(
 ) -> AcademicImportService:
     lit_svc = LiteratureService(db, llm=llm, embeddings=embeddings, project_id=project_id)
     note_svc = NoteService(db, llm=llm, embeddings=embeddings, project_id=project_id)
-    return AcademicImportService(lit_svc, note_service=note_svc, file_policy=config.file_access_policy)
+    return AcademicImportService(
+        lit_svc, note_service=note_svc, file_policy=config.file_access_policy
+    )
 
 
 def get_scoped_academic_service(
@@ -326,7 +331,9 @@ def get_scoped_academic_service(
 ) -> AcademicImportService:
     lit_svc = LiteratureService(db, llm=llm, embeddings=embeddings, project_id=project_id)
     note_svc = NoteService(db, llm=llm, embeddings=embeddings, project_id=project_id)
-    return AcademicImportService(lit_svc, note_service=note_svc, file_policy=config.file_access_policy)
+    return AcademicImportService(
+        lit_svc, note_service=note_svc, file_policy=config.file_access_policy
+    )
 
 
 def get_workspace_service(
@@ -338,7 +345,9 @@ def get_workspace_service(
 ) -> WorkspaceService:
     lit_svc = LiteratureService(db, llm=llm, embeddings=embeddings, project_id=project_id)
     note_svc = NoteService(db, llm=llm, embeddings=embeddings, project_id=project_id)
-    academic_svc = AcademicImportService(lit_svc, note_service=note_svc, file_policy=config.file_access_policy)
+    academic_svc = AcademicImportService(
+        lit_svc, note_service=note_svc, file_policy=config.file_access_policy
+    )
     return WorkspaceService(
         db=db,
         academic_service=academic_svc,
@@ -358,7 +367,9 @@ def get_scoped_workspace_service(
 ) -> WorkspaceService:
     lit_svc = LiteratureService(db, llm=llm, embeddings=embeddings, project_id=project_id)
     note_svc = NoteService(db, llm=llm, embeddings=embeddings, project_id=project_id)
-    academic_svc = AcademicImportService(lit_svc, note_service=note_svc, file_policy=config.file_access_policy)
+    academic_svc = AcademicImportService(
+        lit_svc, note_service=note_svc, file_policy=config.file_access_policy
+    )
     return WorkspaceService(
         db=db,
         academic_service=academic_svc,
@@ -416,7 +427,13 @@ def get_artifact_service(
     llm: LLMClient | None = Depends(get_llm),
     embeddings: EmbeddingService | None = Depends(get_embeddings),
 ) -> ArtifactService:
-    return ArtifactService(db, llm=llm, embeddings=embeddings, project_id=project_id, file_policy=config.file_access_policy)
+    return ArtifactService(
+        db,
+        llm=llm,
+        embeddings=embeddings,
+        project_id=project_id,
+        file_policy=config.file_access_policy,
+    )
 
 
 def get_scoped_artifact_service(
@@ -426,7 +443,13 @@ def get_scoped_artifact_service(
     llm: LLMClient | None = Depends(get_llm),
     embeddings: EmbeddingService | None = Depends(get_embeddings),
 ) -> ArtifactService:
-    return ArtifactService(db, llm=llm, embeddings=embeddings, project_id=project_id, file_policy=config.file_access_policy)
+    return ArtifactService(
+        db,
+        llm=llm,
+        embeddings=embeddings,
+        project_id=project_id,
+        file_policy=config.file_access_policy,
+    )
 
 
 def get_scoped_source_service(
@@ -471,6 +494,7 @@ def get_scoped_knowledge_pack_service(
 
 
 # ---- v2.0 service factories ----
+
 
 def get_scoped_claim_service(
     project_id: str = Depends(require_project),

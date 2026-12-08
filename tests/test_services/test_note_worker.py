@@ -51,7 +51,9 @@ class DummyLLM:
             raise RuntimeError("LLM unavailable")
         return self.tags
 
-    async def semantic_link(self, *, content, current_type, decisions, literature, missions) -> SemanticLinks:
+    async def semantic_link(
+        self, *, content, current_type, decisions, literature, missions
+    ) -> SemanticLinks:
         self.calls["semantic_link"] += 1
         if self.raises:
             raise RuntimeError("LLM unavailable")
@@ -238,9 +240,7 @@ class TestNoteQueue:
         assert refreshed.enrichment_status == "failed"
 
     @pytest.mark.asyncio
-    async def test_generation_change_rejects_inflight_worker_write(
-        self, db: Database
-    ):
+    async def test_generation_change_rejects_inflight_worker_write(self, db: Database):
         from rka.services.embedding_index import (
             embedding_space_signature,
             reconcile_embedding_index,
@@ -317,14 +317,15 @@ class TestNoteQueue:
         assert job is not None
         assert job["status"] == "failed"
         assert "generation changed" in job["last_error"]
-        assert await db.fetchone(
-            "SELECT id FROM vec_journal WHERE id = ?", [note.id]
-        ) is None
-        assert await db.fetchone(
-            """SELECT entity_id FROM embedding_metadata
+        assert await db.fetchone("SELECT id FROM vec_journal WHERE id = ?", [note.id]) is None
+        assert (
+            await db.fetchone(
+                """SELECT entity_id FROM embedding_metadata
                WHERE entity_type = 'journal' AND entity_id = ?""",
-            [note.id],
-        ) is None
+                [note.id],
+            )
+            is None
+        )
 
     @pytest.mark.asyncio
     async def test_generation_change_reloads_config_and_repairs_inflight_note(
@@ -441,9 +442,9 @@ class TestNoteQueue:
         assert worker.embeddings is service_b
         assert service_b.index_generation == state_b.state.generation
         assert metadata == {"model_name": "model-b", "dimensions": 768}
-        assert await db.fetchone(
-            "SELECT id FROM vec_journal WHERE id = ?", [note.id]
-        ) == {"id": note.id}
+        assert await db.fetchone("SELECT id FROM vec_journal WHERE id = ?", [note.id]) == {
+            "id": note.id
+        }
 
     @pytest.mark.asyncio
     async def test_create_note_without_llm_no_jobs(self, db: Database):
@@ -461,7 +462,8 @@ class TestNoteQueue:
 
         assert note.enrichment_status == "ready"
         jobs = await db.fetchall(
-            "SELECT job_type FROM jobs WHERE entity_id = ?", [note.id],
+            "SELECT job_type FROM jobs WHERE entity_id = ?",
+            [note.id],
         )
         assert jobs == []
 

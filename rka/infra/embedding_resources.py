@@ -139,8 +139,10 @@ class HTTPEmbeddingResourceLimits(EmbeddingResourceLimits):
         # input cap. Honor those budgets rather than making them unloadable when
         # the implicit HTTP input default grows. Explicit input caps are untouched.
         if isinstance(config, Mapping) and "max_input_bytes" not in config:
-            caps = [config.get("max_batch_bytes", cls.max_batch_bytes),
-                    config.get("max_padding_bytes", cls.max_padding_bytes)]
+            caps = [
+                config.get("max_batch_bytes", cls.max_batch_bytes),
+                config.get("max_padding_bytes", cls.max_padding_bytes),
+            ]
             if all(type(cap) is int for cap in caps):
                 config = {**config, "max_input_bytes": min(cls.max_input_bytes, *caps)}
         return super().from_config(config)
@@ -162,9 +164,12 @@ def native_resource_limits(config=None):
     HTTP defaults do not apply to native inference.
     """
     limits = EmbeddingResourceLimits.from_config(config)
-    return replace(limits, max_input_bytes=min(limits.max_input_bytes, 2048),
-                   max_batch_bytes=min(limits.max_batch_bytes, 4096),
-                   max_padding_bytes=min(limits.max_padding_bytes, 4096))
+    return replace(
+        limits,
+        max_input_bytes=min(limits.max_input_bytes, 2048),
+        max_batch_bytes=min(limits.max_batch_bytes, 4096),
+        max_padding_bytes=min(limits.max_padding_bytes, 4096),
+    )
 
 
 def embedding_resource_limits(backend: str, config=None) -> EmbeddingResourceLimits:

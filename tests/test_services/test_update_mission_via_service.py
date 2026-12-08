@@ -35,11 +35,13 @@ async def setup(db: Database):
     )
     dsvc = DecisionService(db, project_id=PROJECT_ID)
     msvc = MissionService(db, project_id=PROJECT_ID)
-    decision = await dsvc.create(DecisionCreate(
-        question="anchor decision for affordance D",
-        phase="design",
-        decided_by="executor",
-    ))
+    decision = await dsvc.create(
+        DecisionCreate(
+            question="anchor decision for affordance D",
+            phase="design",
+            decided_by="executor",
+        )
+    )
     mission = await msvc.create(
         MissionCreate(phase="design", objective="affordance D test mission"),
         actor="executor",
@@ -93,5 +95,6 @@ class TestAffordanceDServiceLayer:
         but if a future caller bypasses the MCP wrapper and POSTs JSON
         directly with an undeclared field, Pydantic still rejects."""
         from pydantic import ValidationError
+
         with pytest.raises(ValidationError):
             MissionUpdate(undeclared_xyz="x")  # type: ignore[call-arg]
