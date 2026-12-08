@@ -172,6 +172,9 @@ stable typed operations are unchanged except where an entry says so.
   which removes its tool tree from the production frontend audit; the built
   stylesheet is unchanged. Dependabot groups minor and patch updates per
   ecosystem.
+- The unused `@tailwindcss/typography` web dependency is removed. Its current
+  release pins a `postcss-selector-parser` affected by GHSA-rj75-hqrm-r3gf,
+  which failed the frontend audit; no component used it.
 
 ### Added
 
@@ -420,9 +423,8 @@ stable typed operations are unchanged except where an entry says so.
   regenerated, no route changes), `starlette` 1.10.0, `pydantic` 2.14.4,
   `pydantic-settings` 2.16.4, `python-ulid` 4.2.0, `pymupdf` 2.2, `litellm`
   1.112.2, the Python, web and GitHub Actions minor/patch groups, and the
-  `astral-sh/uv` build image 0.13.13. The unused `@tailwindcss/typography`
-  web dependency is removed. The `mcp` 2.x migration is listed above;
-  advisory-driven lock refreshes are under Security.
+  `astral-sh/uv` build image 0.13.13. The `mcp` 2.x migration is listed
+  above; advisory-driven changes are under Security.
 
 ### Removed
 
