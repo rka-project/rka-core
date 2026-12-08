@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 
 from rka.models.literature import LiteratureCreate
 from rka.models.journal import JournalCaptureMode, JournalEntryCreate
-from rka.services.literature import LiteratureService
+from rka.services.literature import LiteratureConflictError, LiteratureService
 from rka.infra.file_access import require_bounded_text
 from rka.services.bibtex import BibtexParseError, parse_basic_bibtex
 
@@ -75,6 +75,7 @@ class AcademicImportService:
                             {
                                 "title": entry.get("title", "Unknown"),
                                 "reason": f"Duplicate DOI: {entry['doi']}",
+                                "existing_id": existing["id"],
                             }
                         )
                         continue
@@ -112,6 +113,21 @@ class AcademicImportService:
                 lit = await self.lit.create(data, actor=actor)
                 results["imported"].append({"id": lit.id, "title": lit.title})
 
+            except LiteratureConflictError as exc:
+                # The DOI preflight above is a convenience, not the guard: a
+                # concurrent create can still take the DOI first. With
+                # skip_duplicates that is a skip like any other duplicate;
+                # without it, the documented per-entry error.
+                conflict = {
+                    "title": entry.get("title", "Unknown"),
+                    "code": "literature_doi_conflict",
+                    "existing_id": exc.existing_id,
+                    "doi": exc.doi,
+                }
+                if skip_duplicates:
+                    results["skipped"].append({**conflict, "reason": f"Duplicate DOI: {exc.doi}"})
+                else:
+                    results["errors"].append({**conflict, "error": str(exc)})
             except Exception as exc:
                 results["errors"].append(
                     {
@@ -286,6 +302,9 @@ class AcademicImportService:
 
             if not updates:
                 return {"status": "no_updates", "message": "All fields already populated"}
+
+            # ``updates`` never carries ``doi``, so this update cannot meet the
+            # per-project DOI conflict (LiteratureConflictError, #263).
 
             from rka.models.literature import LiteratureUpdate
 

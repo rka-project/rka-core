@@ -5063,6 +5063,30 @@
         ],
         "type": "object"
       },
+      "LiteratureDoiConflict": {
+        "properties": {
+          "detail": {
+            "type": "string"
+          },
+          "doi": {
+            "type": "string"
+          },
+          "error": {
+            "const": "literature_doi_conflict",
+            "type": "string"
+          },
+          "existing_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error",
+          "detail",
+          "existing_id",
+          "doi"
+        ],
+        "type": "object"
+      },
       "LiteratureUpdate": {
         "additionalProperties": false,
         "properties": {
@@ -14907,6 +14931,16 @@
             },
             "description": "Response"
           },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LiteratureDoiConflict"
+                }
+              }
+            },
+            "description": "Response"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -15129,6 +15163,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Literature"
+                }
+              }
+            },
+            "description": "Response"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LiteratureDoiConflict"
                 }
               }
             },

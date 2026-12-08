@@ -212,6 +212,8 @@ async def ingest_with_content(
             from rka.models.literature import LiteratureCreate
 
             meta = data.metadata
+            # Built without a DOI (even if the host metadata has one), so it
+            # cannot meet the per-project DOI conflict (#263).
             lit_data = LiteratureCreate(
                 title=meta.get("title", data.filename),
                 authors=meta.get("authors"),

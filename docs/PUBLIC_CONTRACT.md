@@ -196,7 +196,8 @@ behavior is therefore operation-specific:
 - Journal creation with an explicit `request_id` uses the recovery contract
   below. Omitting/nulling that field retains the existing non-idempotent write.
 - Other create operations, including unkeyed journal entries, decisions,
-  literature, missions, projects, and most other POST requests, are not
+  literature (except that a repeated DOI is refused; see below), missions,
+  projects, and most other POST requests, are not
   covered by a generic idempotency promise. After a timeout or lost response,
   query the relevant public read/change surface and reconcile before deciding
   whether to create again. Blind retry can create a second record.
@@ -204,6 +205,24 @@ behavior is therefore operation-specific:
 These rules describe the current implementation. The architectural goal that
 all retriable writes eventually accept an idempotency key is not yet a public
 Core v1 guarantee.
+
+### Literature DOI conflicts
+
+A DOI is unique within a project. `POST /api/literature` with a DOI that
+another entry in the project already holds, and `PUT /api/literature/{lit_id}`
+changing `doi` to such a DOI, answer `409` with a `LiteratureDoiConflict`
+body: `error` (`literature_doi_conflict`), `detail` (a sentence), and
+`existing_id` and `doi`, so a client can open or update the existing entry
+without parsing `detail`. Nothing is written. The match is exact: DOIs are
+not normalised, so case or `https://doi.org/` prefix variants are distinct.
+The same DOI in another project, and any number of entries without a DOI, are
+accepted. Both stable operations gained the declared `409` additively in 3.1;
+before, the same request answered an undeclared `500`, so no client could
+depend on it. A retried create with a DOI whose first attempt was committed
+now reads as this `409`, naming the entry it created. MCP `record_literature` and
+`update_literature` report it as the tool error `literature_doi_conflict`
+with the same `existing_id` and `doi`; the two literature searches report
+such a paper as already in the library, not as a failure.
 
 ### Journal creation recovery
 
