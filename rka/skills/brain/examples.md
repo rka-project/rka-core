@@ -199,7 +199,7 @@ Three missions, three acceptance-criteria sets. Parallel-capable if the Executor
 
 **Before:**
 ```python
-# [v2.4.0 removed rka_ask — generic LLM Q&A no longer first-class;
+# [v2.4.0 removed the LLM Q&A tool — generic Q&A no longer first-class;
 #  the principle still stands: don't canonicalize disposable LLM
 #  output as decision rationale.]
 # Hypothetical disposable LLM summary: "The main findings are: 1) packet loss increases above 400 connections…"

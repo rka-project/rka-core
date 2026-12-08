@@ -362,7 +362,6 @@ async def test_startup_tools_fail_as_tool_errors():
             {"name": "brain", "reference": "no-such-file.md"},
             "skill_file_unavailable",
         ),
-        ("rka_help", {"name": "rka_no_such_tool"}, "unknown_tool"),
     ):
         request = types.CallToolRequest(
             params=types.CallToolRequestParams(name=tool, arguments=args)

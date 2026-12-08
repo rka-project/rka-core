@@ -125,7 +125,8 @@ async def test_startup_text_carries_no_operation_or_token_counts() -> None:
 
 async def test_startup_text_names_only_tools_that_exist() -> None:
     texts = await _startup_text()
-    known = set(server._TOOL_REGISTRY)
+    # Only tools a client can call: internal handlers are not on tools/list.
+    known = {tool.name for tool in await server.mcp.list_tools()}
     for name, text in texts.items():
         # Prompts and schemas also carry rka_-prefixed words that are not tool
         # names (tags, field values), so only instructions and descriptions.
@@ -135,43 +136,40 @@ async def test_startup_text_names_only_tools_that_exist() -> None:
             assert mentioned in known, f"{name} mentions unknown tool {mentioned}"
 
 
-async def test_startup_tools_do_not_point_at_a_demoted_browser() -> None:
-    texts = await _startup_text()
-    for demoted in server._DEMOTED_NAVIGATORS:
-        for name, text in texts.items():
-            assert demoted not in text, f"{name} points at deferred tool {demoted}"
+# Removed in Core 3.1 (ADR 0019). Text that still points at them strands an
+# agent on a tool that does not exist.
+REMOVED_SURFACE = (
+    "rka_load_tools",
+    "rka_help",
+    "rka_list_tools",
+    "RKA_LEGACY_TOOLS",
+    "rka_record_note",
+    "rka_record_decision",
+    "rka_record_literature",
+    "rka_mission",
+    "rka_checkpoint",
+    "rka_review",
+    "rka_session",
+    "rka_ask",
+)
 
 
-async def test_help_and_describe_are_described_by_what_they_document() -> None:
-    texts = await _startup_text()
-    assert "legacy TOOL" in texts["RKA_INSTRUCTIONS"]
-    # Nowhere on connect, and in no packaged skill, is rka_help called an alias
-    # of rka_describe: they document different things.
-    alias = re.compile(r"alias\s+(?:of|for)\s+`?rka_describe", re.IGNORECASE)
-    for name, text in texts.items():
-        assert not alias.search(text) or "Not an alias" in text, name
-    for root in ("rka/skills", "plugin/skills"):
-        for path in sorted((REPO / root).rglob("*.md")):
-            for line in path.read_text().splitlines():
-                if alias.search(line):
-                    assert "Not an alias" in line, f"{path}: {line}"
-    assert "rka_help" in {tool.name for tool in await server.mcp.list_tools()}
+def _mentions(text: str, name: str) -> bool:
+    return re.search(rf"\b{re.escape(name)}\b", text) is not None
 
 
-def test_skills_do_not_load_a_tool_that_is_already_on() -> None:
-    always_on = {
-        name
-        for name, record in server._TOOL_REGISTRY.items()
-        if record["tier"] == server._TIER_ALWAYS_ON and name not in server._DEMOTED_NAVIGATORS
-    }
-    assert "rka_read_skill" in always_on
+async def test_startup_text_does_not_point_at_the_removed_surface() -> None:
+    for name, text in (await _startup_text()).items():
+        for removed in REMOVED_SURFACE:
+            assert not _mentions(text, removed), f"{name} mentions removed {removed}"
+
+
+def test_skills_do_not_point_at_the_removed_surface() -> None:
     offenders = []
     for root in ("rka/skills", "plugin/skills"):
         for path in sorted((REPO / root).rglob("*.md")):
-            for call in re.findall(
-                r"rka_load_tools\(\s*(?:names\s*=\s*)?\[([^\]]*)\]", path.read_text()
-            ):
-                loaded = set(re.findall(r"rka_[a-z_]+", call))
-                if loaded & always_on:
-                    offenders.append((str(path.relative_to(REPO)), sorted(loaded & always_on)))
+            text = path.read_text()
+            for removed in REMOVED_SURFACE:
+                if _mentions(text, removed):
+                    offenders.append((str(path.relative_to(REPO)), removed))
     assert offenders == []

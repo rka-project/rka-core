@@ -10,16 +10,14 @@ a workflow. The reviewable baselines are checked into
 
 The initial `rka-rest/v1` baseline contains 133 stable Core operations. The
 initial `rka-mcp/v1` baseline contains 81 stable typed operations behind the
-five default transport tools (`rka_query`, `rka_execute`, `rka_describe`,
-`rka_load_tools`, and `rka_help`, which documents one legacy tool by name).
+typed dispatch tools `rka_query`, `rka_execute` and `rka_describe`.
 
-This snapshot describes the default stdio profile, which now has seven
-transport tools: the five above plus the package-only skill reads
+The snapshot describes the default stdio profile, which has five transport
+tools: the three dispatch tools plus the package-only skill reads
 `rka_list_skills` and `rka_read_skill`. The optional `rka_start_session`
 helper is disabled while the snapshot is generated and remains outside
-`rka-mcp/v1`. The two compatibility transport entrypoints
-`rka_load_tools` and `rka_help` are frozen here as transport schemas; they are
-not additional typed research operations.
+`rka-mcp/v1`. Before Core 3.1 the snapshot also froze the transport schemas of
+`rka_load_tools` and `rka_help`; see [Removed in 3.1](#removed-in-31).
 
 Product ownership and usage readiness are different dimensions. The current
 runtime also exposes 33 REST and 26 MCP Core-owned preview operations. They are
@@ -34,9 +32,8 @@ operations. Frozen Writer, shelved Agentic and Core-legacy operations stay in
 the inventory but are not exposed unless the MCP server is started with
 `RKA_COMPAT_OPERATIONS=1`, which restores the full unions. Calling one in the
 default profile returns a tool error naming that switch. The profile governs
-what the two dispatch tools advertise and accept, not access as such: the
-deferred legacy per-operation tools remain loadable with `rka_load_tools`, and
-REST is unchanged. This does not change
+what the two dispatch tools advertise and accept; it is the only MCP path to
+those operations. REST is unchanged. This does not change
 any stable Core operation. Generated JSON Schema `title` annotations are
 omitted from tool input schemas; they carried no constraint. The compact
 `tools/list` payload for the startup tools is held under a byte budget by
@@ -79,18 +76,32 @@ response status or shape, or changing project-scoping semantics requires a new
 contract version unless an explicitly reviewed compatibility plan preserves
 existing clients.
 
-## Scheduled for removal in 3.1
+## Removed in 3.1
 
-[ADR 0019](adr/0019-retire-the-legacy-mcp-tool-surface-in-3.1.md) removes the
-legacy MCP tool surface in Core 3.1:
+[ADR 0019](adr/0019-retire-the-legacy-mcp-tool-surface-in-3.1.md) removed the
+legacy MCP tool surface in Core 3.1. This is a deliberate change to
+`rka-mcp/v1`, recorded in the snapshot:
 
-- `rka_load_tools` and `rka_help` leave `transport_tools`; the startup surface
-  becomes five tools.
-- `RKA_LEGACY_TOOLS` is removed, with the per-operation tools and the
-  v2.7.0a2 verbs it restores.
+- `rka_load_tools` and `rka_help` left `transport_tools`; the startup surface
+  is five tools, and the tool list no longer changes during a session (the
+  server does not advertise `tools.listChanged`).
+- `RKA_LEGACY_TOOLS` was removed, with the v2.7.0a2 verb tools it restored
+  (`rka_record_note`, `rka_record_decision`, `rka_record_literature`,
+  `rka_mission`, `rka_checkpoint`, `rka_review`, `rka_session`), and
+  `rka_ask` and `rka_list_tools`.
+- The per-operation handlers behind `rka_query` / `rka_execute` are no longer
+  loadable as separate tools. The old names are mapped to typed operations in
+  [`USER_MANUAL.md`](USER_MANUAL.md#chapter-16-mcp-tools-quick-reference).
+  Five handlers have no typed operation and are therefore no longer reachable
+  over MCP: `rka_search_semantic_scholar`, `rka_search_arxiv`, `rka_export`,
+  `rka_generate_claude_md` and the no-op `rka_set_project`. Export and
+  CLAUDE.md generation remain available over REST (`GET /api/export`,
+  `GET /api/generate-claude-md`).
+- With `rka_load_tools` gone, the frozen Writer and shelved Agentic operations
+  are reachable over MCP only with `RKA_COMPAT_OPERATIONS=1`.
 
-No typed operation of `rka_query` or `rka_execute` is removed or renamed.
-Frozen Writer operations are not scheduled; see
+No typed operation of `rka_query` or `rka_execute` was removed or renamed.
+Frozen Writer operations are not affected; see
 [`WRITER_COMPATIBILITY_INVENTORY.md`](WRITER_COMPATIBILITY_INVENTORY.md).
 
 ## MCP results: errors, notices and formats

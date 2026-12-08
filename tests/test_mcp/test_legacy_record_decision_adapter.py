@@ -1,19 +1,18 @@
-"""Unit tests for the rka_record_decision MCP adapter (v2.7.0.6).
+"""Unit tests for the record_decision write path (v2.7.0.6).
 
 Sibling to test_legacy_supersede_adapter.py. Targets follow-up A from the
-v2.7.0.5 investigation: the legacy `rka_record_decision` adapter accepted
-a `confidence` kwarg and put it into the POST body for BOTH the
-supersede branch AND the plain-create branch. `DecisionCreate` has no
-`confidence` field and `ConfigDict(extra='forbid')`, so every call from
-old transcripts using `rka_record_decision(..., confidence='verified', ...)`
-returned 422.
+v2.7.0.5 investigation: the `rka_record_decision` adapter accepted a
+`confidence` kwarg and put it into the POST body for BOTH the supersede
+branch AND the plain-create branch. `DecisionCreate` has no `confidence`
+field and `ConfigDict(extra='forbid')`, so every such call returned 422.
 
-v2.7.0.6 contract:
-    - `confidence` kwarg is ACCEPTED on the signature (back-compat — old
-      transcripts continue to call without TypeError).
+The `rka_record_decision` verb tool was removed in Core 3.1 (ADR 0019).
+These tests now drive the same contract through the typed
+`rka_execute(operation="record_decision")`, which reaches the same
+dispatcher:
+    - `confidence` is ACCEPTED on the typed model.
     - `confidence` value is DROPPED before constructing the POST body.
-    - The other strip-None semantics from v2.7.0.5 are preserved: optional
-      fields absent from body when caller passes None.
+    - Optional fields absent from body when the caller passes None.
 
 These tests intercept the outbound HTTP request at the httpx MockTransport
 layer (no server required).
@@ -27,8 +26,17 @@ from typing import Any
 import httpx
 import pytest
 
+from pydantic import TypeAdapter
+
 from rka.mcp import server as mcp_server
+from rka.mcp.operation_args import ExecuteArgsUnion
 from rka.models.decision import DecisionCreate
+
+
+async def _record_decision(**fields: Any) -> str:
+    """Call the typed rka_execute tool exactly as a client would."""
+    args = TypeAdapter(ExecuteArgsUnion).validate_python({"operation": "record_decision", **fields})
+    return await mcp_server.rka_execute(args)
 
 
 @pytest.fixture
@@ -92,11 +100,10 @@ def _post_to_decisions(captured: list[dict[str, Any]]) -> dict[str, Any]:
 
 @pytest.mark.asyncio
 async def test_record_decision_plain_create_omits_confidence(captured_requests):
-    """Default-kwarg path (no caller-supplied confidence). Adapter
-    accepts `confidence: ConfidenceLiteral = 'tested'` on its signature
-    but MUST NOT forward it to the body. Explicit phase='design' passed
+    """Default path (no caller-supplied confidence): confidence MUST NOT
+    be forwarded to the body. Explicit phase='design' passed
     so the wire body would survive a real DecisionCreate validator."""
-    await mcp_server.rka_record_decision(
+    await _record_decision(
         question="Q1?",
         chosen="A",
         rationale="because",
@@ -122,7 +129,7 @@ async def test_record_decision_supersede_branch_omits_confidence(
     """The empirical v2.7.0.4 cockpit 422: supersede branch sent
     confidence in the body. v2.7.0.6 strips it. Verifies the body lands
     on the /supersede route AND has no confidence key."""
-    await mcp_server.rka_record_decision(
+    await _record_decision(
         question="Reframed Q?",
         chosen="B",
         rationale="new evidence",
@@ -148,10 +155,10 @@ async def test_record_decision_supersede_branch_omits_confidence(
 async def test_record_decision_explicit_confidence_kwarg_dropped(
     captured_requests,
 ):
-    """Caller explicitly passes confidence='verified'. Adapter accepts
-    the kwarg (back-compat) but the value MUST NOT appear in the body.
+    """Caller explicitly passes confidence='verified'. The typed model
+    accepts it but the value MUST NOT appear in the body.
     Pins the accept-and-drop contract."""
-    await mcp_server.rka_record_decision(
+    await _record_decision(
         question="Q?",
         chosen="A",
         rationale="r",
@@ -159,7 +166,7 @@ async def test_record_decision_explicit_confidence_kwarg_dropped(
         decided_by="brain",
         kind="decision",
         related_journal=["jrn_1"],
-        confidence="verified",  # legacy kwarg
+        confidence="verified",
         phase="design",
     )
     req = _post_to_decisions(captured_requests)
@@ -180,7 +187,7 @@ async def test_record_decision_plain_create_body_validates_against_decision_crea
     stray field (like a re-introduced 'confidence') would raise here.
     Catches future regressions where someone re-adds a vestigial key
     without re-running the parity tests."""
-    await mcp_server.rka_record_decision(
+    await _record_decision(
         question="Q?",
         chosen="A",
         rationale="r",
@@ -201,7 +208,7 @@ async def test_record_decision_supersede_branch_body_validates_against_decision_
     """Same defense-in-depth on the supersede branch. The body lands
     on /supersede which binds to DecisionCreate (until item C lands
     its DecisionSupersedeBody; until then DecisionCreate is canonical)."""
-    await mcp_server.rka_record_decision(
+    await _record_decision(
         question="Reframed",
         chosen="B",
         rationale="reasons",

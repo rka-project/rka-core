@@ -1,36 +1,25 @@
-"""v2.7.0 PR-1 verb dispatcher helpers.
+"""Sub-dispatchers behind the typed ``rka_query`` / ``rka_execute`` tools.
 
-Thin adapters that route the 8 always-on v2.7.0 verbs to existing legacy
-@tool(...) functions defined in rka/mcp/server.py. By design we never
-duplicate REST-call code here — we look up the legacy function in
-``_TOOL_REGISTRY`` (the registry the @tool decorator populates) and
-invoke it with normalized kwargs.
+``dispatch_query_typed`` and ``dispatch_execute_typed`` (bottom of this
+module) route each typed operation to the sub-dispatchers below, which call
+the handler functions defined in rka/mcp/server.py. We never duplicate
+REST-call code here — we look up the handler in ``_TOOL_REGISTRY`` (the
+internal registry the @tool decorator populates) and invoke it with
+normalized kwargs. Handlers are not MCP tools a client can see.
 
-This module is consumed by the verb bodies in rka/mcp/server.py and is
-not itself a FastMCP-tooled module. All public helpers are sync wrappers
-that call into legacy async tools — they MUST be awaited by the verb
-bodies.
-
-Design constraint: the legacy 91 tools stay UNCHANGED in PR-1. PR-2
-demotes their tier and (optionally) deprecates them; until then both
-surfaces coexist.
+This module is not itself a FastMCP-tooled module. All public helpers are
+async and MUST be awaited.
 
 Bookkeeper invariant: this module lives under rka/, so it goes to
 ``main`` like the rest of rka/. Orchestrator never imports from here.
 
 ---
 
-THE 8 VERBS:
-  1. rka_query(scope, *, project_id, id?, query?, limit?, filters?, options?)
-     — project-scoped read operations
-  2. rka_record_note(content, *, project_id, source, type, ...)
-  3. rka_record_decision(question, chosen, rationale, *, project_id, ...)
-  4. rka_record_literature(*, project_id, title?|bibtex?|search_query?|doi?,
-     action?, ...) — 8 modes
-  5. rka_mission(action, *, project_id, ...) — 6 actions
-  6. rka_checkpoint(action, *, project_id, ...) — 8 actions
-  7. rka_review(target, *, project_id, payload) — ~24 targets
-  8. rka_session(action, ...) — UNSCOPED, ~9 actions
+History: the sub-dispatchers were written for the v2.7.0a2 "verb" tools
+(``rka_record_note``, ``rka_record_decision``, ``rka_record_literature``,
+``rka_mission``, ``rka_checkpoint``, ``rka_review``, ``rka_session``).
+Those tools were removed in Core 3.1 (ADR 0019); their names survive in
+some error messages and comments below.
 
 HYBRID design (from workflow w2cnkgz0k synthesis):
   - Design B (7 mid-grain verbs + 1 unscoped) as spine.
@@ -1897,7 +1886,6 @@ _SESSION_ACTIONS = (
     "reset",
     "digest",
     "health",
-    "help",
     "export",
     "generate_claude_md",
 )
@@ -1914,8 +1902,6 @@ async def dispatch_session(
     format: str = "markdown",
     scope: str = "state",
     role: str = "executor",
-    # help
-    name_lookup: str | None = None,
 ) -> str:
     """[ANY] Session-level dispatcher — UNSCOPED.
 
@@ -1931,7 +1917,6 @@ async def dispatch_session(
       - reset: clear in-process session tracker.
       - digest: compact session summary.
       - health: API health probe.
-      - help: per-verb / per-legacy-tool help.
       - export: data dump (project-scoped).
       - generate_claude_md: render project-specific CLAUDE.md.
     """
@@ -2008,21 +1993,6 @@ async def dispatch_session(
             },
             indent=2,
         )
-
-    if action == "help":
-        if not name_lookup:
-            return json.dumps(
-                {
-                    "verbs": list(VERBS),
-                    "session_actions": list(_SESSION_ACTIONS),
-                    "hint": (
-                        "Pass name_lookup=<tool_name> for per-legacy-tool "
-                        "help (e.g. name_lookup='rka_add_note')."
-                    ),
-                },
-                indent=2,
-            )
-        return await _legacy("rka_help")(name=name_lookup)
 
     if action == "export":
         if not project_id:
@@ -2111,9 +2081,8 @@ _EXECUTE_UNSCOPED_OPS = frozenset(
     }
 )
 
-# Canonical set of execute operations — single source of truth, mirrors
-# the ExecuteOpLit Literal in server.py. Drift between this set and the
-# Literal is checked by tests in tests/test_mcp.
+# Canonical set of execute operations — single source of truth. Drift between
+# this set and ExecuteArgsUnion is checked by tests in tests/test_mcp.
 EXECUTE_OPERATIONS = (
     # record / ingest / import
     "record_note",
@@ -3114,8 +3083,7 @@ async def dispatch_execute(
 #   - The typed-arg layer is the PRIMARY enum/required-field catch (FastMCP
 #     surfaces the JSON Schema ``oneOf`` to the LLM, so a bad enum is
 #     rejected pre-dispatch).
-#   - The legacy untyped sub-dispatchers are kept as defense-in-depth and
-#     as the legacy entry points reachable via ``RKA_LEGACY_TOOLS=1``.
+#   - The untyped sub-dispatchers are kept as defense-in-depth.
 #   - Phase-X²' alias resolution (description/content, summary/content)
 #     is handled at the sub-dispatcher layer where it already lived.
 
@@ -3420,20 +3388,7 @@ async def dispatch_execute_typed(args: "BaseModel") -> str:  # type: ignore[name
 # Module-level exports
 # ---------------------------------------------------------------------------
 
-VERBS = (
-    "rka_query",
-    "rka_record_note",
-    "rka_record_decision",
-    "rka_record_literature",
-    "rka_mission",
-    "rka_checkpoint",
-    "rka_review",
-    "rka_session",
-)
-
-
 __all__ = [
-    "VERBS",
     "_QUERY_DISPATCH",
     "_SESSION_ACTIONS",
     "EXECUTE_OPERATIONS",

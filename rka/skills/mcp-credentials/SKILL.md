@@ -27,7 +27,7 @@ This skill walks you through:
 ## Available walkthroughs (load on demand)
 
 - [`walkthroughs/zotero.md`](walkthroughs/zotero.md) — `ZOTERO_API_KEY` + `ZOTERO_LIBRARY_ID` + `ZOTERO_LIBRARY_TYPE` for the zotero-mcp server. Per-user library, scope-restrictable.
-- [`walkthroughs/semantic-scholar.md`](walkthroughs/semantic-scholar.md) — `SEMANTIC_SCHOLAR_API_KEY` for the rka MCP server's Semantic Scholar search backend (legacy tool `rka_search_semantic_scholar`, deferred on the v2.7.0+ surface — load via `rka_load_tools`; the `rka_record_literature` verb's `search_source='semantic_scholar'` mode delegates to the same code, so the key applies regardless of surface). Raises the rate limit from 100 req/5min to 1 req/sec.
+- [`walkthroughs/semantic-scholar.md`](walkthroughs/semantic-scholar.md) — `SEMANTIC_SCHOLAR_API_KEY` for the rka MCP server's Semantic Scholar search handler. Since Core 3.1 no typed operation calls that handler, so the key is only needed by callers outside the MCP dispatch. Raises the rate limit from 100 req/5min to 1 req/sec.
 - [`walkthroughs/serpapi.md`](walkthroughs/serpapi.md) — `SERPAPI_KEY` for the rka MCP server's deep-research augmentation. 250 free searches/month.
 - [`walkthroughs/openalex.md`](walkthroughs/openalex.md) — `OPENALEX_MAILTO` (just an email, not a secret) for the OpenAlex polite-pool, granting a higher rate limit.
 

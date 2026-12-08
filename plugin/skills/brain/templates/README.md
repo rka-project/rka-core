@@ -99,8 +99,8 @@ The protocol is one set of files; only the way a client reaches them differs.
   Everywhere, `rka_read_skill` is a startup tool and needs no loading step:
   `rka_read_skill("executor")` returns the role guide, and
   `rka_read_skill("brain", "templates/gap-note.md")` returns a template. The
-  optional `rka_start_session` helper is loaded with
-  `rka_load_tools(["rka_start_session"])` or `RKA_SKILL_TOOLS=1`. References must stay inside the `brain` skill directory, which is
+  optional `rka_start_session` helper is published only when the server
+  starts with `RKA_SKILL_TOOLS=1`. References must stay inside the `brain` skill directory, which is
   why the templates live there.
 - **Codex native skill folders are not shipped.** Codex documents repo-level
   `.agents/skills` directories and `$HOME/.agents/skills` for personal skills,

@@ -16,10 +16,9 @@ Procedural reference for the Executor skill. Loaded on demand when `SKILL.md` po
 > | `rka_ingest_document(...)` | `rka_execute(args={"operation": "ingest_document", "project_id": <pinned>, ...})` |
 > | `rka_link_literature_to_zotero(lit_id=...)` | `rka_execute(args={"operation": "link_literature_to_zotero", "project_id": <pinned>, "lit_id": "..."})` |
 >
-> `RKA_LEGACY_TOOLS=1` is retained only for historical callers. Legacy names
-> remain deferred and may be loaded explicitly with `rka_load_tools`, but the
-> typed dispatch shape is the supported surface. Index of operations:
-> `rka_describe(operation="")`.
+> Legacy names are shorthand only; since Core 3.1 they are not callable
+> tools. The typed dispatch shape is the supported surface. Index of
+> operations: `rka_describe(operation="")`.
 
 ---
 
@@ -57,12 +56,12 @@ Worked example: `examples.md` § "Backbrief — Bug B URL fix".
 
 ## Report Submission — Full Section Structure
 
-Use `rka_submit_report` with structured sections:
+Use `rka_execute(args={"operation": "submit_report", ...})` with structured sections:
 
 - **`summary`** — full narrative of what was done, methodology, results. This is the main report body.
-- **`findings`** — key findings. Dispatch shape (`rka_execute` operation=`submit_report`): a list of strings, one item per finding. Legacy `rka_submit_report` (`RKA_LEGACY_TOOLS=1` only): a single newline-separated string — the tool splits it one per line.
-- **`anomalies`** — unexpected observations or issues. Same shape as `findings` (dispatch: list of strings; legacy: newline-separated string).
-- **`questions`** — open questions for the Brain or PI. Same shape as `findings` (dispatch: list of strings; legacy: newline-separated string).
+- **`findings`** — key findings: a list of strings, one item per finding.
+- **`anomalies`** — unexpected observations or issues. Same shape as `findings` (a list of strings).
+- **`questions`** — open questions for the Brain or PI. Same shape as `findings` (a list of strings).
 - **`codebase_state`** — state of the codebase after the mission.
 - **`recommended_next`** — suggested next steps as a single string.
 

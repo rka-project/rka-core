@@ -1,4 +1,4 @@
-"""I2: typed/raw dispatch -> legacy HTTP adapter -> REST -> SQLite -> REST GET."""
+"""I2: typed/raw dispatch -> handler HTTP adapter -> REST -> SQLite -> REST GET."""
 
 import ast
 import inspect
@@ -63,15 +63,11 @@ async def execute(body, mode="typed"):
         )
     body = dict(body)
     operation = body.pop("operation")
-    if mode == "legacy":
-        from rka.mcp.server import _rka_execute_legacy_impl
-
-        return await _rka_execute_legacy_impl(operation, **body)
     return await verb_dispatch.dispatch_execute(operation, **body)
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("mode", ["typed", "raw", "legacy"])
+@pytest.mark.parametrize("mode", ["typed", "raw"])
 async def test_registered_source_retains_nested_provenance(field_api, mode):
     client, _, _, _ = field_api
     provenance = {"collector": "executor", "pages": [1, 3], "note": None, "synthetic": True}
@@ -96,7 +92,7 @@ async def test_registered_source_retains_nested_provenance(field_api, mode):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("mode", ["typed", "raw", "legacy"])
+@pytest.mark.parametrize("mode", ["typed", "raw"])
 @pytest.mark.parametrize("supersede", [False, True])
 async def test_decision_create_and_replacement_retain_fields(field_api, db, mode, supersede):
     client, note_id, old_id, lit_id = field_api
@@ -143,7 +139,7 @@ async def test_decision_create_and_replacement_retain_fields(field_api, db, mode
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("mode", ["typed", "raw", "legacy"])
+@pytest.mark.parametrize("mode", ["typed", "raw"])
 async def test_literature_create_retains_status_tags_and_links(field_api, db, mode):
     client, _, decision_id, _ = field_api
     payload = {
@@ -218,7 +214,7 @@ async def test_literature_omission_null_and_empty_lists(field_api, db):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("mode", ["typed", "raw", "legacy"])
+@pytest.mark.parametrize("mode", ["typed", "raw"])
 @pytest.mark.parametrize("confidence", [None, 0.0, 0.87])
 async def test_interpretation_hint_confidence_roundtrip(field_api, mode, confidence):
     client, note_id, _, _ = field_api
@@ -260,7 +256,7 @@ async def test_interpretation_hint_confidence_roundtrip(field_api, mode, confide
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("mode", ["typed", "raw", "legacy"])
+@pytest.mark.parametrize("mode", ["typed", "raw"])
 async def test_note_omission_preserves_but_explicit_defaults_update(field_api, mode):
     client, _, _, _ = field_api
     async with client() as api:
@@ -304,7 +300,7 @@ async def test_note_omission_preserves_but_explicit_defaults_update(field_api, m
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("mode", ["typed", "raw", "legacy"])
+@pytest.mark.parametrize("mode", ["typed", "raw"])
 async def test_note_creation_still_applies_creation_defaults(field_api, db, mode):
     client, _, _, _ = field_api
     result = await execute(

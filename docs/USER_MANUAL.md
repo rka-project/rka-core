@@ -572,8 +572,11 @@ The mission lifecycle is the primary coordination mechanism between Brain and Ex
 | Manual | `rka_execute(args={"operation":"record_literature", ...})` (title, authors, year, …) | Adding a known paper with metadata |
 | DOI Lookup | `rka_execute(args={"operation":"enrich_doi","lit_id":"lit_…", ...})` | Filling in missing metadata from CrossRef |
 | BibTeX Import | `rka_execute(args={"operation":"import_bibtex","bibtex":"…", ...})` | Bulk import from a .bib file |
-| Semantic Scholar | `rka_search_semantic_scholar` — deferred legacy tool; load via `rka_load_tools(names=[…])` | Searching for relevant papers |
-| arXiv Search | `rka_search_arxiv` — deferred legacy tool; load via `rka_load_tools(names=[…])` | Finding preprints |
+
+RKA has no external literature search operation. Before Core 3.1, Semantic
+Scholar and arXiv search were deferred legacy tools loaded with
+`rka_load_tools`; that path was removed (ADR 0019). Find papers in your usual
+search tool and record them by title or DOI.
 
 ### 14.2 — Reading Pipeline
 
@@ -718,7 +721,7 @@ planning context and is never inserted into public source automatically.
 > server is started with `RKA_COMPAT_OPERATIONS=1`; see
 > [`PUBLIC_CONTRACT.md`](PUBLIC_CONTRACT.md).
 
-> **MCP startup surface.** RKA broadcasts 7 always-on tools: 3 dispatch tools (`rka_query`, `rka_execute`, `rka_describe`), 2 escape hatches (`rka_load_tools`, `rka_help`), and 2 package-only reads (`rka_list_skills`, `rka_read_skill`). Call skill reads directly without dynamic loading; they do not change write permissions. The tables below list the **operation names** — reads go through `rka_query(args={"operation": ...})` and writes/lifecycle operations through `rka_execute(args={"operation": ...})`. The pre-v2.7 per-tool names (`rka_add_note`, `rka_get_status`, `rka_trace_provenance`, …) are `tier=deferred` legacy synonyms: they resolve to these operations (typically drop the `rka_`/`get_`/`add_` prefix, e.g. `rka_get_status` → `status`, `rka_add_note` → `record_note`, `rka_trace_provenance` → `provenance`), but on the default surface you call the operation through the dispatch tools rather than the legacy name. The discipline (`source="pi"` + `verbatim_input`, `related_journal=[...]` on decisions, `motivated_by_decision=...` on missions, `project_id` on every call) is unchanged. See `rka_describe(operation="<name>")` for per-operation signatures, or `rka_describe(operation="")` for the live operation index and counts. `rka_set_project` was removed in v2.6 (deprecated no-op) — pin `project_id` at conversation start and thread it on every operation. The LLM-backed `rka_ask` / `rka_generate_summary` features were removed in v2.4.0 and are no longer part of the surface.
+> **MCP startup surface.** RKA broadcasts 5 tools: 3 dispatch tools (`rka_query`, `rka_execute`, `rka_describe`) and 2 package-only reads (`rka_list_skills`, `rka_read_skill`). Nothing else can be loaded; skill reads do not change write permissions. The tables below list the **operation names** — reads go through `rka_query(args={"operation": ...})` and writes/lifecycle operations through `rka_execute(args={"operation": ...})`. Historical mapping: the pre-v2.7 per-tool names (`rka_add_note`, `rka_get_status`, `rka_trace_provenance`, …) were removed as loadable tools in Core 3.1 (ADR 0019). Each corresponds to one of these operations (typically drop the `rka_`/`get_`/`add_` prefix, e.g. `rka_get_status` → `status`, `rka_add_note` → `record_note`, `rka_trace_provenance` → `provenance`); call the operation through the dispatch tools. The discipline (`source="pi"` + `verbatim_input`, `related_journal=[...]` on decisions, `motivated_by_decision=...` on missions, `project_id` on every call) is unchanged. See `rka_describe(operation="<name>")` for per-operation signatures, or `rka_describe(operation="")` for the live operation index and counts. `rka_set_project` was removed in v2.6 (deprecated no-op) — pin `project_id` at conversation start and thread it on every operation. The LLM-backed `rka_ask` / `rka_generate_summary` features were removed in v2.4.0 and are no longer part of the surface.
 
 ### Knowledge Management (`rka_execute`)
 
@@ -975,7 +978,7 @@ or environment settings.
 
 | Problem | Cause | Fix |
 |---------|-------|-----|
-| MCP tool not visible in Claude | Claude caches the tool list on connect; or the legacy tool is `tier=deferred` | Restart Claude Desktop; or use `rka_load_tools(names=[…])` to register deferred legacy tools |
+| MCP tool not visible in Claude | Claude caches the tool list on connect; or you are looking for a pre-3.1 per-operation tool | Restart Claude Desktop. Only the five startup tools exist; call other operations through `rka_query` / `rka_execute` (`rka_describe("")` lists them) |
 | `provenance` operation returns error | Known bug: empty response parsing | Use `rka_query(args={"operation":"entity","project_id":"prj_…","id":…})` + manual link traversal as workaround |
 | Knowledge graph shows disconnected columns | Missing provenance links between entity types | Brain processes `rka_query(args={"operation":"pending_maintenance","project_id":"prj_…"})` items |
 | Research map has many "emerging" clusters | Clusters auto-generated by old LLM pipeline with only 1–2 claims | Brain reviews and merges thin clusters over time |

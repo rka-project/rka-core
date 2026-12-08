@@ -1,26 +1,28 @@
-"""v2.7.0 PR-1 — legacy ↔ verb byte-parity tests.
+"""Handler ↔ typed-dispatch byte-parity tests.
 
-For a sample of legacy tools, assert that calling the legacy tool and
-calling the equivalent v2.7.0 verb produces the SAME REST traffic:
-same HTTP method, same URL path, same JSON body. This is the
-load-bearing contract that lets PR-2 demote the legacy tools without
-behavioural drift — by PR-2 day the orchestrator will have moved its
-WRITE_TOOLS to the verbs, and the parity guarantee here is what makes
-that move safe.
+For a sample of handlers, assert that calling the handler directly and
+calling the equivalent typed ``rka_query`` / ``rka_execute`` operation
+produces the SAME REST traffic: same HTTP method, same URL path, same
+JSON body.
+
+Originally written as legacy-tool ↔ v2.7.0a2-verb parity. The verb tools
+were removed in Core 3.1 (ADR 0019); the "verb" side of each comparison
+now goes through the typed dispatch, which is the only MCP path to the
+handlers.
 
 Strategy: monkeypatch `_client(...)` in `rka.mcp.server` to return an
 in-process httpx.AsyncClient with a MockTransport that records every
-request. After a legacy call and the equivalent verb call, compare the
+request. After a handler call and the equivalent typed call, compare the
 captured (method, url, body) triples.
 
-We sample one tool per dispatcher family:
+We sample one handler per dispatcher family:
 
-  - rka_add_note          ≡ rka_record_note
-  - rka_add_decision      ≡ rka_record_decision
-  - rka_get_status        ≡ rka_query(scope='status')
-  - rka_search            ≡ rka_query(scope='search', query=...)
-  - rka_create_mission    ≡ rka_mission(action='create', ...)
-  - rka_submit_checkpoint ≡ rka_checkpoint(action='submit', ...)
+  - rka_add_note          ≡ rka_execute(operation='record_note')
+  - rka_add_decision      ≡ rka_execute(operation='record_decision')
+  - rka_get_status        ≡ rka_query(operation='status')
+  - rka_search            ≡ rka_query(operation='search', query=...)
+  - rka_create_mission    ≡ rka_execute(operation='create_mission')
+  - rka_submit_checkpoint ≡ rka_execute(operation='submit_checkpoint')
 """
 
 from __future__ import annotations
@@ -31,7 +33,17 @@ from typing import Any
 import httpx
 import pytest
 
+from pydantic import TypeAdapter
+
 from rka.mcp import server as mcp_mod
+from rka.mcp.operation_args import ExecuteArgsUnion
+
+_EXECUTE = TypeAdapter(ExecuteArgsUnion)
+
+
+async def _execute(operation: str, **fields: Any) -> str:
+    """Call the typed rka_execute tool exactly as a client would."""
+    return await mcp_mod.rka_execute(_EXECUTE.validate_python({"operation": operation, **fields}))
 
 
 # ---------------------------------------------------------------------------
@@ -138,7 +150,8 @@ async def test_parity_add_note_record_note(captured_calls):
         project_id="prj_t",
     )
     switch_to(ver)
-    await mcp_mod.rka_record_note(
+    await _execute(
+        "record_note",
         content="x",
         project_id="prj_t",
     )
@@ -178,7 +191,8 @@ async def test_parity_add_note_with_provenance(captured_calls):
         related_mission="mis_b",
     )
     switch_to(ver)
-    await mcp_mod.rka_record_note(
+    await _execute(
+        "record_note",
         content="x",
         project_id="prj_t",
         provenance={
@@ -225,7 +239,8 @@ async def test_parity_add_decision_record_decision(captured_calls):
         project_id="prj_t",
     )
     switch_to(ver)
-    await mcp_mod.rka_record_decision(
+    await _execute(
+        "record_decision",
         question="Q?",
         chosen="A",
         rationale="because",
@@ -435,8 +450,8 @@ async def test_parity_create_mission_verb(captured_calls):
         project_id="prj_t",
     )
     switch_to(ver)
-    await mcp_mod.rka_mission(
-        action="create",
+    await _execute(
+        "create_mission",
         project_id="prj_t",
         phase="execution",
         objective="Build a thing",
@@ -465,7 +480,7 @@ async def test_parity_submit_checkpoint_verb(captured_calls):
             200,
             {
                 "id": "chk_1",
-                "type": "design",
+                "type": "clarification",
                 "blocking": True,
                 "description": "x",
             },
@@ -475,17 +490,17 @@ async def test_parity_submit_checkpoint_verb(captured_calls):
     switch_to(leg)
     await mcp_mod.rka_submit_checkpoint(
         mission_id="mis_x",
-        type="design",
+        type="clarification",
         description="why blocked",
         blocking=True,
         project_id="prj_t",
     )
     switch_to(ver)
-    await mcp_mod.rka_checkpoint(
-        action="submit",
+    await _execute(
+        "submit_checkpoint",
         project_id="prj_t",
         mission_id="mis_x",
-        type="design",
+        type="clarification",
         description="why blocked",
         blocking=True,
     )
@@ -516,7 +531,7 @@ async def test_parity_submit_checkpoint_content_alias(captured_calls):
             200,
             {
                 "id": "chk_1",
-                "type": "design",
+                "type": "clarification",
                 "description": "y",
                 "blocking": True,
             },
@@ -526,17 +541,17 @@ async def test_parity_submit_checkpoint_content_alias(captured_calls):
     switch_to(leg)
     await mcp_mod.rka_submit_checkpoint(
         mission_id="mis_x",
-        type="design",
+        type="clarification",
         content="alias body",
         blocking=True,
         project_id="prj_t",
     )
     switch_to(ver)
-    await mcp_mod.rka_checkpoint(
-        action="submit",
+    await _execute(
+        "submit_checkpoint",
         project_id="prj_t",
         mission_id="mis_x",
-        type="design",
+        type="clarification",
         content="alias body",
         blocking=True,
     )
@@ -572,8 +587,8 @@ async def test_create_mission_tasks_as_dicts_does_not_crash(captured_calls):
 
     # v2.7.0 verb path (rka_mission action=create) — delivers dicts to the tool.
     switch_to(ver)
-    await mcp_mod.rka_mission(
-        action="create",
+    await _execute(
+        "create_mission",
         project_id="prj_t",
         phase="execution",
         objective="x",

@@ -304,17 +304,18 @@ async def _probe_mcp(python: str, cwd: Path, env: dict[str, str], errlog: TextIO
                 "rka_query",
                 "rka_execute",
                 "rka_describe",
-                "rka_load_tools",
-                "rka_help",
                 "rka_list_skills",
                 "rka_read_skill",
             }
             missing = required - names
             if missing:
                 raise RuntimeError(f"MCP startup omitted required tools: {sorted(missing)}")
+            unexpected = names - required
+            if unexpected:
+                raise RuntimeError(f"MCP startup exposed unexpected tools: {sorted(unexpected)}")
 
-            # Exercise packaged guidance before any dynamic registration. This
-            # also checks the installed wheel, not only source-checkout tests.
+            # Exercise packaged guidance. This also checks the installed
+            # wheel, not only source-checkout tests.
             inventory = await session.call_tool("rka_list_skills", {})
             if inventory.isError:
                 raise RuntimeError(f"MCP skill inventory failed: {inventory.content}")
@@ -413,7 +414,6 @@ def main() -> None:
                 # Avoid a model download while still proving sqlite-vec loads.
                 "RKA_EMBEDDINGS_ENABLED": "false",
                 "RKA_API_URL": base_url,
-                "RKA_LEGACY_TOOLS": "0",
                 "RKA_SKILL_TOOLS": "0",
                 "PYTHONUNBUFFERED": "1",
             }

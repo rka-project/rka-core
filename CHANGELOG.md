@@ -5,15 +5,36 @@ All notable changes to RKA are documented here. Format loosely follows
 
 ## [Unreleased]
 
-### Deprecated
+### Removed
 
-- The legacy MCP tool surface is scheduled for removal in Core 3.1
-  ([ADR 0019](docs/adr/0019-retire-the-legacy-mcp-tool-surface-in-3.1.md)):
-  `RKA_LEGACY_TOOLS`, the per-operation tools and v2.7.0a2 verbs it restores,
-  and the `rka_load_tools` and `rka_help` startup tools. The earlier removal
-  criterion was a call rate measured by the shelved orchestrator and could not
-  be met. No typed operation is affected. Frozen Writer code is inventoried in
-  `docs/WRITER_COMPATIBILITY_INVENTORY.md` and is not scheduled.
+- **Breaking (MCP): the legacy MCP tool surface is removed**
+  ([ADR 0019](docs/adr/0019-retire-the-legacy-mcp-tool-surface-in-3.1.md)).
+  The startup surface goes from seven tools to five: `rka_query`,
+  `rka_execute`, `rka_describe`, `rka_list_skills`, `rka_read_skill` (six with
+  `RKA_SKILL_TOOLS=1`, which still adds `rka_start_session`). The tool list no
+  longer changes during a session and the server no longer advertises
+  `tools.listChanged`. Removed:
+  - the `rka_load_tools` and `rka_help` startup tools, which leave
+    `transport_tools` in the `rka-mcp/v1` snapshot;
+  - the `RKA_LEGACY_TOOLS` switch; setting it now has no effect;
+  - the v2.7.0a2 verb tools `rka_record_note`, `rka_record_decision`,
+    `rka_record_literature`, `rka_mission`, `rka_checkpoint`, `rka_review`
+    and `rka_session`, and `rka_ask` and `rka_list_tools`;
+  - the untyped bodies of `rka_query` and `rka_execute` kept for
+    `RKA_LEGACY_TOOLS=1`.
+
+  A caller that loads per-operation tools with `rka_load_tools`, calls a
+  removed tool, or starts the server with `RKA_LEGACY_TOOLS=1` must move to
+  `rka_query` / `rka_execute`; the old names are mapped to operations in
+  `docs/USER_MANUAL.md`. No typed operation is removed, renamed or changed.
+  The frozen Writer and shelved Agentic operations remain reachable over MCP
+  with `RKA_COMPAT_OPERATIONS=1`; REST is unchanged. Five handlers that no
+  typed operation reaches are no longer reachable over MCP: Semantic Scholar
+  and arXiv search, `rka_export` and `rka_generate_claude_md` (both still on
+  REST), and the no-op `rka_set_project`. The earlier removal criterion, a
+  call rate measured by the shelved orchestrator, could not be met; the
+  criterion is now this version. Frozen Writer code is inventoried in
+  `docs/WRITER_COMPATIBILITY_INVENTORY.md` and is not affected.
 
 ### Added
 

@@ -43,7 +43,7 @@ async def receipt_api(tmp_path, monkeypatch):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("surface", ["rest", "typed", "raw", "legacy", "record"])
+@pytest.mark.parametrize("surface", ["rest", "typed", "raw", "legacy"])
 async def test_all_single_note_surfaces_preserve_key_and_expose_receipt(receipt_api, surface):
     from rka.mcp import server
 
@@ -64,8 +64,7 @@ async def test_all_single_note_surfaces_preserve_key_and_expose_receipt(receipt_
             return await dispatch_execute_typed(RecordNoteArgs(project_id="proj_default", **data))
         if surface == "raw":
             return await dispatch_execute("record_note", project_id="proj_default", **data)
-        adapter = server.rka_add_note if surface == "legacy" else server.rka_record_note
-        return await adapter(project_id="proj_default", **data)
+        return await server.rka_add_note(project_id="proj_default", **data)
 
     first = await create()
     assert await create() == first

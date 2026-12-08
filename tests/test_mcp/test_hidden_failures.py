@@ -121,27 +121,33 @@ def mock_backend(monkeypatch, *, assignment_status=500, update_status=200, timeo
 
 
 async def rpc(server, operation, *, surface="typed", **kwargs):
-    tool_name = "rka_execute" if surface == "typed" else "rka_" + operation
-    was_registered = server._TOOL_REGISTRY[tool_name]["registered"]
-    if surface == "legacy":
-        # Other MCP suites may collect in default mode. Exercise the supported
-        # explicit legacy load instead of depending on collection order.
-        await server.rka_load_tools(names=[tool_name], ctx=server.mcp.get_context())
+    """Call ``operation`` the way a client does, or its handler directly.
+
+    ``surface="typed"`` sends a tools/call for ``rka_execute``.
+    ``surface="handler"`` calls the internal handler the typed dispatch
+    routes to (``rka_<operation>`` in ``_TOOL_REGISTRY``) with untyped
+    arguments, so handler-level validation stays covered. Since Core 3.1
+    (ADR 0019) handlers are not MCP tools; an exception is rendered as the
+    isError result FastMCP produces for a tool that raises.
+    """
     args = {"project_id": "proj_default", **kwargs}
+    if surface == "handler":
+        handler = server._TOOL_REGISTRY["rka_" + operation]["fn"]
+        try:
+            text = await handler(**args)
+        except Exception as exc:  # FastMCP turns any tool exception into isError
+            return types.CallToolResult(
+                content=[types.TextContent(type="text", text=str(exc))], isError=True
+            )
+        return types.CallToolResult(content=[types.TextContent(type="text", text=text)])
     request = types.CallToolRequest(
         params=types.CallToolRequestParams(
-            name=tool_name,
-            arguments={"args": {"operation": operation, **args}} if surface == "typed" else args,
+            name="rka_execute",
+            arguments={"args": {"operation": operation, **args}},
         )
     )
-    try:
-        response = await server.mcp._mcp_server.request_handlers[types.CallToolRequest](request)
-        return response.root
-    finally:
-        if not was_registered:
-            server.mcp._tool_manager.remove_tool(tool_name)
-            server._TOOL_REGISTRY[tool_name]["registered"] = False
-            getattr(server.mcp._mcp_server, "_tool_cache", {}).pop(tool_name, None)
+    response = await server.mcp._mcp_server.request_handlers[types.CallToolRequest](request)
+    return response.root
 
 
 def error_payload(result):
@@ -152,7 +158,7 @@ def error_payload(result):
 
 
 @pytest.mark.parametrize("status", [422, 500, 503])
-@pytest.mark.parametrize("surface", ["typed", "legacy"])
+@pytest.mark.parametrize("surface", ["typed", "handler"])
 async def test_assignment_failure_is_mcp_error_with_per_id_outcomes(monkeypatch, status, surface):
     server, _ = mock_backend(monkeypatch, assignment_status=status)
     result = await rpc(
