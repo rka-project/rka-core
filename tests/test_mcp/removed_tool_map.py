@@ -45,6 +45,14 @@ NO_OPERATION = {
     "rka_set_project": "No-op since v2.6; pass `project_id` on every call.",
 }
 
+# Loadable with `rka_load_tools` through 3.0.1; still registered, but published
+# only when the server starts with RKA_SKILL_TOOLS=1, and reached by no typed
+# operation.
+FLAG_ONLY = {
+    "rka_start_session": "Startup tool only when the MCP server is started with "
+    "`RKA_SKILL_TOOLS=1`; not needed to read skills (`rka_list_skills`, `rka_read_skill`).",
+}
+
 
 class _Response:
     status_code = 200
@@ -130,5 +138,13 @@ def render(seen: dict[str, set[str]]) -> str:
         "|---|---|",
     ]
     rows += [f"| `{name}` | {why} |" for name, why in sorted(NO_OPERATION.items())]
+    rows += [
+        "",
+        "No longer loadable by default:",
+        "",
+        "| Tool name | What changed |",
+        "|---|---|",
+    ]
+    rows += [f"| `{name}` | {why} |" for name, why in sorted(FLAG_ONLY.items())]
     rows += ["", END]
     return "\n".join(rows)
