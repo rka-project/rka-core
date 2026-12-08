@@ -15,6 +15,7 @@ from rka.mcp._enums import (
 from rka.mcp.result import ErrorResult, error_result
 from rka.mcp.core import (
     _client,
+    _literature_doi_conflict_body,
     _raise_with_detail,
     _record_entity,
     _session,
@@ -36,18 +37,13 @@ def _literature_doi_conflict(response) -> ErrorResult | None:
     """A tool error naming the entry that holds the DOI, for that 409 only.
 
     The body carries ``existing_id`` and ``doi`` so the caller can update the
-    existing entry instead. Any other non-success answer returns None and is
-    raised as before.
+    existing entry instead. Any other non-success answer, including a 409
+    without a usable ``existing_id``, returns None and is raised as before.
     """
-    if response.status_code != 409:
+    body = _literature_doi_conflict_body(response)
+    if body is None:
         return None
-    try:
-        body = response.json()
-    except ValueError:
-        return None
-    if not isinstance(body, dict) or body.get("error") != "literature_doi_conflict":
-        return None
-    existing_id = body.get("existing_id")
+    existing_id = body["existing_id"]
     return error_result(
         {
             "error": "literature_doi_conflict",

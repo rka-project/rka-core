@@ -692,6 +692,28 @@ def _raise_with_detail(r: httpx.Response) -> None:
     raise Exception(f"API error {r.status_code}: {detail}")
 
 
+def _literature_doi_conflict_body(r: httpx.Response) -> dict | None:
+    """The body of a literature create/update 409 for a DOI another entry holds.
+
+    Only a ``literature_doi_conflict`` body that names the holder with a
+    non-empty string ``existing_id`` counts; any other answer returns None
+    and goes through the caller's ordinary error path. Shared by the
+    literature handlers and the search import so they agree on the shape.
+    """
+    if r.status_code != 409:
+        return None
+    try:
+        body = r.json()
+    except ValueError:
+        return None
+    if not isinstance(body, dict) or body.get("error") != "literature_doi_conflict":
+        return None
+    existing_id = body.get("existing_id")
+    if not isinstance(existing_id, str) or not existing_id:
+        return None
+    return body
+
+
 def _strip_none(d: dict) -> dict:
     """Drop keys whose value is None — convenience for REST bodies."""
     return {k: v for k, v in d.items() if v is not None}
