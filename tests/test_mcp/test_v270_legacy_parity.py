@@ -125,12 +125,12 @@ def captured_calls(monkeypatch):
 
 
 # ---------------------------------------------------------------------------
-# rka_add_note ≡ rka_record_note
+# rka_add_note ≡ rka_execute(operation='record_note')
 # ---------------------------------------------------------------------------
 
 
 async def test_parity_add_note_record_note(captured_calls):
-    """rka_add_note(content='x') and rka_record_note(content='x') hit
+    """rka_add_note(content='x') and rka_execute(operation='record_note') hit
     the same POST /api/notes with the same body."""
     leg, ver, set_factory, switch_to = captured_calls
     set_factory(
@@ -208,7 +208,7 @@ async def test_parity_add_note_with_provenance(captured_calls):
 
 
 # ---------------------------------------------------------------------------
-# rka_add_decision ≡ rka_record_decision
+# rka_add_decision ≡ rka_execute(operation='record_decision')
 # ---------------------------------------------------------------------------
 
 
@@ -263,11 +263,10 @@ async def test_parity_add_decision_record_decision(captured_calls):
             f"decision field {k!r} drift: legacy={L['body'].get(k)!r} verb={V['body'].get(k)!r}"
         )
     assert "confidence" not in L["body"], (
-        f"v2.7.0.6 — legacy rka_record_decision must not forward confidence; got body={L['body']}"
+        f"v2.7.0.6 — rka_add_decision must not forward confidence; got body={L['body']}"
     )
     assert "confidence" not in V["body"], (
-        f"v2.7.0.6 — verb rka_record_decision (via dispatch) must not forward "
-        f"confidence; got body={V['body']}"
+        f"v2.7.0.6 — typed record_decision must not forward confidence; got body={V['body']}"
     )
 
 
@@ -392,7 +391,7 @@ async def test_parity_search_query_search(captured_calls):
 
 
 # ---------------------------------------------------------------------------
-# rka_create_mission ≡ rka_mission(action='create', ...)
+# rka_create_mission ≡ rka_execute(operation='create_mission')
 # ---------------------------------------------------------------------------
 
 
@@ -469,7 +468,7 @@ async def test_parity_create_mission_verb(captured_calls):
 
 
 # ---------------------------------------------------------------------------
-# rka_submit_checkpoint ≡ rka_checkpoint(action='submit', ...)
+# rka_submit_checkpoint ≡ rka_execute(operation='submit_checkpoint')
 # ---------------------------------------------------------------------------
 
 
