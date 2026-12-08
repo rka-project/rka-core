@@ -3,9 +3,10 @@
 Core 3.1.0 removes the legacy MCP tool surface and moves to the MCP Python SDK
 2.x. **It is a breaking release for MCP clients that call the removed tools or
 set `RKA_LEGACY_TOOLS`.** Clients that already use `rka_query`, `rka_execute`
-and `rka_describe` keep working, with two changes to check: failures now
-arrive as MCP tool errors, and the frozen Writer, shelved Agentic and
-Core-legacy operations are only advertised with `RKA_COMPAT_OPERATIONS=1`.
+and `rka_describe` keep working, with three changes to check: failures now
+arrive as MCP tool errors, 49 frozen Writer, shelved Agentic and Core-legacy
+operations are only available with `RKA_COMPAT_OPERATIONS=1`, and `mission` /
+`report` answer JSON when there is nothing to show.
 REST gains operations and response codes and removes none.
 
 Core remains local-first: local REST plus STDIO MCP. This release does not
@@ -22,16 +23,20 @@ covers what an operator has to do.
 | A client that calls `rka_load_tools`, `rka_help`, a per-operation tool name, or a v2.7.0a2 verb tool (`rka_record_note`, `rka_mission`, …) | Move to the typed operation. Every removed name is mapped in [USER_MANUAL.md](USER_MANUAL.md#removed-per-operation-tool-names-core-31), section "Removed per-operation tool names (Core 3.1)". |
 | A deployment that sets `RKA_LEGACY_TOOLS=1` | Remove the variable. It has no effect; the server logs one warning on stderr if it is set. |
 | A client that used `rka_export` or `rka_generate_claude_md` over MCP | Use REST: `GET /api/projects/export` and `GET /api/generate-claude-md`. |
-| A client that depends on the frozen Writer or shelved Agentic operations | Start the MCP server with `RKA_COMPAT_OPERATIONS=1`. Without it they are not advertised, and a call returns a short tool error that names the switch. |
+| A client that calls an operation outside the Core profile. Besides the manuscript, planning and semantic-patch operations, these are `summarize`, `generate_summary`, `brain_notifications`, `brain_notifications_clear`, `session_digest` (shelved Agentic), `reset_session` (Core-legacy), and `reference_validation_status`, `record_verification_attestation` (frozen Writer): 49 in all, every one listed in `non_stable_inventory` of [`contracts/rka-mcp-v1.json`](../contracts/rka-mcp-v1.json) and summarised in [USER_MANUAL.md](USER_MANUAL.md#chapter-16-mcp-tools-quick-reference) | Start the MCP server with `RKA_COMPAT_OPERATIONS=1`. In 3.0.1 they were advertised by default. Without the switch they are not advertised, and a call is a tool error whose message reads, for example: `Operation 'summarize' is a shelved Agentic operation and is not exposed by the default RKA Core MCP profile. Start the MCP server with RKA_COMPAT_OPERATIONS=1 to call it, or see rka_describe('summarize') for migration guidance.` |
+| A client that loaded `rka_start_session` with `rka_load_tools` | Start the MCP server with `RKA_SKILL_TOOLS=1`, which makes it a startup tool; without the switch it is not reachable. Reading skills does not need it (`rka_list_skills`, `rka_read_skill`). |
+| A client that matches the text `No active or pending mission.`, `No completed missions.` or `No report found.` | Parse JSON instead; see "Result shapes" below. |
 | A REST client | Read "REST changes" below. Nothing was removed. |
 
 ## Breaking changes (MCP)
 
-- **Five startup tools, fixed for the session.** `rka_query`, `rka_execute`,
-  `rka_describe`, `rka_list_skills`, `rka_read_skill` (six with
-  `RKA_SKILL_TOOLS=1`, which adds `rka_start_session`). The tool list no longer
-  changes during a session and the server no longer advertises
-  `tools.listChanged`. See
+- **Still five startup tools, now fixed for the session.** 3.0.1 started with
+  `rka_query`, `rka_execute`, `rka_describe`, `rka_load_tools`, `rka_help`;
+  3.1.0 starts with `rka_query`, `rka_execute`, `rka_describe`,
+  `rka_list_skills`, `rka_read_skill`. With `RKA_SKILL_TOOLS=1` the list goes
+  from eight to six: `rka_load_tools` and `rka_help` go, `rka_start_session`
+  stays. The tool list no longer changes during a session and the server no
+  longer advertises `tools.listChanged`. See
   [ADR 0019](adr/0019-retire-the-legacy-mcp-tool-surface-in-3.1.md).
 - **Removed:** `rka_load_tools`, `rka_help`, `rka_list_tools`, `rka_ask`, the
   seven v2.7.0a2 verb tools, the handlers `rka_export`,
@@ -39,17 +44,38 @@ covers what an operator has to do.
   switch.
 - **No typed operation was removed or renamed.** Some gained optional fields
   (for example execution provenance on missions and reports, `request_id` on
-  note creation) or now validate what the service always required
-  (`process_paper` annotations, `resolve_contradiction` `claim_actions`); the
-  changelog lists each.
+  note creation). Four stable schemas now declare validation the service
+  already applied: `journal` and `changelog` `limit` (maximum 200),
+  `resolve_contradiction` `claim_actions` (objects with exactly `id` and
+  `action`), and `claim_type` in REST `POST /api/literature/process-paper`
+  annotations (an enum; unknown values used to reach the database and answer
+  500). The changelog's Fixed section describes each.
 - **Failures are tool errors.** A handler-level failure used to come back as a
   successful result whose text was a JSON error body. It now returns
   `isError: true` with the text `Error executing tool <name>: ` followed by the
   same JSON body. A client that parsed errors out of a successful result must
   read `isError` instead. Per-item failures inside one batch are still listed
   in a successful result.
-- **Default profile advertises Core-owned operations only.** The frozen Writer,
-  shelved Agentic and Core-legacy operations need `RKA_COMPAT_OPERATIONS=1`.
+- **Default profile advertises Core-owned operations only.** The 49 frozen
+  Writer, shelved Agentic and Core-legacy operations need
+  `RKA_COMPAT_OPERATIONS=1` (see the table above).
+
+### Result shapes
+
+- `mission` and `report` with nothing to show return a JSON object instead
+  of a sentence. 3.0.1 returned the plain text `No active or pending
+  mission.` (`mission`), `No completed missions.` or `No report found.`
+  (`report`). 3.1.0 returns `{"mission": null, "message": "No active or
+  pending mission."}` and `{"report": null, "message": "No completed
+  missions."}` / `{"report": null, "message": "No report found."}`.
+- Results that used to be a success sentence describing a failure are tool
+  errors now (see above), for example an unknown ID prefix in `entity` (3.0.1:
+  `Unknown ID prefix '<p>'. Expected: …` as a successful result) and a failed
+  Semantic Scholar or arXiv search (`literature_search_failed`).
+- A deprecated compatibility operation (only with `RKA_COMPAT_OPERATIONS=1`)
+  adds its notice to the result: a JSON object gains a `notices` key, and
+  prose gains a trailing `notices: [...]` line. A JSON array is returned
+  unchanged.
 
 ## MCP SDK 2.x
 
@@ -63,7 +89,9 @@ text. The differences are on error and edge paths, for example:
 - A request cancelled by `notifications/cancelled` gets no response.
 - `initialize` no longer includes the empty `capabilities.experimental` object.
 - `prompts/get` with an unexpected argument fails with the message
-  `Error rendering prompt <name>`, without the validation detail.
+  `Error rendering prompt <name>` (code 0) on the `initialize` protocols,
+  without the validation detail; on protocol `2026-07-28` the client sees
+  `-32603 Internal server error`.
 - The server also speaks protocol `2026-07-28`. The SDK 2.x `Client` probes
   for it by default (`mode="auto"`). Tools and results are the same on it;
   `ping` answers `-32601` there, and the MCP log message that accompanies a
@@ -74,7 +102,8 @@ The complete list is in the changelog entry "MCP SDK 2.x".
 
 ## REST changes
 
-No REST operation was removed. The contract changes are additive:
+No REST operation was removed. Apart from the `claim_type` enum above, the
+contract changes are additive:
 
 - `POST /api/literature` and `PUT /api/literature/{lit_id}` answer **409** when
   the DOI is already held by another entry in the project (was an undeclared
@@ -129,9 +158,20 @@ substituting **3.1.0** for the target version. In short:
 6. Verify:
    - `rka --version` and `GET /api/health` both report `3.1.0`.
    - The client lists exactly five tools (six with `RKA_SKILL_TOOLS=1`).
-   - One `rka_query` (for example `operation: "status"`) and one `rka_execute`
-     call succeed against a real project.
-   - `rka_describe("")` returns the operation index.
+   - One `rka_execute` and one `rka_query` call succeed. Every operation goes
+     inside the `args` object. This pair writes only a new, empty scratch
+     project; ask the client to call:
+
+     ```text
+     rka_execute  {"args": {"operation": "create_project", "name": "rka-3-1-check"}}
+     rka_query    {"args": {"operation": "status", "project_id": "<prj_ id from the answer above>"}}
+     ```
+
+     The first answer names the new `prj_` ID; the second starts with
+     `## Project: rka-3-1-check`. `rka_query` with
+     `{"args": {"operation": "status", "project_id": "<your project>"}}` reads
+     an existing project without writing.
+   - `rka_describe` with `{"operation": ""}` returns the operation index.
 
 ## Rollback
 
@@ -202,9 +242,11 @@ workflow. The existence of a release or tag does not prove an image is ready.
   portfolio overview and execution audits are preview operations.
 - The compatibility operation `session_digest` (shelved Agentic profile, only
   with `RKA_COMPAT_OPERATIONS=1`) fails with the tool error
-  `'MCPSessionState' object has no attribute 'project_id'`. The same code is
-  in every tagged release back to v2.7.0.1, the oldest tag in this repository,
-  where the operation was advertised by default; it is not fixed here.
+  `'MCPSessionState' object has no attribute 'project_id'`. It reads a session
+  field that v2.6.0 removed, so it has failed in every release since v2.6.0,
+  first as the `rka_session_digest` tool and from v2.7 also as the
+  `session_digest` operation, available by default through 3.0.1. Through
+  v2.5.11 the field existed. It is not fixed here.
 - Frontend major upgrades (`@xyflow/react` 13, `lucide-react` 1.x, `globals`
   17) are not part of this release.
 

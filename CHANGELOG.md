@@ -9,8 +9,9 @@ All notable changes to RKA are documented here. Format loosely follows
 
 See [release notes, upgrade and rollback](docs/RELEASE_3_1.md). Breaking for
 MCP clients: the legacy tool surface is removed, the default profile
-advertises Core-owned operations only, handler failures are tool errors, and
-the server runs on MCP SDK 2.x; each is marked **Breaking** below. REST and the
+advertises Core-owned operations only, handler failures are tool errors,
+`mission` / `report` answer JSON when there is nothing to show, and the server
+runs on MCP SDK 2.x; each is marked **Breaking** below. REST and the
 stable typed operations are unchanged except where an entry says so.
 
 ### Fixed
@@ -77,7 +78,8 @@ stable typed operations are unchanged except where an entry says so.
   you are editing, the panel says so before you save over it.
 - MCP `resolve_contradiction` accepts `claim_actions` as documented. The typed
   schema, its example and the handler disagreed on shape and vocabulary, so any
-  value failed; the action is now the enum `reject` / `keep` / `reframe`, and
+  value failed; each item is now declared as an object with exactly `id` and
+  `action`, the action is the enum `reject` / `keep` / `reframe`, and
   the never-implemented `retire` / `demote` are removed from the description.
   `review_cluster`, `review_claims` and `resolve_contradiction` report every
   unacknowledged write as a tool error with per-request outcomes instead of a
@@ -97,7 +99,9 @@ stable typed operations are unchanged except where an entry says so.
   `max_file_size_mb` and `use_llm` to the scan. They were declared on the
   typed model and silently dropped unless repeated inside `filters`.
 - Local MCP clients receive the two package-only read tools `rka_list_skills`
-  and `rka_read_skill` on the initial tool list, without dynamic discovery.
+  and `rka_read_skill` on the initial tool list, without dynamic discovery (in
+  3.0.1 they had to be loaded with `rka_load_tools`). With the removal of the
+  legacy surface (see Removed) the default startup list stays at five tools.
   Project scoping and remote-access boundaries are unchanged. These two tools
   carry explicit read-only annotations and do not contact the backend or fire
   project hooks. `RKA_SKILL_TOOLS=1` retains the optional session helper.
@@ -357,8 +361,14 @@ stable typed operations are unchanged except where an entry says so.
   `RKA_COMPAT_OPERATIONS=1` to restore them. Calling one without the switch
   returns a short tool error that names it. Generated schema titles are
   dropped. The startup `tools/list` payload falls from 239 KB to 145 KB; with the
-  operations added in this release it is 154 KB at release (Python 3.13) and
-  is held under a 160 KB budget by test. No stable Core operation changes.
+  operations added in this release it is 154,486 bytes at release on Python
+  3.13 (154,978 on 3.11 and 3.12) and is held under a 160 KB budget by test. No stable Core operation changes.
+- **Breaking (MCP result shape):** `mission` and `report` return a JSON object
+  when there is nothing to show (`{"mission": null, "message": ...}`,
+  `{"report": null, "message": ...}`) instead of a line of text (3.0.1:
+  `No active or pending mission.`, `No completed missions.`, `No report
+  found.`; the same sentences are now the `message`), so their results always
+  parse as JSON.
 - Internal: `rka/mcp/server.py` (8,730 lines) is split by domain (#182).
   The MCP server instance, the `tool()` decorator, `_TOOL_REGISTRY`, session
   state and the shared helpers are in `rka/mcp/core.py`; the internal
@@ -384,11 +394,9 @@ stable typed operations are unchanged except where an entry says so.
   upgrade no longer changes what is reported. The existing findings were
   cleared: unused imports and variables, and f-strings without placeholders.
   No behaviour changes.
-- `mission` and `report` return a JSON object when there is nothing to show
-  (`{"mission": null, "message": ...}`, `{"report": null, "message": ...}`)
-  instead of a line of text, so their results always parse as JSON.
 - Calling a deprecated compatibility operation attaches its notice to the
-  result when the result is a JSON object or prose (`notices`), in addition to
+  result when the result is a JSON object (a `notices` key) or prose (a
+  trailing `notices: [...]` line), in addition to
   the MCP log message that most clients never show to the model. A JSON array
   result is returned unchanged.
 - Every Core operation declares `result_format` (`json` or `text`), returned
@@ -398,6 +406,10 @@ stable typed operations are unchanged except where an entry says so.
   side: `workspace_scan` / `scan_workspace`, `bootstrap_review` /
   `bootstrap_workspace`, `journal` / `record_note` / `update_note`, and
   `supersede_decision` / `link_supersession`. No operation is renamed.
+- The packaged Brain and Executor skills (and their Claude Code plugin
+  mirror) no longer tell agents that `journal` `filters.tags` is ignored: the
+  filter works since this release (see Fixed), and the skills note that older
+  backends ignored it.
 - `scan_workspace` no longer claims to store a scan. It reaches the same
   handler as query `workspace_scan`; the manifest is ephemeral and nothing is
   written. Only the description changed.
@@ -430,11 +442,15 @@ stable typed operations are unchanged except where an entry says so.
 
 - **Breaking (MCP): the legacy MCP tool surface is removed**
   ([ADR 0019](docs/adr/0019-retire-the-legacy-mcp-tool-surface-in-3.1.md)).
-  The startup surface goes from seven tools to five: `rka_query`,
-  `rka_execute`, `rka_describe`, `rka_list_skills`, `rka_read_skill` (six with
-  `RKA_SKILL_TOOLS=1`, which still adds `rka_start_session`). The tool list no
-  longer changes during a session and the server no longer advertises
-  `tools.listChanged`. Removed:
+  The startup surface stays at five tools, now `rka_query`, `rka_execute`,
+  `rka_describe`, `rka_list_skills` and `rka_read_skill`: the package-only
+  skill reads replace `rka_load_tools` and `rka_help` (3.0.1 started with
+  `rka_query`, `rka_execute`, `rka_describe`, `rka_load_tools`, `rka_help`).
+  With `RKA_SKILL_TOOLS=1` it goes from eight tools to six: `rka_load_tools`
+  and `rka_help` go, `rka_start_session` stays. Without that switch
+  `rka_start_session` is no longer reachable; in 3.0.1 it could be loaded with
+  `rka_load_tools`. The tool list no longer changes during a session and the
+  server no longer advertises `tools.listChanged`. Removed:
   - the `rka_load_tools` and `rka_help` startup tools, which leave
     `transport_tools` in the `rka-mcp/v1` snapshot;
   - the `RKA_LEGACY_TOOLS` switch; setting it now has no effect;
@@ -454,8 +470,11 @@ stable typed operations are unchanged except where an entry says so.
   A caller that loads per-operation tools with `rka_load_tools`, calls a
   removed tool, or starts the server with `RKA_LEGACY_TOOLS=1` must move to
   `rka_query` / `rka_execute`; the old names are mapped to operations in
-  `docs/USER_MANUAL.md`. No typed operation is removed, renamed or changed;
-  Semantic Scholar and arXiv search, which had no typed operation, gain one
+  `docs/USER_MANUAL.md`. No typed operation is removed or renamed. Four stable
+  typed schemas now declare validation the service already applied: the MCP
+  `journal` and `changelog` `limit` (maximum 200, REST's existing cap), the
+  `resolve_contradiction` `claim_actions` items, and `claim_type` in REST
+  `POST /api/literature/process-paper` annotations; see Fixed. Semantic Scholar and arXiv search, which had no typed operation, gain one
   (see Added). The frozen Writer and shelved Agentic operations remain
   reachable over MCP with `RKA_COMPAT_OPERATIONS=1`; REST is unchanged. Every
   remaining handler is a startup tool or reached by a typed operation, and
