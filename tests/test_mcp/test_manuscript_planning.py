@@ -19,6 +19,10 @@ from rka.mcp.verb_dispatch import (
 from tests.test_mcp.shared_patch import patch_shared
 
 
+async def _no_session_start(_project_id: str | None) -> None:
+    return None
+
+
 @pytest.fixture
 def planning_requests(monkeypatch: pytest.MonkeyPatch) -> list[dict]:
     captured: list[dict] = []
@@ -41,6 +45,11 @@ def planning_requests(monkeypatch: pytest.MonkeyPatch) -> list[dict]:
         )
 
     patch_shared(monkeypatch, "_client", client)
+    # These tests assert the exact requests a handler makes. The session_start
+    # hook fires on the first call for a project in each MCP process; it is
+    # covered by its own tests and would otherwise appear here or not
+    # depending on which tests ran first.
+    patch_shared(monkeypatch, "_maybe_fire_session_start", _no_session_start)
     return captured
 
 

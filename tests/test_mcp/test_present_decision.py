@@ -50,7 +50,6 @@ async def present_env(tmp_path: Path, monkeypatch):
     transport (usable directly for REST calls), and decision_id is a fresh
     decision row seeded in the DB.
     """
-    import rka.mcp.server as mcp_mod
 
     config = RKAConfig(
         project_dir=tmp_path,
@@ -64,7 +63,6 @@ async def present_env(tmp_path: Path, monkeypatch):
     try:
         transport = httpx.ASGITransport(app=app)
         async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
-            mcp_mod._session.project_id = "proj_default"
 
             def fake_client(project_id: str | None = None) -> httpx.AsyncClient:
                 return httpx.AsyncClient(

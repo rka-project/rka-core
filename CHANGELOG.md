@@ -58,6 +58,16 @@ All notable changes to RKA are documented here. Format loosely follows
   protocol), and the MCP log message for a deprecated compatibility
   operation is not delivered; the notice in the result still is.
 
+- **The Core test gate runs in parallel (#272).** The `dev` extra adds
+  `pytest-xdist` (`uv.lock` adds `pytest-xdist` 3.8.0 and `execnet` 2.1.2).
+  CI runs `pytest -m "not writer and not agentic" -n 4`; locally use `-n auto`,
+  or no `-n` to run serially and debug one test. Parallel and serial runs
+  collect the same 4,374 tests. Seven MCP tests (four Core, three frozen
+  Writer) asserted the exact requests a handler made but passed only when an
+  earlier test in the same process had already fired the session_start hook
+  for their project; they failed when run alone. `tests/conftest.py` now resets the process-wide MCP session before and
+  after every test, and those tests stub the hook.
+
 ### Removed
 
 - **Breaking (MCP): the legacy MCP tool surface is removed**
