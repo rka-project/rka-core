@@ -183,7 +183,7 @@ Open http://127.0.0.1:9712 in your browser to confirm the dashboard loads.
 > together. Dockerless users must run `rka worker` with the same data directory and
 > database as `rka serve` (`start-all --foreground` starts only the API). Pending
 > jobs survive restart; exhausted/cancelled jobs need an explicit retry. Do not
-> delete vector tables to retry. See [backfill status, cancellation and retry](docs/embedding_backends.md#durable-backfill-lifecycle-unreleased-hardening).
+> delete vector tables to retry. See [backfill status, cancellation and retry](docs/embedding_backends.md#durable-backfill-lifecycle-core-300).
 
 > A pack's 202 response includes a durable import receipt: lexical search is already
 > committed, while `semantic_state` may still be pending or disabled. An active

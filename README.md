@@ -276,6 +276,7 @@ RKA is being developed for research workflows at UNC Charlotte. Feedback, compar
 | [Embedding Backends](docs/embedding_backends.md) | Local and OpenAI-compatible embedding configuration |
 | [Credential Vault](docs/CRED_VAULT.md) | Secure credential storage and propagation |
 | [Remote access status](docs/REMOTE_ACCESS.md) | Local-only release boundary and deferred connectors |
+| [Core 3.1.0 release notes](docs/RELEASE_3_1.md) | Breaking MCP changes, migrations, upgrade and rollback for this release |
 | [Changelog](CHANGELOG.md) | Release history and compatibility notes |
 
 ## Development
