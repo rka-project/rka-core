@@ -85,23 +85,35 @@ Result bodies are not part of the `rka-mcp/v1` input snapshot. These rules
 hold for every tool.
 
 - **A failure is a tool error.** The MCP result has `isError: true`. Its text
-  is a JSON object with an `error` code and usually a `message`, or a line
-  `API error <status>: <detail>` relayed from the backend. A caller checks
-  `isError`; it never has to look for `{"error": ...}` inside a successful
-  result. This covers missing or conflicting arguments found by the
-  dispatcher, an unknown tool or id prefix, a backend 4xx or 5xx, a client
-  timeout (`api_timeout`), and a multi-request write that did not fully apply.
+  starts with the SDK's prefix `Error executing tool <name>: `, followed by a
+  JSON object with an `error` code and usually a `message`, or by a line
+  `API error <status>: <detail>` relayed from the backend. To read the code,
+  parse from the first `{`. A caller checks `isError`; it never has to look
+  for `{"error": ...}` inside a successful result. This covers missing or
+  conflicting arguments found by the dispatcher, an unknown tool, operation,
+  skill file or id prefix, a rejected decision step, a backend 4xx or 5xx, a
+  client timeout (`api_timeout`), and a review or cluster write that did not
+  fully apply. `tests/test_mcp/test_result_formats.py` rejects any handler in
+  `rka/mcp` that returns `{"error": ...}` as a result.
+- **Known exception: per-item failures inside one batch.** `import_bibtex`,
+  `batch_import`, `bulk_update` and `bootstrap_workspace` report a successful
+  result that lists the items that failed, and the two external literature
+  searches report an unreachable service as text. `health` reports an
+  unhealthy backend as a successful status document.
 - **A successful result has a declared format.** `rka_describe("<operation>")`
   returns `result_format`: `json` parses with `json.loads` into an object or
   an array; `text` is Markdown prose for reading. Operations Core does not own
   report `unspecified`. The declaration is checked against live calls in
-  `tests/test_mcp/test_result_formats.py`. An empty read ("No claims found
-  matching filters.") is a successful `text` result, not an error.
+  `tests/test_mcp/test_result_formats.py`, using each operation's published
+  example on one seeded project plus the empty cases of `mission` and
+  `report`. An empty read of a `text` operation ("No claims found matching
+  filters.") is a successful `text` result, not an error.
 - **A notice travels in the result.** Calling a deprecated compatibility
   operation attaches the compatibility notice to the result: a JSON object
-  gains a `notices` array; any other result gets a final line
-  `notices: <json array>`. The same notice is still sent as an MCP log
-  message, which most clients do not show to the model.
+  gains a `notices` array, and prose gets a final line
+  `notices: <json array>`. A JSON array result is returned unchanged, so
+  existing callers that parse it keep working; for those the notice is only
+  the MCP log message, which most clients do not show to the model.
 
 ## Project scope
 

@@ -17,6 +17,7 @@ from rka.mcp.operation_args import (
     IngestDocumentArgs, RecordNoteArgs, UpdateNoteArgs,
 )
 from rka.mcp.verb_dispatch import dispatch_execute, dispatch_execute_typed, dispatch_query_typed
+from tests.test_mcp.tool_errors import tool_error_body, tool_error_body_sync  # noqa: F401
 
 
 @pytest.mark.asyncio
@@ -87,7 +88,9 @@ async def test_pi_restatement_without_original_is_rejected_on_all_surfaces(mcp_e
         with pytest.raises(Exception, match="API error 422"):
             await server.rka_add_note(project_id="proj_default", **data)
     elif surface == "legacy_record":
-        assert "error" in json.loads(await server.rka_record_note(project_id="proj_default", **data))
+        assert "error" in await tool_error_body(
+            server.rka_record_note(project_id="proj_default", **data)
+        )
     elif surface == "batch":
         result = await mcp_env.post("/api/import/batch", headers=headers,
                                    json={"entries": [{"entity_type": "note", "data": data}]})

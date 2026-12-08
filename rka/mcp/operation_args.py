@@ -4940,6 +4940,11 @@ class LinkLiteratureToZoteroArgs(ProjectScopedArgs):
     ] = None
 
 
+_PAPER_CLAIM_TYPES = frozenset(
+    {"hypothesis", "evidence", "method", "result", "observation", "assumption"}
+)
+
+
 class ProcessPaperArgs(ProjectScopedArgs):
     """Ingest paper annotations into the literature row.
 
@@ -4990,6 +4995,11 @@ class ProcessPaperArgs(ProjectScopedArgs):
                     raise ValueError(
                         f"process_paper: annotations[{idx}] needs a non-empty '{key}'."
                     )
+            if ann["claim_type"] not in _PAPER_CLAIM_TYPES:
+                raise ValueError(
+                    f"process_paper: annotations[{idx}].claim_type must be one of "
+                    f"{sorted(_PAPER_CLAIM_TYPES)} (got {ann['claim_type']!r})."
+                )
         return self
 
 

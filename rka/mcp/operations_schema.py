@@ -49,6 +49,7 @@ import difflib
 import json
 from typing import Any
 
+from rka.mcp.result import error_result
 from rka.contracts import (
     AGENTIC_UNSUPPORTED,
     CORE,
@@ -6187,6 +6188,7 @@ JSON_RESULT_OPERATIONS: frozenset[str] = frozenset({
     "register_source", "resolve_entities", "resolve_stale", "set_claim_scope",
     "sources", "submit_report", "supersede_decision", "transition_experiment",
     "transition_experiment_run", "triage_interpretation_candidate",
+    "report",
 })
 
 TEXT_RESULT_OPERATIONS: frozenset[str] = frozenset({
@@ -6199,7 +6201,7 @@ TEXT_RESULT_OPERATIONS: frozenset[str] = frozenset({
     "graph_mermaid", "graph_stats", "import_bibtex", "ingest_document", "integrity",
     "journal", "link_supersession", "list_projects", "literature", "merge_clusters",
     "mission_guard", "multi_hop", "orphan_supersedes", "pending_maintenance",
-    "provenance", "record_decision", "record_literature", "record_note", "report",
+    "provenance", "record_decision", "record_literature", "record_note",
     "research_map", "resolve_checkpoint", "resolve_contradiction", "review_claims",
     "review_cluster", "review_queue", "scan_workspace", "search", "split_cluster",
     "staleness_impact", "status", "submit_checkpoint", "update_decision",
@@ -6462,8 +6464,7 @@ async def dispatch_describe(
     op = operation.strip()
     entry = OPERATIONS_SCHEMA.get(op)
     if entry is None:
-        return json.dumps(
-            {
+        return error_result({
                 "error": "unknown_operation",
                 "operation": operation,
                 "did_you_mean": suggest_operations(op),
@@ -6471,9 +6472,7 @@ async def dispatch_describe(
                     "Pass operation='' (empty string) to list every known "
                     "operation grouped by tool and category."
                 ),
-            },
-            indent=2,
-        )
+            })
 
     deprecation = operation_deprecation(op)
     disposition = operation_contract_disposition(op)

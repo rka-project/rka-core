@@ -100,6 +100,8 @@ All notable changes to RKA are documented here. Format loosely follows
   documented shape: the typed model required a `text` key on each annotation,
   while the service requires `passage` and `claim_type`. The typed model now
   requires what the service requires; `text` is still read as the passage.
+  An unknown `claim_type` is rejected as a validation error (REST 422); it
+  used to reach the database and answer 500.
 - `POST /api/clusters/merge` answered 500 when the service rejected the merge
   (duplicate ids, a cluster outside the project, sources under different
   research questions). It answers 422 with the reason.
@@ -225,12 +227,21 @@ All notable changes to RKA are documented here. Format loosely follows
   as a successful result whose text was `{"error": ...}`, with `isError`
   false. It is now an MCP tool error (`isError: true`) with the same JSON
   body. This covers missing or conflicting arguments found by the dispatcher,
-  an unknown tool in `rka_help`, an unknown id prefix in `entity`, a failed
+  an unknown tool in `rka_help`, an unknown operation in `rka_describe`, a
+  missing skill file in `rka_read_skill`, an unknown id prefix in `entity`, a
+  rejected decision step (`present_decision`, `record_outcome`), a failed
   capability negotiation, and a client timeout (`api_timeout`). A caller that
   parsed these out of a successful result must check `isError` instead.
+  Per-item failures inside one batch (`import_bibtex`, `batch_import`,
+  `bulk_update`, `bootstrap_workspace`) are still listed in a successful
+  result.
+- `mission` and `report` return a JSON object when there is nothing to show
+  (`{"mission": null, "message": ...}`, `{"report": null, "message": ...}`)
+  instead of a line of text, so their results always parse as JSON.
 - Calling a deprecated compatibility operation attaches its notice to the
-  result (`notices`), in addition to the MCP log message that most clients
-  never show to the model.
+  result when the result is a JSON object or prose (`notices`), in addition to
+  the MCP log message that most clients never show to the model. A JSON array
+  result is returned unchanged.
 - Every Core operation declares `result_format` (`json` or `text`), returned
   by `rka_describe("<operation>")` and checked against live calls. No result
   format changed.

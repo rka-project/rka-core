@@ -1338,14 +1338,14 @@ async def rka_present_decision(
         _raise_with_detail(r)
         dec = r.json()
         if dec.get("pi_selected_option_id") or dec.get("pi_override_rationale"):
-            return json.dumps({
+            return error_result({
                 "error": "decision_already_selected",
                 "message": "Decision already presented; use rka_supersede_decision to create a new decision with fresh options.",
             })
         r = await c.get(f"/api/decisions/{decision_id}/options")
         _raise_with_detail(r)
         if r.json():
-            return json.dumps({
+            return error_result({
                 "error": "decision_already_presented",
                 "message": "Decision already presented; use rka_supersede_decision to create a new decision with fresh options.",
             })
@@ -1360,7 +1360,7 @@ async def rka_present_decision(
                         "label", "summary", "justification", "explanation",
                     )).lower()
                     if pref_lower in text_blob:
-                        return json.dumps({
+                        return error_result({
                             "error": "pi_preference_leaked_into_generation",
                             "message": f"Option index {idx} contains the PI preference text. "
                                        "Stage 1 failed; regenerate with preference stripped.",
@@ -1372,7 +1372,7 @@ async def rka_present_decision(
         _raise_with_detail(r)
         created = r.json()
         if len(created) < 2:
-            return json.dumps({
+            return error_result({
                 "error": "insufficient_options",
                 "message": f"Only {len(created)} option(s) persisted; need at least 2 for Pareto to be meaningful.",
                 "presented_option_ids": [o["id"] for o in created],
@@ -1543,13 +1543,13 @@ async def rka_record_outcome(
             },
         )
         if r.status_code == 400:
-            return json.dumps({
+            return error_result({
                 "error": "decision_not_resolved",
                 "message": r.json().get("detail", "Decision has no recorded PI selection"),
                 "decision_id": decision_id,
             })
         if r.status_code == 404:
-            return json.dumps({
+            return error_result({
                 "error": "decision_not_found",
                 "decision_id": decision_id,
             })
@@ -1971,7 +1971,10 @@ async def rka_get_mission(id: str | None = None, *, project_id: str) -> str:
             missions = r.json()
             if missions:
                 return json.dumps(missions[0], indent=2)
-        return "No active or pending mission."
+        # JSON like the non-empty case, so the declared format always holds.
+        return json.dumps(
+            {"mission": None, "message": "No active or pending mission."}, indent=2
+        )
 
 
 @tool(category="mission")
@@ -2200,12 +2203,14 @@ async def rka_get_report(mission_id: str | None = None, *, project_id: str) -> s
             _raise_with_detail(r)
             missions = r.json()
             if not missions:
-                return "No completed missions."
+                return json.dumps(
+                    {"report": None, "message": "No completed missions."}, indent=2
+                )
             r = await c.get(f"/api/missions/{missions[0]['id']}/report")
         _raise_with_detail(r)
         data = r.json()
         if data is None:
-            return "No report found."
+            return json.dumps({"report": None, "message": "No report found."}, indent=2)
         return json.dumps(data, indent=2)
 
 
@@ -5555,29 +5560,23 @@ async def rka_extract_claims(
     """
     created = []
     if any(cl.get("cluster_id") for cl in claims):
-        return json.dumps(
-            {
+        return error_result({
                 "error": "candidate_not_claim",
                 "message": (
                     "cluster_id cannot be assigned during interpretation staging; "
                     "promote the candidate, then assign the resulting clm_ id"
                 ),
-            },
-            indent=2,
-        )
+            })
     async with _client(project_id) as c:
         for cl in claims:
             claim_type = cl["claim_type"]
             start = cl.get("source_offset_start")
             statement = cl.get("content") or cl.get("text")
             if not statement or not str(statement).strip():
-                return json.dumps(
-                    {
+                return error_result({
                         "error": "missing_field",
                         "message": "each extract_claims item requires non-empty text or content",
-                    },
-                    indent=2,
-                )
+                    })
             statement = str(statement).strip()
             epistemic_kind = cl.get("epistemic_kind") or {
                 "hypothesis": "hypothesis",
@@ -7648,21 +7647,15 @@ async def rka_update_native_manuscript(
     allowed = {"title", "abstract", "venue", "workspace_ref"}
     unknown = sorted(set(updates) - allowed)
     if unknown:
-        return json.dumps(
-            {
+        return error_result({
                 "error": "invalid_field",
                 "message": f"unsupported manuscript update fields: {unknown}",
-            },
-            indent=2,
-        )
+            })
     if not updates:
-        return json.dumps(
-            {
+        return error_result({
                 "error": "missing_field",
                 "message": "at least one manuscript update field is required",
-            },
-            indent=2,
-        )
+            })
     payload = {"expected_revision": expected_revision, **updates}
     async with _client(project_id) as c:
         r = await c.patch(
@@ -7687,8 +7680,7 @@ async def rka_upsert_argument_spine(
     Create an attributed ``argument_spine_replace`` semantic proposal instead;
     a PI or web user performs the separate apply transition.
     """
-    return json.dumps(
-        {
+    return error_result({
             "error": "deprecated_operation",
             "operation": "upsert_argument_spine",
             "message": (
@@ -7709,9 +7701,7 @@ async def rka_upsert_argument_spine(
                 "spine_keys": sorted(spine),
                 "project_id": project_id,
             },
-        },
-        indent=2,
-    )
+        })
 
 
 @tool(category="manuscript")
@@ -8491,21 +8481,21 @@ async def _rka_query_legacy_impl(
     # `operation` parameter. The alias is documented as deprecated;
     # supplying both is rejected as ambiguous.
     if scope is not None and operation is not None and scope != operation:
-        return json.dumps({
+        return error_result({
             "error": "conflicting_args",
             "message": (
                 "rka_query received both `operation` and `scope` with "
                 "different values. `scope` is the deprecated v2.7.0a2 "
                 "alias; pass only `operation`."
             ),
-        }, indent=2)
+        })
     if operation is None and scope is not None:
         operation = scope  # type: ignore[assignment]
     if operation is None:
-        return json.dumps({
+        return error_result({
             "error": "missing_field",
             "message": "rka_query requires `operation` (one of the read operations).",
-        }, indent=2)
+        })
     s = operation
     if limit is None:
         # Preserve the historical 20-row default for ordinary legacy list
@@ -8531,7 +8521,7 @@ async def _rka_query_legacy_impl(
         return json.dumps({"ok": ok, "api_url": API_URL}, indent=2)
     # All other operations are project-scoped; project_id is required.
     if not project_id:
-        return json.dumps({
+        return error_result({
             "error": "missing_field",
             "message": (
                 f"rka_query(args={{'operation': {s!r}, ...}}) requires "
@@ -8539,7 +8529,7 @@ async def _rka_query_legacy_impl(
                 "(every project-scoped read needs explicit project pinning "
                 "in v2.6+)."
             ),
-        }, indent=2)
+        })
     f = filters or {}
     if s == "status":
         return await _query_get(project_id, "/api/status")
@@ -8634,10 +8624,7 @@ async def _rka_query_legacy_impl(
         return await _query_get(project_id, f"/api/manuscripts/{id}")
     if s == "resolve_entities":
         if not ids:
-            return json.dumps(
-                {"error": "rka_query(scope='resolve_entities') requires `ids`"},
-                indent=2,
-            )
+            return error_result({"error": "rka_query(scope='resolve_entities') requires `ids`"})
         return await _query_post(
             project_id,
             "/api/entities/resolve",
@@ -8649,32 +8636,23 @@ async def _rka_query_legacy_impl(
         )
     if s == "manuscript_context":
         if not id:
-            return json.dumps(
-                {"error": "rka_query(scope='manuscript_context') requires `id`"},
-                indent=2,
-            )
+            return error_result({"error": "rka_query(scope='manuscript_context') requires `id`"})
         return await _query_get(project_id, f"/api/manuscripts/{id}/context")
     if s == "manuscript_reference_manifest":
         if not id:
-            return json.dumps(
-                {
+            return error_result({
                     "error": (
                         "rka_query(scope='manuscript_reference_manifest') "
                         "requires `id`"
                     )
-                },
-                indent=2,
-            )
+                })
         return await _query_get(
             project_id,
             f"/api/manuscripts/{id}/references",
         )
     if s == "manuscript_readiness":
         if not id:
-            return json.dumps(
-                {"error": "rka_query(scope='manuscript_readiness') requires `id`"},
-                indent=2,
-            )
+            return error_result({"error": "rka_query(scope='manuscript_readiness') requires `id`"})
         return await _query_get(
             project_id,
             f"/api/manuscripts/{id}/readiness",
@@ -8682,29 +8660,20 @@ async def _rka_query_legacy_impl(
         )
     if s == "manuscript_spine":
         if not id:
-            return json.dumps(
-                {"error": "rka_query(scope='manuscript_spine') requires `id`"},
-                indent=2,
-            )
+            return error_result({"error": "rka_query(scope='manuscript_spine') requires `id`"})
         return await _query_get(project_id, f"/api/manuscripts/{id}/spine")
     if s == "manuscript_outline":
         if not id:
-            return json.dumps(
-                {"error": "rka_query(scope='manuscript_outline') requires `id`"},
-                indent=2,
-            )
+            return error_result({"error": "rka_query(scope='manuscript_outline') requires `id`"})
         return await _query_get(project_id, f"/api/manuscripts/{id}/outline")
     if s == "manuscript_writing_candidates":
         if not id:
-            return json.dumps(
-                {
+            return error_result({
                     "error": (
                         "rka_query(scope='manuscript_writing_candidates') "
                         "requires `id`"
                     )
-                },
-                indent=2,
-            )
+                })
         return await _query_get(
             project_id,
             f"/api/manuscripts/{id}/writing-candidates",
@@ -8717,10 +8686,7 @@ async def _rka_query_legacy_impl(
         )
     if s == "manuscript_impact":
         if not id:
-            return json.dumps(
-                {"error": "rka_query(scope='manuscript_impact') requires `id`"},
-                indent=2,
-            )
+            return error_result({"error": "rka_query(scope='manuscript_impact') requires `id`"})
         return await _query_get(
             project_id,
             f"/api/manuscripts/{id}/impact",
@@ -8728,15 +8694,12 @@ async def _rka_query_legacy_impl(
         )
     if s == "reference_validation_status":
         if not manuscript_id or not job_id:
-            return json.dumps(
-                {
+            return error_result({
                     "error": (
                         "rka_query(scope='reference_validation_status') "
                         "requires `manuscript_id` and `job_id`"
                     )
-                },
-                indent=2,
-            )
+                })
         return await _query_get(
             project_id,
             (
@@ -8864,12 +8827,12 @@ async def rka_record_note(
             related_mission / supersedes.
     """
     if capture_mode != "raw_capture" and source == "pi" and not (verbatim_input or "").strip():
-        return json.dumps({
+        return error_result({
             "error": "rka_record_note(source='pi') requires `verbatim_input` "
                      "(exact PI wording). This is the Phase-X²-prime polish "
                      "enforcement — PI intellectual attribution must be "
                      "preserved verbatim."
-        }, indent=2)
+        })
     prov = provenance or {}
     body = _strip_none({
         "content": content, "type": type, "source": source,
@@ -8957,11 +8920,11 @@ async def rka_record_decision(
     # confidence is intentionally NOT used; see docstring note.
     del confidence
     if not related_journal:
-        return json.dumps({
+        return error_result({
             "error": "rka_record_decision requires `related_journal=[...]` "
                      "non-empty. Provenance discipline: every decision must "
                      "justify its conclusion against at least one journal entry."
-        }, indent=2)
+        })
     # Supersede path: hit the supersede endpoint so the old decision's
     # status flips correctly + the supersede link materializes.
     if supersedes_decision_id:
@@ -9076,11 +9039,11 @@ async def rka_session(
         # Deprecated no-op since v2.6. Validates the project exists.
         target = description or project_id
         if not target:
-            return json.dumps({
+            return error_result({
                 "error": "rka_session(action='set_project') is deprecated in "
                          "v2.6+ — every tool call carries `project_id` "
                          "explicitly. Pass the desired project_id directly."
-            }, indent=2)
+            })
         async with _client() as c:
             r = await c.get("/api/projects")
             _raise_with_detail(r)
@@ -9758,16 +9721,13 @@ async def rka_read_skill(
         path = _safe_skill_path(name, reference)
         text = path.read_text(encoding="utf-8")
     except (OSError, ValueError) as exc:
-        return json.dumps(
-            {
+        return error_result({
                 "error": "skill_file_unavailable",
                 "name": name,
                 "reference": reference,
                 "detail": str(exc),
                 "hint": "Call rka_list_skills() and then request a listed skill or a relative file referenced by that skill.",
-            },
-            indent=2,
-        )
+            })
     rel = path.relative_to(_SKILLS_DIR.resolve())
     banner_role = name if reference is None else f"{name}:{reference}"
     return _live_prompt_banner(banner_role) + f"# Source: rka/skills/{rel}\n\n{text}"

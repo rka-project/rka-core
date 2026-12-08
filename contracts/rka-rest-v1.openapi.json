@@ -6449,6 +6449,14 @@
       "PaperAnnotation": {
         "properties": {
           "claim_type": {
+            "enum": [
+              "hypothesis",
+              "evidence",
+              "method",
+              "result",
+              "observation",
+              "assumption"
+            ],
             "type": "string"
           },
           "cluster_id": {

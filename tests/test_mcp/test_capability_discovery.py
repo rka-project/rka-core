@@ -109,8 +109,8 @@ async def test_capabilities_query_is_unscoped_and_reports_connector_backend(
 async def test_capabilities_query_preserves_actionable_requirement_error(
     capability_backend,
 ):
-    body = json.loads(
-        await capability_backend.rka_query(QueryCapabilitiesArgs(required_contract="rka-core/v99"))
+    body = await error_body(
+        capability_backend.rka_query(QueryCapabilitiesArgs(required_contract="rka-core/v99"))
     )
     assert body["error"] == "unsupported_core_contract"
     assert body["supported_contracts"] == ["rka-core/v1"]
@@ -122,8 +122,8 @@ async def test_capabilities_query_preserves_actionable_requirement_error(
 async def test_capabilities_query_preserves_capability_requirement_error(
     capability_backend,
 ):
-    body = json.loads(
-        await capability_backend.rka_query(
+    body = await error_body(
+        capability_backend.rka_query(
             QueryCapabilitiesArgs(required_capabilities=["embedding"])
         )
     )

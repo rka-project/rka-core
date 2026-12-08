@@ -8,8 +8,10 @@ substituted.
 
 from __future__ import annotations
 
+import ast
 import json
 import re
+from pathlib import Path
 
 from mcp import types
 
@@ -103,6 +105,12 @@ async def seed(backend) -> dict[str, str]:  # noqa: F811
     )
     observation = await execute("record_experiment_observation", pid, run_id=run["id"])
     ids.update(exp=experiment["id"], run=run["id"], obs=observation["id"])
+    # A committed write under the request id the note_write_receipt example reads.
+    is_error, text = await raw_call(
+        "rka_execute", operation="record_note", project_id=pid,
+        content="A note with a recoverable receipt.", request_id="note-recovery-1",
+    )
+    assert not is_error, text
     for key, operation in (("src", "register_source"), ("hk", "hook_add"), ("hk2", "hook_add")):
         created = json.dumps(await execute(operation, pid))
         ids[key] = re.search(rf'"({key[:3].rstrip("2")}_[0-9A-Za-z]+)"', created).group(1)
@@ -142,7 +150,7 @@ CORE = sorted(
 # must be removed from this set, so the set cannot hide a wrong declaration.
 NOT_EXERCISED = {
     "add_interpretation_hint", "admit_source_interpretation", "enrich_doi",
-    "note_write_receipt", "record_directive_dependency", "record_pi_selection",
+    "record_directive_dependency", "record_outcome", "record_pi_selection",
     "split_cluster", "transition_experiment", "transition_experiment_run",
     "triage_interpretation_candidate",
 }
@@ -244,3 +252,97 @@ async def test_process_paper_accepts_the_shape_the_service_requires(backend):  #
     assert not is_error, text
     is_error, text = await raw_call("rka_execute", **base, annotations=[{"passage": "No type."}])
     assert is_error and "claim_type" in text
+
+
+async def test_mission_and_report_are_json_with_and_without_a_record(backend):  # noqa: F811
+    """Both used to return a line of prose when there was nothing to show."""
+    pid = backend["project_id"]
+    is_error, text = await raw_call("rka_query", operation="mission", project_id=pid)
+    assert not is_error, text
+    assert json.loads(text) == {"mission": None, "message": "No active or pending mission."}
+
+    ids = await seed(backend)
+    is_error, text = await raw_call("rka_query", operation="report", project_id=pid, id=ids["mis"])
+    assert not is_error, text
+    assert json.loads(text) == {"report": None, "message": "No report found."}
+
+    is_error, text = await raw_call("rka_execute", **arguments("submit_report", ids, ""))
+    assert not is_error, text
+    for operation in ("mission", "report"):
+        is_error, text = await raw_call(
+            "rka_query", operation=operation, project_id=pid, id=ids["mis"]
+        )
+        assert not is_error, text
+        assert isinstance(json.loads(text), dict), operation
+
+
+async def test_startup_tools_fail_as_tool_errors():
+    for tool, args, code in (
+        ("rka_describe", {"operation": "no_such_operation"}, "unknown_operation"),
+        ("rka_read_skill", {"name": "brain", "reference": "no-such-file.md"},
+         "skill_file_unavailable"),
+        ("rka_help", {"name": "rka_no_such_tool"}, "unknown_tool"),
+    ):
+        request = types.CallToolRequest(
+            params=types.CallToolRequestParams(name=tool, arguments=args)
+        )
+        handler = server.mcp._mcp_server.request_handlers[types.CallToolRequest]
+        result = (await handler(request)).root
+        text = "\n".join(b.text for b in result.content if isinstance(b, types.TextContent))
+        assert result.isError, f"{tool}: {text}"
+        assert json.loads(text[text.index("{"):])["error"] == code
+
+
+async def test_a_rejected_decision_step_is_a_tool_error(backend):  # noqa: F811
+    ids = await seed(backend)
+    args = arguments("present_decision", ids, "")
+    is_error, text = await raw_call("rka_execute", **args)
+    assert not is_error, text
+    is_error, text = await raw_call("rka_execute", **args)
+    assert is_error, text
+    assert json.loads(text[text.index("{"):])["error"] == "decision_already_presented"
+
+
+def test_no_handler_returns_an_error_object_as_a_result():
+    """`return json.dumps({"error": ...})` is a failure reported as success."""
+    offenders = []
+    for path in sorted((Path(server.__file__).parent).glob("*.py")):
+        for node in ast.walk(ast.parse(path.read_text())):
+            if not (isinstance(node, ast.Return) and isinstance(node.value, ast.Call)):
+                continue
+            call = node.value
+            if (
+                isinstance(call.func, ast.Attribute) and call.func.attr == "dumps"
+                and call.args and isinstance(call.args[0], ast.Dict)
+                and call.args[0].keys and isinstance(call.args[0].keys[0], ast.Constant)
+                and call.args[0].keys[0].value == "error"
+            ):
+                offenders.append(f"{path.name}:{node.lineno}")
+    assert offenders == []
+
+
+def test_notices_never_change_an_array_result():
+    from rka.mcp.result import with_notices
+
+    notice = [{"event": "x"}]
+    assert with_notices('[{"id": "man_1"}]', notice) == '[{"id": "man_1"}]'
+    assert with_notices("42", notice) == "42"
+    assert json.loads(with_notices('{"id": "man_1"}', notice)) == {"id": "man_1", "notices": notice}
+    assert json.loads(with_notices('{"notices": [1]}', notice))["notices"] == [1, *notice]
+    assert with_notices('{"notices": "keep"}', notice) == '{"notices": "keep"}'
+    assert with_notices("Mission complete.", notice).endswith('notices: [{"event": "x"}]')
+
+
+async def test_process_paper_rejects_an_unknown_claim_type(backend):  # noqa: F811
+    ids = await seed(backend)
+    is_error, text = await raw_call(
+        "rka_execute", operation="process_paper", project_id=ids["prj"], lit_id=ids["lit"],
+        annotations=[{"passage": "A passage.", "claim_type": "opinion"}],
+    )
+    assert is_error and "claim_type must be one of" in text
+    async with backend["client"](ids["prj"]) as rest:
+        response = await rest.post("/api/literature/process-paper", json={
+            "lit_id": ids["lit"],
+            "annotations": [{"passage": "A passage.", "claim_type": "opinion"}],
+        })
+    assert response.status_code == 422, response.text

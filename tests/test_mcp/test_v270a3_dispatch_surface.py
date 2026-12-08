@@ -30,6 +30,7 @@ import json
 import os
 
 import pytest
+from tests.test_mcp.tool_errors import tool_error_body, tool_error_body_sync  # noqa: F401
 
 
 def _reimport_server(legacy_flag: str | None):
@@ -377,8 +378,7 @@ def test_describe_unknown_operation_returns_structured_error() -> None:
     {error, hint} JSON so the LLM caller can self-correct."""
     import asyncio
     server = _reimport_server("0")
-    out = asyncio.run(server.rka_describe(operation="not_a_real_op"))
-    data = json.loads(out)
+    data = tool_error_body_sync(server.rka_describe(operation="not_a_real_op"))
     assert data.get("error") == "unknown_operation", (
         f"rka_describe(<unknown>) should return unknown_operation; "
         f"got: {data}"

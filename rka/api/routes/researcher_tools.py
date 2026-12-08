@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
+from rka.models.claim import ClaimType
 from rka.models.freshness import ResolveStaleRequest
 
 from rka.services.researcher_tools import ResearcherToolsService
@@ -38,7 +39,8 @@ class MergeClustersRequest(BaseModel):
 class PaperAnnotation(BaseModel):
     passage: str
     note: str | None = None
-    claim_type: str
+    # An unknown type used to reach the database CHECK and surface as a 500.
+    claim_type: ClaimType
     confidence: float = 0.5
     cluster_id: str | None = None
 

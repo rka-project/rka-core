@@ -17,6 +17,7 @@ from typing import get_args
 import pytest
 
 import rka.mcp.server as server
+from tests.test_mcp.tool_errors import tool_error_body, tool_error_body_sync  # noqa: F401
 
 _SURFACE_SNIPPET = (
     "import json, rka.mcp.server as s;"
@@ -104,7 +105,7 @@ async def test_read_skill_returns_markdown_for_pi_role() -> None:
 
 
 async def test_read_skill_rejects_path_traversal() -> None:
-    payload = json.loads(await server.rka_read_skill("brain", "../pi/SKILL.md"))
+    payload = await tool_error_body(server.rka_read_skill("brain", "../pi/SKILL.md"))
     assert payload["error"] == "skill_file_unavailable"
 
 
@@ -136,7 +137,7 @@ async def test_package_reads_never_contact_api_or_fire_project_hooks(monkeypatch
 
 @pytest.mark.parametrize("reference", ["/etc/passwd", "../pi/SKILL.md", "._SKILL.md"])
 async def test_startup_read_rejects_unsafe_references(reference: str) -> None:
-    result = json.loads(await server.rka_read_skill("brain", reference))
+    result = await tool_error_body(server.rka_read_skill("brain", reference))
     assert result["error"] == "skill_file_unavailable"
 
 
@@ -150,9 +151,9 @@ async def test_startup_read_rejects_symlink_escape(tmp_path, monkeypatch) -> Non
     except OSError:
         pytest.skip("symlink creation unavailable")
     monkeypatch.setattr(server, "_SKILLS_DIR", root)
-    result = await server.rka_read_skill("brain", "outside.md")
-    assert json.loads(result)["error"] == "skill_file_unavailable"
-    assert "must not be returned" not in result
+    result = await tool_error_body(server.rka_read_skill("brain", "outside.md"))
+    assert result["error"] == "skill_file_unavailable"
+    assert "must not be returned" not in json.dumps(result)
 
 
 async def test_start_session_includes_checklist() -> None:

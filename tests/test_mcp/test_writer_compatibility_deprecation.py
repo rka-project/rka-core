@@ -36,14 +36,11 @@ async def test_deprecated_query_warns_and_carries_the_notice(monkeypatch) -> Non
         ctx=context,
     )
 
-    # A non-object result keeps its body; the notice follows on its own line,
-    # because most clients never show the log message to the model.
-    body, _, trailer = result.partition("\n\nnotices: ")
-    assert body == expected
-    [in_result] = json.loads(trailer)
+    # A JSON array is returned unchanged: wrapping it would break the frozen
+    # callers that parse it. The notice still goes out as a log message.
+    assert result == expected
     assert len(context.calls) == 1
     metadata = json.loads(context.calls[0])
-    assert in_result == metadata
     assert "deprecated" in metadata["message"]
     assert metadata["operation"] == "manuscript"
     assert metadata["owner"] == "rka-writer"

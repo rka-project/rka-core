@@ -25,19 +25,23 @@ def error_result(body: dict[str, Any]) -> ErrorResult:
 def with_notices(result: str, notices: list[dict[str, Any]]) -> str:
     """Attach machine-readable notices to a successful result.
 
-    A JSON object gains a ``notices`` key. Any other result (prose, a JSON
-    array) gets one trailing line ``notices: <json>`` so the body before it is
-    unchanged.
+    A JSON object gains a ``notices`` key (appended to an existing list). Prose
+    gets one trailing line ``notices: <json>``. A JSON array or scalar is
+    returned unchanged: wrapping it would break every caller that parses it,
+    and those results come from the frozen compatibility operations, whose
+    callers this notice must not break. An object whose ``notices`` key is not
+    a list is left alone for the same reason.
     """
     if not notices:
         return result
     try:
         body = json.loads(result)
     except (TypeError, ValueError):
-        body = None
-    if isinstance(body, dict):
-        body["notices"] = [*body.get("notices", []), *notices] if isinstance(
-            body.get("notices"), list
-        ) else notices
-        return json.dumps(body, indent=2)
-    return f"{result}\n\nnotices: {json.dumps(notices)}"
+        return f"{result}\n\nnotices: {json.dumps(notices)}"
+    if not isinstance(body, dict):
+        return result
+    existing = body.get("notices", [])
+    if not isinstance(existing, list):
+        return result
+    body["notices"] = [*existing, *notices]
+    return json.dumps(body, indent=2, ensure_ascii=False)

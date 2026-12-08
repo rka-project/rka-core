@@ -3197,7 +3197,8 @@ async def _dispatch_capabilities_typed(args: "BaseModel") -> str:  # type: ignor
     if not response.is_success:
         if isinstance(body, dict):
             body["connector"] = connector
-            return json.dumps(body, indent=2)
+            body.setdefault("error", "backend_error")
+            return error_result(body)
         return _err(
             "backend_error",
             "The Core backend rejected capability discovery.",
