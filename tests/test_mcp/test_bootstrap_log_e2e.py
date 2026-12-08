@@ -201,5 +201,6 @@ async def test_unsupported_content_type_is_rejected_even_for_a_logged_hash(host_
 async def test_rerun_that_creates_nothing_does_not_point_at_an_empty_review(host_inbox, db):
     _, inbox = host_inbox
     first = await bootstrap(inbox)
-    assert "rka_review_bootstrap" in first
-    assert "rka_review_bootstrap" not in await bootstrap(inbox)
+    # The review hint names the typed read (rka_review_bootstrap is not a tool).
+    assert "operation='bootstrap_review'" in first
+    assert "operation='bootstrap_review'" not in await bootstrap(inbox)

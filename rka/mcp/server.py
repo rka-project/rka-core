@@ -10,6 +10,7 @@ import asyncio
 import base64
 import hashlib
 import json
+import logging
 import os
 import re
 from dataclasses import dataclass, field
@@ -246,6 +247,16 @@ def _live_prompt_banner(role: str) -> str:
 # it does not affect the two startup reads or grant remote/write access.
 # The flag is read at import time.
 _SKILL_TOOLS_ALWAYS_ON = os.environ.get("RKA_SKILL_TOOLS", "0") == "1"
+
+# RKA_LEGACY_TOOLS was removed in Core 3.1 (ADR 0019). A deployment that
+# still sets it gets the five-tool surface; say so once, on stderr (stdout
+# is the MCP stdio channel), instead of ignoring it silently.
+if os.environ.get("RKA_LEGACY_TOOLS"):
+    logging.getLogger(__name__).warning(
+        "RKA_LEGACY_TOOLS is set but has no effect since RKA Core 3.1 "
+        "(ADR 0019, docs/adr/0019-retire-the-legacy-mcp-tool-surface-in-3.1.md): "
+        "the per-operation tools were removed; use rka_query / rka_execute."
+    )
 _SKILL_READ_ANNOTATIONS = ToolAnnotations(
     readOnlyHint=True,
     destructiveHint=False,
@@ -1218,7 +1229,7 @@ async def rka_present_decision(
             return error_result(
                 {
                     "error": "decision_already_selected",
-                    "message": "Decision already presented; use rka_supersede_decision to create a new decision with fresh options.",
+                    "message": "Decision already presented; use rka_execute(operation='supersede_decision') to create a new decision with fresh options.",
                 }
             )
         r = await c.get(f"/api/decisions/{decision_id}/options")
@@ -1227,7 +1238,7 @@ async def rka_present_decision(
             return error_result(
                 {
                     "error": "decision_already_presented",
-                    "message": "Decision already presented; use rka_supersede_decision to create a new decision with fresh options.",
+                    "message": "Decision already presented; use rka_execute(operation='supersede_decision') to create a new decision with fresh options.",
                 }
             )
 
@@ -1345,7 +1356,7 @@ async def rka_present_decision(
                 ]
             )
         lines.append(
-            "Call `rka_record_pi_selection(decision_id, selected_option_id=...)` "
+            "Call `rka_execute(operation='record_pi_selection', decision_id=..., selected_option_id=...)` "
             "to record the PI's choice, or with `override_rationale` for an "
             "escape-hatch response."
         )
@@ -2055,11 +2066,13 @@ async def rka_submit_report(
         summary = content
     elif summary is not None and content is not None and summary != content:
         raise ValueError(
-            "rka_submit_report: pass either `summary` or `content` "
+            "rka_execute(operation='submit_report'): pass either `summary` or `content` "
             "(additive alias), not both with different values"
         )
     if not summary:
-        raise ValueError("rka_submit_report: `summary` (or its alias `content`) is required")
+        raise ValueError(
+            "rka_execute(operation='submit_report'): `summary` (or its alias `content`) is required"
+        )
 
     body: dict = {
         # v2.6.1 — persist `summary` as a first-class field. Keep
@@ -2158,12 +2171,12 @@ async def rka_submit_checkpoint(
         description = content
     elif description is not None and content is not None and description != content:
         raise ValueError(
-            "rka_submit_checkpoint: pass either `description` or "
+            "rka_execute(operation='submit_checkpoint'): pass either `description` or "
             "`content` (additive alias), not both with different values"
         )
     if not description:
         raise ValueError(
-            "rka_submit_checkpoint: `description` (or its alias `content`) is required"
+            "rka_execute(operation='submit_checkpoint'): `description` (or its alias `content`) is required"
         )
 
     async with _client(project_id) as c:
@@ -2919,7 +2932,7 @@ async def rka_update_status(
         summary = content
     elif summary is not None and content is not None and summary != content:
         raise ValueError(
-            "rka_update_status: pass either `summary` or `content` "
+            "rka_execute(operation='update_status'): pass either `summary` or `content` "
             "(additive alias), not both with different values"
         )
 
@@ -3733,7 +3746,7 @@ async def rka_scan_workspace_tree(
     output_lines = _render(node)
     output_lines.append("")
     output_lines.append(
-        "Tip: pick a subdirectory and run rka_scan_workspace(folder_path='<subdir>') "
+        "Tip: pick a subdirectory and run rka_execute(operation='scan_workspace', folder_path='<subdir>') "
         "to classify its files for ingestion."
     )
     return "\n".join(output_lines)
@@ -3871,7 +3884,9 @@ async def rka_scan_workspace(
         for w in warnings[:10]:
             lines.append(f"  - {w}")
 
-    lines.append(f"\nTo ingest, run rka_bootstrap_workspace(folder_path='{folder_path}').")
+    lines.append(
+        f"\nTo ingest, run rka_execute(operation='bootstrap_workspace', folder_path='{folder_path}')."
+    )
     lines.append("Tip: use ignore_patterns=['*.json','*.csv','*.parquet'] to skip data files.")
     return "\n".join(lines)
 
@@ -4085,7 +4100,7 @@ async def rka_bootstrap_workspace(
 
     if not dry_run and total_created:
         lines.append(
-            f"\n💡 Run rka_review_bootstrap(scan_id='{manifest['scan_id']}') "
+            f"\n💡 Run rka_query(operation='bootstrap_review', id='{manifest['scan_id']}') "
             f"to get a summary for reorganization."
         )
 
@@ -6649,7 +6664,7 @@ async def rka_review_claims(
     elif action == "adjust":
         if confidence_override is None and evidence_status is None:
             raise ValueError(
-                "rka_review_claims: action='adjust' requires confidence_override "
+                "rka_execute(operation='review_claims'): action='adjust' requires confidence_override "
                 "and/or evidence_status"
             )
         payload = {}
@@ -6657,7 +6672,7 @@ async def rka_review_claims(
             payload["confidence"] = confidence_override
     else:
         raise ValueError(
-            f"rka_review_claims: unknown action {action!r}; use approve, reject or adjust"
+            f"rka_execute(operation='review_claims'): unknown action {action!r}; use approve, reject or adjust"
         )
     if evidence_status is not None:
         payload["evidence_status"] = evidence_status
@@ -6702,16 +6717,18 @@ def _normalize_claim_actions(
         for entry in claim_actions:
             if not isinstance(entry, dict) or set(entry) != {"id", "action"}:
                 raise ValueError(
-                    "rka_resolve_contradiction: each claim_actions entry must be "
+                    "rka_execute(operation='resolve_contradiction'): each claim_actions entry must be "
                     '{"id": "clm_...", "action": "reject" | "keep" | "reframe"}'
                 )
             pairs.append((entry["id"], entry["action"]))
     for claim_id, action in pairs:
         if not isinstance(claim_id, str) or not claim_id.strip():
-            raise ValueError("rka_resolve_contradiction: claim_actions id must be a claim ID")
+            raise ValueError(
+                "rka_execute(operation='resolve_contradiction'): claim_actions id must be a claim ID"
+            )
         if action not in _CLAIM_ACTION_RESULT:
             raise ValueError(
-                f"rka_resolve_contradiction: unknown action {action!r} for {claim_id}; "
+                f"rka_execute(operation='resolve_contradiction'): unknown action {action!r} for {claim_id}; "
                 "use reject, keep or reframe"
             )
     return pairs
@@ -7170,7 +7187,7 @@ async def rka_orphan_supersedes(*, project_id: str) -> str:
             lines.append(f"     chose: {row['chosen'][:100]}")
     lines.append(
         "\nEach needs a human to name its replacement — the record carries no "
-        "automatic pointer. Then call rka_link_supersession."
+        "automatic pointer. Then call rka_execute(operation='link_supersession')."
     )
     return "\n".join(lines)
 
@@ -7392,7 +7409,7 @@ async def rka_detect_contradictions(
             f'  {icon} {sim:.2f} — {c["claim_id"]} [{c["claim_type"]}] "{c["content"]}"{cluster_str}'
         )
     lines.append(
-        "Brain: review these candidates and use rka_flag_stale if any are genuine contradictions."
+        "Brain: review these candidates and use rka_execute(operation='flag_stale') if any are genuine contradictions."
     )
     return "\n".join(lines)
 
@@ -8583,7 +8600,7 @@ Before closing a conversation:
 ## Key Principles
 
 - **One decision at a time**: record decisions as you make them, not in bulk at the end
-- **Tag consistently**: use the project's established tags (check `rka_get_context` for existing tags)
+- **Tag consistently**: use the project's established tags (the `context` read shows existing tags)
 - **Confidence levels**: use `hypothesis` → `tested` → `verified` as evidence accumulates
 - **Importance**: mark only genuinely critical items as `critical`; keep `high` for important-but-not-urgent
 """

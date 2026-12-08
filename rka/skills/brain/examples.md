@@ -2,7 +2,7 @@
 
 Concrete examples for the discipline patterns in `SKILL.md`. Each example contrasts the WRONG shape with the CORRECT one so the right move is obvious at a glance.
 
-> **v2.7.0 dispatch translation.** Legacy tool names below (`rka_add_note`, `rka_add_decision`, `rka_create_mission`, `rka_search`, `rka_set_project`, etc.) are synonyms for `rka_execute(args={"operation": ...})` / `rka_query(args={"operation": ...})` under the v2.7.0+ typed-arg surface. The discipline (`source="pi"` + `verbatim_input`, `related_journal=[...]` on decisions, etc.) carries over verbatim — only the call shape changes. See `SKILL.md` for full mapping; `rka_describe(operation="<name>")` for per-operation signatures. The `rka_set_project` example below is now a deprecated no-op (v2.6 removed it); replace with stating the project_id at conversation start and threading it as `"project_id"` on every operation.
+> **v2.7.0 dispatch translation.** Legacy tool names below (`rka_add_note`, `rka_add_decision`, `rka_create_mission`, `rka_search`, etc.) are synonyms for `rka_execute(args={"operation": ...})` / `rka_query(args={"operation": ...})` under the v2.7.0+ typed-arg surface. The discipline (`source="pi"` + `verbatim_input`, `related_journal=[...]` on decisions, etc.) carries over verbatim — only the call shape changes. See `SKILL.md` for full mapping; `rka_describe(operation="<name>")` for per-operation signatures. There is no set-project call: state the project_id at conversation start and thread it as `"project_id"` on every operation.
 
 ---
 
@@ -103,7 +103,7 @@ The session-start protocol runs silently; the greeting to the user should feel n
 
 **WRONG:**
 
-> I'm now going to run `rka_set_project`, then `rka_get_changelog`, then `rka_get_pending_maintenance`, then process 3 decisions without justified_by links, then…
+> I'm now going to pin the project, then run `rka_get_changelog`, then `rka_get_pending_maintenance`, then process 3 decisions without justified_by links, then…
 
 The PI does not need narration of graph bookkeeping. Tool-call narration is noise.
 

@@ -9,11 +9,13 @@ a workflow. The reviewable baselines are checked into
 ## Stable, preview, and compatibility surfaces
 
 The initial `rka-rest/v1` baseline contains 133 stable Core operations. The
-initial `rka-mcp/v1` baseline contains 81 stable typed operations behind the
-typed dispatch tools `rka_query`, `rka_execute` and `rka_describe`.
+initial `rka-mcp/v1` baseline contained 81 stable typed operations behind five
+transport tools: `rka_query`, `rka_execute`, `rka_describe`, `rka_load_tools`
+and `rka_help`. The package-only skill reads were added to it later, making
+seven.
 
-The snapshot describes the default stdio profile, which has five transport
-tools: the three dispatch tools plus the package-only skill reads
+Since Core 3.1 the snapshot describes a default stdio profile with five
+transport tools: the three dispatch tools plus the package-only skill reads
 `rka_list_skills` and `rka_read_skill`. The optional `rka_start_session`
 helper is disabled while the snapshot is generated and remains outside
 `rka-mcp/v1`. Before Core 3.1 the snapshot also froze the transport schemas of
@@ -91,7 +93,7 @@ legacy MCP tool surface in Core 3.1. This is a deliberate change to
   `rka_ask` and `rka_list_tools`.
 - The per-operation handlers behind `rka_query` / `rka_execute` are no longer
   loadable as separate tools. The old names are mapped to typed operations in
-  [`USER_MANUAL.md`](USER_MANUAL.md#chapter-16-mcp-tools-quick-reference).
+  [`USER_MANUAL.md`](USER_MANUAL.md#removed-per-operation-tool-names-core-31).
   Semantic Scholar and arXiv search, which had no typed operation, gained the
   preview operations `search_semantic_scholar` and `search_arxiv` under
   `rka_execute`. `rka_export`, `rka_generate_claude_md` and the no-op

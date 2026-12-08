@@ -159,3 +159,37 @@ async def test_start_session_includes_checklist() -> None:
     assert "# PI Skill" in text
     assert "# ChatGPT Connector Session Checklist" in text
     assert '"project_id": "prj_test"' in text
+
+
+@pytest.mark.parametrize("value", ["1", "0"])
+def test_removed_legacy_flag_warns_on_stderr_only(value: str) -> None:
+    """A deployment that still sets RKA_LEGACY_TOOLS is told it does nothing.
+
+    The warning goes to stderr: stdout is the MCP stdio channel, and any
+    byte written there at import would corrupt the protocol stream.
+    """
+    env = {k: v for k, v in os.environ.items() if k not in ("RKA_LEGACY_TOOLS", "RKA_SKILL_TOOLS")}
+    env["RKA_LEGACY_TOOLS"] = value
+    out = subprocess.run(
+        [sys.executable, "-c", "import rka.mcp.server"],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert out.stdout == ""
+    assert out.stderr.count("RKA_LEGACY_TOOLS is set but has no effect") == 1
+    assert "ADR 0019" in out.stderr
+
+
+def test_no_legacy_warning_when_the_flag_is_unset() -> None:
+    env = {k: v for k, v in os.environ.items() if k != "RKA_LEGACY_TOOLS"}
+    out = subprocess.run(
+        [sys.executable, "-c", "import rka.mcp.server"],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert out.stdout == ""
+    assert "RKA_LEGACY_TOOLS" not in out.stderr

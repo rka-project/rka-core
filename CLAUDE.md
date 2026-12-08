@@ -20,7 +20,7 @@ When working here you are modifying the tool itself, not using it for research.
 
 - **Actor values**: `brain | executor | pi | llm | web_ui | system` — enforced by DB CHECK constraint
 - **ID prefix**: `jrn_` journal, `lit_` literature, `dec_` decision, `mis_` mission, `clm_` claim, `ecl_` evidence cluster, `chk_` checkpoint, `prj_` project, `lnk_` entity link, `scn_` scan
-- **MCP tools**: all prefixed `rka_`, defined in `server.py` via `@mcp.tool()`
+- **MCP tools and handlers**: functions in `server.py` decorated with `@tool(...)` are recorded in `_TOOL_REGISTRY`; only those with `startup=True` (the five startup tools, plus `rka_start_session` with `RKA_SKILL_TOOLS=1`) are MCP tools. Every other `rka_*` function is an internal handler that a typed `rka_query` / `rka_execute` operation reaches; `tests/test_mcp/test_handler_reachability.py` fails on a handler no operation reaches. Do not tell callers to use a handler name; use `rka_execute(operation='...')`.
 - **MCP prompts**: defined at end of `server.py` via `@mcp.prompt()`
 - **API routes**: thin adapters only — no business logic, always delegate to service layer
 - **Tests**: Core is `python -m pytest --strict-markers -m "not writer and not agentic"`; see [`docs/CORE_PROFILE.md`](docs/CORE_PROFILE.md)

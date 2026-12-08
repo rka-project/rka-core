@@ -20,7 +20,6 @@ Procedural reference for the Brain skill. Each section is a self-contained workf
 > | `rka_check_freshness()` | `rka_query(args={"operation": "freshness", "project_id": <pinned>})` |
 > | `rka_flag_stale(..., propagate=true)` | `rka_execute(args={"operation": "flag_stale", "project_id": <pinned>, "propagate": True, ...})` |
 > | `rka_detect_contradictions(...)` | `rka_query(args={"operation": "contradictions", "project_id": <pinned>, "id": "clm_..."})` |
-> | `rka_set_project(...)` | Deprecated no-op; `project_id` is now passed as a required field on every operation. |
 >
 > Full per-operation signature lookup: `rka_describe(operation="<name>")`. Index of operations: `rka_describe(operation="")`.
 
@@ -31,7 +30,7 @@ Procedural reference for the Brain skill. Each section is a self-contained workf
 The `SKILL.md` body lists the 6-step checklist. Here is the expanded worked example.
 
 ```
-Brain: rka_set_project("prj_01KKQM9JFG67GT5FGWTAHD9YE4")
+Brain: (project pinned at conversation start: prj_01KKQM9JFG67GT5FGWTAHD9YE4)
 Brain: rka_get_status()
   → Phase: design, 31 decisions, 145 entries, 5 missions
 Brain: rka_get_changelog(since="2026-04-10")
@@ -635,7 +634,7 @@ The hook system (`dec_01KPJXN5QJ029FC93EK2WRNDFJ`) lets the Brain register notif
 
 After hooks fire on the first tool call per project per session, `hook_triggered` events accumulate in the change ledger. Best practice: at session start, after `rka_get_pending_maintenance`, also call `changes_since` from the cursor you saved last session, pick out the `hook_trigger` rows and surface a digest to the PI. Save the returned cursor: the ledger is append-only, so the cursor, not a clear call, marks what has been processed. The old `brain_notifications` queue is no longer written.
 
-(Legacy note: pre-v2.6, calling `rka_set_project` cleared the session-start fired marker for the new project. v2.6 removed the per-process active-project concept; the fired-marker is now keyed off the `project_id` field passed on each operation.)
+(Legacy note: pre-v2.6, selecting a project with the old set-project tool cleared the session-start fired marker for the new project. v2.6 removed the per-process active-project concept; the fired-marker is now keyed off the `project_id` field passed on each operation.)
 
 ### Periodic hooks
 
