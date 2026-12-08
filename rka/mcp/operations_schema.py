@@ -102,6 +102,7 @@ _ENUMS = {
         "operational",
     ],
     "lit_status": ["to_read", "reading", "read", "cited", "excluded"],
+    "arxiv_sort": ["relevance", "lastUpdatedDate", "submittedDate"],
     "lit_added_by": ["brain", "executor", "pi", "import", "web_ui"],
     "mission_status": [
         "pending",
@@ -2946,6 +2947,97 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
             "link_literature_to_zotero",
         ],
         "notes": "At least one of `title` or `doi` is required.",
+    },
+    "search_semantic_scholar": {
+        "operation": "search_semantic_scholar",
+        "tool": "rka_execute",
+        "category": "literature",
+        "role_tag": "ANY",
+        "summary": (
+            "Search Semantic Scholar for papers; with `add_to_library` also "
+            "records them as literature (`record_literature` adds one you already know)."
+        ),
+        "signature": (
+            "rka_execute(operation='search_semantic_scholar', *, project_id, "
+            "query, limit=10, year_min=None, fields_of_study=None, "
+            "add_to_library=False, import_top_n=None)"
+        ),
+        "required_fields": ["project_id", "query"],
+        "optional_fields": [
+            "limit",
+            "year_min",
+            "fields_of_study",
+            "add_to_library",
+            "import_top_n",
+        ],
+        "enums": {},
+        "examples": [
+            {
+                "description": "List recent papers without importing them.",
+                "call": {
+                    "operation": "search_semantic_scholar",
+                    "project_id": "prj_01ABC...",
+                    "query": "retrieval augmented generation latency",
+                    "limit": 5,
+                    "year_min": 2023,
+                    "fields_of_study": ["Computer Science"],
+                },
+            },
+        ],
+        "related_operations": ["search_arxiv", "record_literature", "literature"],
+        "notes": (
+            "Calls the public Semantic Scholar API from the MCP process; it "
+            "needs outbound network access, and `SEMANTIC_SCHOLAR_API_KEY` raises "
+            "the rate limit. Without `add_to_library` nothing is written. With "
+            "it, each listed paper (or the first `import_top_n`) is added as a "
+            "literature entry with `added_by='import'`."
+        ),
+    },
+    "search_arxiv": {
+        "operation": "search_arxiv",
+        "tool": "rka_execute",
+        "category": "literature",
+        "role_tag": "ANY",
+        "summary": (
+            "Search arXiv for preprints; with `add_to_library` also records "
+            "them as literature (`record_literature` adds one you already know)."
+        ),
+        "signature": (
+            "rka_execute(operation='search_arxiv', *, project_id, query, "
+            "limit=10, year_min=None, sort_by='relevance', "
+            "add_to_library=False, import_top_n=None)"
+        ),
+        "required_fields": ["project_id", "query"],
+        "optional_fields": [
+            "limit",
+            "year_min",
+            "sort_by",
+            "add_to_library",
+            "import_top_n",
+        ],
+        "enums": _e("arxiv_sort"),
+        "examples": [
+            {
+                "description": "Add the two newest matching preprints to the library.",
+                "call": {
+                    "operation": "search_arxiv",
+                    "project_id": "prj_01ABC...",
+                    "query": "ti:transformer AND abs:latency",
+                    "limit": 10,
+                    "sort_by": "submittedDate",
+                    "add_to_library": True,
+                    "import_top_n": 2,
+                },
+            },
+        ],
+        "related_operations": ["search_semantic_scholar", "record_literature", "literature"],
+        "notes": (
+            "Calls the public arXiv API from the MCP process; it needs outbound "
+            "network access. `query` accepts arXiv query syntax (`au:`, `ti:`, "
+            "`abs:`). Without `add_to_library` nothing is written. With it, each "
+            "listed paper (or the first `import_top_n`) is added as a literature "
+            "entry with `added_by='import'`."
+        ),
     },
     "update_literature": {
         "operation": "update_literature",
@@ -6585,6 +6677,8 @@ TEXT_RESULT_OPERATIONS: frozenset[str] = frozenset(
         "review_queue",
         "scan_workspace",
         "search",
+        "search_arxiv",
+        "search_semantic_scholar",
         "split_cluster",
         "staleness_impact",
         "status",
@@ -6650,6 +6744,8 @@ PREVIEW_OPERATIONS: frozenset[str] = frozenset(
         # new in this release; usage-readiness applies until it has been used
         "portfolio_overview",
         "claim_verification_pack",
+        "search_semantic_scholar",
+        "search_arxiv",
         # v2.4.0 removed the LLM path; this is a stub until it is re-wired
         "generate_summary",
     }

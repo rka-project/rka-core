@@ -107,20 +107,21 @@ def test_mcp_v1_surface_and_dispositions_are_locked() -> None:
     assert snapshot["operation_counts"] == {
         "ownership": {
             "agentic-unsupported": 5,
-            "core": 115,
+            "core": 117,
             "core-legacy": 1,
             "writer-compatibility": 43,
         },
         # Stable is unchanged; record_execution_audit, execution_audits,
+        # search_semantic_scholar, search_arxiv,
         # portfolio_overview and claim_verification_pack are preview.
-        "core_maturity": {"preview": 26, "stable": 89},
+        "core_maturity": {"preview": 28, "stable": 89},
     }
     assert len(snapshot["operations"]) == 89
     assert "note_write_receipt" in snapshot["operations"]
     assert {"resolve_stale", "record_directive_dependency"} <= set(snapshot["operations"])
     assert {"correct_note_attribution", "note_attribution_history"} <= set(snapshot["operations"])
     assert tuple(snapshot["transport_tools"]) == tuple(sorted(MCP_TRANSPORT_TOOLS))
-    assert len(OPERATIONS_SCHEMA) == 164
+    assert len(OPERATIONS_SCHEMA) == 166
     assert len(WRITER_COMPATIBILITY_OPERATIONS) == 43
     assert len(AGENTIC_MCP_OPERATIONS) == 5
     assert len(CORE_LEGACY_MCP_OPERATIONS) == 1

@@ -1,8 +1,6 @@
 # Semantic Scholar — `SEMANTIC_SCHOLAR_API_KEY`
 
-The RKA MCP server's Semantic Scholar search handler (`rka_search_semantic_scholar`) can call Semantic Scholar anonymously (rate-limited: 100 req per 5 min, shared globally), or with an API key (rate-limited: 1 req/sec per key — much more usable for batch lookups). The key is free; the user requests it via a form.
-
-Since Core 3.1 (ADR 0019) no `rka_query` / `rka_execute` operation reaches that handler, so an MCP client does not use this key. Configure it only for a caller that runs the handler directly.
+The RKA MCP server's Semantic Scholar search — the `rka_execute` operation `search_semantic_scholar` — can call Semantic Scholar anonymously (rate-limited: 100 req per 5 min, shared globally), or with an API key (rate-limited: 1 req/sec per key — much more usable for batch lookups). The key is free; the user requests it via a form.
 
 ## What you need
 

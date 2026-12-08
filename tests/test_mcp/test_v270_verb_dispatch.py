@@ -1290,12 +1290,3 @@ async def test_dispatch_session_digest_requires_project_id(
     parsed = json.loads(out)
     assert parsed["error"] == "missing_field"
     assert "project_id" in parsed["message"]
-
-
-async def test_dispatch_session_generate_claude_md_requires_project_id(
-    recorder: _Recorder,
-) -> None:
-    out = await verb_dispatch.dispatch_session("generate_claude_md")
-    parsed = json.loads(out)
-    assert parsed["error"] == "missing_field"
-    assert "project_id" in parsed["message"]

@@ -94,8 +94,6 @@ _UNSCOPED_TOOLS_ALLOWLIST: frozenset[str] = frozenset(
         "rka_portfolio_overview",
         # Project-creation tool — no project_id YET (creates one).
         "rka_create_project",
-        # Deprecated no-op in v2.6+ — preserved for backwards-compat error message.
-        "rka_set_project",
         # Global changelog read — not project-scoped at the REST layer.
         "rka_get_changelog",
         # v2.7.0a3 — rka_query dispatches between scoped (most reads) and

@@ -21,23 +21,42 @@ All notable changes to RKA are documented here. Format loosely follows
     `rka_record_literature`, `rka_mission`, `rka_checkpoint`, `rka_review`
     and `rka_session`, and `rka_ask` and `rka_list_tools`;
   - the untyped bodies of `rka_query` and `rka_execute` kept for
-    `RKA_LEGACY_TOOLS=1`.
+    `RKA_LEGACY_TOOLS=1`;
+  - the handlers `rka_export`, `rka_generate_claude_md` and the no-op
+    `rka_set_project`, which no typed operation reached, with their
+    `dispatch_session` branches. `rka_export` only reformatted the
+    `status`, `decision_tree`, `graph_mermaid` and `literature` reads; a
+    whole project exports as a knowledge pack over REST
+    (`GET /api/projects/export`), and CLAUDE.md generation remains on REST
+    (`GET /api/generate-claude-md`).
 
   A caller that loads per-operation tools with `rka_load_tools`, calls a
   removed tool, or starts the server with `RKA_LEGACY_TOOLS=1` must move to
   `rka_query` / `rka_execute`; the old names are mapped to operations in
-  `docs/USER_MANUAL.md`. No typed operation is removed, renamed or changed.
-  The frozen Writer and shelved Agentic operations remain reachable over MCP
-  with `RKA_COMPAT_OPERATIONS=1`; REST is unchanged. Five handlers that no
-  typed operation reaches are no longer reachable over MCP: Semantic Scholar
-  and arXiv search, `rka_export` and `rka_generate_claude_md` (both still on
-  REST), and the no-op `rka_set_project`. The earlier removal criterion, a
+  `docs/USER_MANUAL.md`. No typed operation is removed, renamed or changed;
+  Semantic Scholar and arXiv search, which had no typed operation, gain one
+  (see Added). The frozen Writer and shelved Agentic operations remain
+  reachable over MCP with `RKA_COMPAT_OPERATIONS=1`; REST is unchanged. Every
+  remaining handler is a startup tool or reached by a typed operation, and
+  `tests/test_mcp/test_handler_reachability.py` keeps it so. The earlier removal criterion, a
   call rate measured by the shelved orchestrator, could not be met; the
   criterion is now this version. Frozen Writer code is inventoried in
   `docs/WRITER_COMPATIBILITY_INVENTORY.md` and is not affected.
 
 ### Added
 
+- `search_semantic_scholar` and `search_arxiv` (`rka_execute`, category
+  `literature`): search Semantic Scholar or arXiv from the MCP server and,
+  with `add_to_library` (optionally `import_top_n`), add the results as
+  literature entries. They call the existing search handlers, which before
+  3.1 were reachable only by loading them with `rka_load_tools`; removing
+  that path (ADR 0019) would otherwise have left literature search without
+  an MCP path. Every field is validated by the typed model and reaches the
+  handler: `fields_of_study`, accepted and ignored by the old tool, is now
+  sent to Semantic Scholar, and `limit` is 1-50 (the handler capped it at 50).
+  A failed search is now a tool error (`literature_search_failed`) instead of
+  a successful result reading "search failed". Both need outbound network
+  access from the MCP process. Preview.
 - `claim_verification_pack` (`POST /api/graph/claim-verification-pack`): one
   read-only call that returns what is needed to check claims against the
   record. Select by claim, cluster, research question or short search queries.

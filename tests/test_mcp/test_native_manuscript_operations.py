@@ -12,6 +12,7 @@ from rka.mcp import server
 from rka.mcp.operation_args import ExecuteArgsUnion, QueryArgsUnion
 from rka.mcp.operations_schema import OPERATIONS_SCHEMA
 from rka.mcp.verb_dispatch import EXECUTE_OPERATIONS, _QUERY_DISPATCH
+from tests.test_mcp.tool_errors import tool_error_body
 
 
 QUERY_OPERATIONS = {
@@ -191,7 +192,9 @@ async def test_typed_spine_direct_mutation_is_deprecated_without_network(request
         },
     }
     parsed = TypeAdapter(ExecuteArgsUnion).validate_python(payload)
-    result = json.loads(await server._dispatch_execute_typed(parsed))
+    # Since #256 a handler-level failure is raised as a tool error
+    # (isError=true) carrying the same JSON body.
+    result = await tool_error_body(server._dispatch_execute_typed(parsed))
 
     assert result["error"] == "deprecated_operation"
     assert result["replacement_operations"] == [

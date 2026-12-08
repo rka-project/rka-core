@@ -1039,7 +1039,7 @@ The PI's Claude Desktop session has **three superimposed capability layers** whe
 | Layer | Tools | Purpose |
 |---|---|---|
 | **Orchestrator (agentic)** | `orchestrator_run_start`, `orchestrator_onboard_start`, `orchestrator_inbox`, `orchestrator_accept`, ... | Drive structured LangGraph workflows |
-| **RKA core (main)** | `rka_query` / `rka_execute` dispatchers — literature operations include `record_literature`, `enrich_doi`, `import_bibtex`, `ingest_document`, `link_literature_to_zotero`, …; RKA has no external literature search operation since Core 3.1 | Ad-hoc literature work, journal entries, claims |
+| **RKA core (main)** | `rka_query` / `rka_execute` dispatchers — literature operations include `record_literature`, `enrich_doi`, `import_bibtex`, `ingest_document`, `link_literature_to_zotero`, …; arXiv / Semantic Scholar search are the `search_arxiv` / `search_semantic_scholar` operations | Ad-hoc literature work, journal entries, claims |
 | **Claude Desktop native** | Web search, Deep Research (Max tier), Projects, Artifacts | Open-ended exploration |
 
 Practical pattern: use Claude Desktop's Deep Research for broad exploration. When you find a paper worth keeping, call `rka_execute(operation="record_literature", doi="...", project_id="prj_…")` to land it in the RKA project's knowledge base, then `rka_execute(operation="enrich_doi", lit_id="lit_…", project_id="prj_…")` to fill in metadata from the DOI. When the exploration coalesces into a defined mission, `orchestrator_run_start` invokes the structured workflow — the Brain reads everything you ad-hoc-ingested as context.

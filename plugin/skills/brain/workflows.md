@@ -413,6 +413,23 @@ rka_merge_clusters(
 
 Use `rka_get(ecl_...)` to inspect inline claims before deciding how to split.
 
+## Literature Search
+
+To find papers, search Semantic Scholar or arXiv through the typed dispatch.
+Nothing is recorded unless you ask for it:
+
+```python
+rka_execute(args={"operation": "search_semantic_scholar", "project_id": "prj_...",
+                  "query": "retrieval augmented generation latency", "year_min": 2023})
+rka_execute(args={"operation": "search_arxiv", "project_id": "prj_...",
+                  "query": "ti:transformer AND abs:latency", "sort_by": "submittedDate",
+                  "add_to_library": True, "import_top_n": 2})
+```
+
+`add_to_library` records the listed papers (or the first `import_top_n`) as
+literature entries; link each to the research question it informs afterwards.
+Both need outbound network access from the MCP server.
+
 ## Literature Reading Workflow
 
 When processing a paper, use `rka_process_paper` instead of manually creating notes + extracting claims. One call captures all annotations as structured claims:

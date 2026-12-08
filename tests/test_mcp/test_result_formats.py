@@ -222,12 +222,24 @@ NOT_EXERCISED = {
     "triage_interpretation_candidate",
 }
 
+# Declared, and never called here: each contacts a public third-party API
+# from the MCP process (Semantic Scholar, arXiv), and a test must not depend
+# on the network or send queries to it. Their format was read from the
+# handler and is checked with a mocked transport in
+# tests/test_mcp/test_literature_search_operations.py.
+NEEDS_NETWORK = {
+    "search_arxiv",
+    "search_semantic_scholar",
+}
+
 
 async def survey(backend, folder: str) -> dict[str, tuple[str, str]]:  # noqa: F811
     """operation -> (observed format or 'error', start of the result)."""
     ids = await seed(backend)
     found: dict[str, tuple[str, str]] = {}
     for operation in CORE:
+        if operation in NEEDS_NETWORK:
+            continue
         tool = OPERATIONS_SCHEMA[operation]["tool"]
         is_error, text = await raw_call(tool, **arguments(operation, ids, folder))
         found[operation] = ("error" if is_error else observed_format(text), text[:160])

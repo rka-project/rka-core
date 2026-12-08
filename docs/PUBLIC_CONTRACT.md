@@ -20,7 +20,7 @@ helper is disabled while the snapshot is generated and remains outside
 `rka_load_tools` and `rka_help`; see [Removed in 3.1](#removed-in-31).
 
 Product ownership and usage readiness are different dimensions. The current
-runtime also exposes 33 REST and 26 MCP Core-owned preview operations. They are
+runtime also exposes 33 REST and 28 MCP Core-owned preview operations. They are
 listed in each snapshot so their boundary cannot drift silently, but they do
 not receive the v1 stability promise. Frozen Writer operations, shelved
 Agentic operations, and Core-legacy summary/session operations are likewise
@@ -92,15 +92,21 @@ legacy MCP tool surface in Core 3.1. This is a deliberate change to
 - The per-operation handlers behind `rka_query` / `rka_execute` are no longer
   loadable as separate tools. The old names are mapped to typed operations in
   [`USER_MANUAL.md`](USER_MANUAL.md#chapter-16-mcp-tools-quick-reference).
-  Five handlers have no typed operation and are therefore no longer reachable
-  over MCP: `rka_search_semantic_scholar`, `rka_search_arxiv`, `rka_export`,
-  `rka_generate_claude_md` and the no-op `rka_set_project`. Export and
-  CLAUDE.md generation remain available over REST (`GET /api/export`,
-  `GET /api/generate-claude-md`).
+  Semantic Scholar and arXiv search, which had no typed operation, gained the
+  preview operations `search_semantic_scholar` and `search_arxiv` under
+  `rka_execute`. `rka_export`, `rka_generate_claude_md` and the no-op
+  `rka_set_project` were removed without an MCP replacement: export only
+  reformatted the `status`, `decision_tree`, `graph_mermaid` and `literature`
+  reads, a whole project exports as a knowledge pack over REST
+  (`GET /api/projects/export`), and CLAUDE.md generation remains on REST
+  (`GET /api/generate-claude-md`). Every handler that remains is a startup
+  tool or reached by a typed operation, and a test keeps it so. See the
+  correction in ADR 0019.
 - With `rka_load_tools` gone, the frozen Writer and shelved Agentic operations
   are reachable over MCP only with `RKA_COMPAT_OPERATIONS=1`.
 
-No typed operation of `rka_query` or `rka_execute` was removed or renamed.
+No typed operation of `rka_query` or `rka_execute` was removed or renamed;
+two were added (above).
 Frozen Writer operations are not affected; see
 [`WRITER_COMPATIBILITY_INVENTORY.md`](WRITER_COMPATIBILITY_INVENTORY.md).
 

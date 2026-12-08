@@ -2765,64 +2765,6 @@ async def rka_list_projects() -> str:
 
 
 @tool(category="core")
-async def rka_set_project(project_id: str) -> str:
-    """**DEPRECATED in v2.6.** This tool no longer sets server-side state.
-
-    Pre-v2.6: this set a per-process `_session.project_id` which was the
-    silent default for every tool call. The default-fallback was the
-    source of a persistent failure mode: when the MCP stdio process
-    restarted (Docker rebuild, `uv tool install --force`, Claude Desktop
-    relaunch), session state was lost and subsequent writes silently
-    landed in `proj_default`.
-
-    v2.6+: every project-scoped tool takes `project_id` as a required
-    kwarg-only parameter. The LLM/caller passes the project explicitly
-    on every call — no shared session state, no silent fallback, no
-    failure mode.
-
-    This tool remains as a deprecated no-op so existing call sites get
-    a clear warning instead of a missing-tool error. It validates that
-    the requested project exists (helpful pre-flight check) and returns
-    a deprecation notice. **Pass `project_id` to every subsequent tool
-    call.**
-
-    Args:
-        project_id: Project ID to verify exists.
-    """
-    async with _client() as c:
-        r = await c.get("/api/projects")
-        _raise_with_detail(r)
-        projects = r.json()
-
-    resolved_id = None
-    for p in projects:
-        if p["id"] == project_id:
-            resolved_id = p["id"]
-            break
-    if resolved_id is None:
-        for p in projects:
-            if p["name"].lower() == project_id.lower():
-                resolved_id = p["id"]
-                break
-
-    if resolved_id is None:
-        available = "\n".join(f"  - `{p['id']}`: {p['name']}" for p in projects)
-        return (
-            f"**Deprecation notice:** rka_set_project is a no-op in v2.6+. "
-            f"Pass `project_id` to every tool call explicitly.\n\n"
-            f"Additionally, project '{project_id}' was not found. Available:\n{available}"
-        )
-
-    return (
-        f"**Deprecation notice:** rka_set_project is a no-op in v2.6+.\n\n"
-        f'Project `{resolved_id}` exists. Pass `project_id="{resolved_id}"` '
-        f"to every subsequent rka_* tool call explicitly. There is no longer "
-        f"an 'active project' concept at the MCP layer — each call is "
-        f"project-scoped via its required `project_id` kwarg."
-    )
-
-
-@tool(category="core")
 async def rka_create_project(
     name: str,
     description: str | None = None,
@@ -3188,53 +3130,6 @@ async def rka_ingest_document(
 
 
 # ============================================================
-# Export
-# ============================================================
-
-
-@tool(category="session")
-async def rka_export(format: str = "markdown", scope: str = "state", *, project_id: str) -> str:
-    """Export research data.
-
-    Args:
-        format: markdown | json | mermaid (mermaid only for decisions scope)
-        scope: state | decisions | literature | full
-    """
-    async with _client(project_id) as c:
-        if scope == "state":
-            r = await c.get("/api/status")
-            _raise_with_detail(r)
-            if format == "json":
-                return json.dumps(r.json(), indent=2)
-            s = r.json()
-            return f"# {s['project_name']}\n\nPhase: {s.get('current_phase')}\n\n{s.get('summary', '')}"
-
-        elif scope == "decisions":
-            if format == "mermaid":
-                r = await c.get("/api/decisions/mermaid")
-                _raise_with_detail(r)
-                return r.json().get("mermaid", "")
-            r = await c.get("/api/decisions/tree")
-            _raise_with_detail(r)
-            return json.dumps(r.json(), indent=2)
-
-        elif scope == "literature":
-            r = await c.get("/api/literature", params={"limit": 200})
-            _raise_with_detail(r)
-            if format == "json":
-                return json.dumps(r.json(), indent=2)
-            entries = r.json()
-            lines = []
-            for e in entries:
-                authors = ", ".join(e.get("authors") or [])
-                lines.append(f"- [{e['status']}] {e['title']} ({authors}, {e.get('year', '?')})")
-            return "\n".join(lines)
-
-        else:
-            return "Export scope 'full' not yet implemented. Use state/decisions/literature."
-
-
-# ============================================================
 # Phase 2: Context, Summarization, Eviction
 # ============================================================
 
@@ -3377,7 +3272,8 @@ async def rka_search_semantic_scholar(
         query: Search query
         limit: Max results (default: 10)
         year_min: Minimum publication year filter
-        fields_of_study: Filter by field (e.g. ["Computer Science"])
+        fields_of_study: Filter by field (e.g. ["Computer Science"]); sent as
+            Semantic Scholar's ``fieldsOfStudy``.
         add_to_library: If true, automatically add results to RKA literature
         import_top_n: When add_to_library=True, import only the first N
             results. None = import all returned. Ignored when
@@ -3390,6 +3286,10 @@ async def rka_search_semantic_scholar(
     params["fields"] = fields
     if year_min:
         params["year"] = f"{year_min}-"
+    if fields_of_study:
+        # Semantic Scholar takes a comma-separated list. Until 3.1 this
+        # argument was accepted and silently ignored.
+        params["fieldsOfStudy"] = ",".join(fields_of_study)
 
     import os
 
@@ -3407,7 +3307,14 @@ async def rka_search_semantic_scholar(
             _raise_with_detail(r)
             data = r.json()
     except Exception as exc:
-        return f"Semantic Scholar search failed: {exc}"
+        # A failed search is a tool error, not a result (#183).
+        return error_result(
+            {
+                "error": "literature_search_failed",
+                "source": "semantic_scholar",
+                "message": str(exc) or type(exc).__name__,
+            }
+        )
 
     papers = data.get("data", [])
     if not papers:
@@ -3512,7 +3419,14 @@ async def rka_search_arxiv(
             _raise_with_detail(r)
             xml_text = r.text
     except Exception as exc:
-        return f"arXiv search failed: {exc}"
+        # A failed search is a tool error, not a result (#183).
+        return error_result(
+            {
+                "error": "literature_search_failed",
+                "source": "arxiv",
+                "message": str(exc) or type(exc).__name__,
+            }
+        )
 
     # Parse Atom XML (lightweight, no external dep)
     import re
@@ -4372,29 +4286,6 @@ async def rka_reset_session() -> str:
     global _session
     _session = MCPSessionState()
     return "Session state reset. Tool-call counter, entity log, and session_start fired-markers cleared."
-
-
-@tool(category="session")
-async def rka_generate_claude_md(
-    role: str = "executor",
-    *,
-    project_id: str,
-) -> str:
-    """Generate a project-specific CLAUDE.md for Claude Code.
-
-    Queries the live RKA database and produces a CLAUDE.md tailored to
-    the current project state: active phase, established tags, open missions,
-    research questions, recording conventions, and v2.0 tool guidance.
-
-    Args:
-        role: Target role — "executor" (default) or "brain"
-    """
-    async with _client(project_id) as c:
-        r = await c.get("/api/generate-claude-md", params={"role": role})
-        _raise_with_detail(r)
-    data = r.json()
-    md = data.get("markdown", "")
-    return f"Generated CLAUDE.md for role '{data.get('role', role)}':\n\n{md}"
 
 
 # ============================================================
@@ -8536,7 +8427,7 @@ fields and enums are enforced at the inputSchema layer.
 - `rka_execute(args={"operation": "record_note", "project_id": "prj_...", "content": "...", "type": "note", "source": "brain"})` — observations, analyses, insights
 - `rka_execute(args={"operation": "record_note", "project_id": "prj_...", "content": "...", "type": "directive"})` — instructions to the Executor
 - `rka_execute(args={"operation": "record_decision", "project_id": "prj_...", "question": "...", "phase": "...", "decided_by": "brain", "options": [...], "chosen": "...", "rationale": "...", "related_journal": ["jrn_..."]})` — record all non-trivial choices
-- `rka_execute(args={"operation": "record_literature", "project_id": "prj_...", "title": "...", "doi": "..."})` — add a paper; `rka_execute(args={"operation": "enrich_doi", "project_id": "prj_...", "lit_id": "lit_..."})` fills in its metadata. External literature search (Semantic Scholar, arXiv) is not an RKA operation; find papers elsewhere and record them by title or DOI.
+- `rka_execute(args={"operation": "record_literature", "project_id": "prj_...", "title": "...", "doi": "..."})` — add a paper; `rka_execute(args={"operation": "enrich_doi", "project_id": "prj_...", "lit_id": "lit_..."})` fills in its metadata. To find papers, `rka_execute(args={"operation": "search_semantic_scholar", "project_id": "prj_...", "query": "..."})` or `"search_arxiv"`; add `"add_to_library": true` (optionally `"import_top_n": N`) to record the results.
 
 ### PI Input Attribution (Critical)
 When recording PI input, ALWAYS set `source="pi"` and `verbatim_input` to the PI's exact words.
@@ -8685,6 +8576,7 @@ inputSchema layer.
 
 ### Literature (when relevant)
 - `rka_execute(args={"operation": "record_literature", "project_id": "prj_...", "title": "..."})` or `rka_execute(args={"operation": "enrich_doi", "project_id": "prj_...", "doi": "..."})` — if you encounter a paper worth tracking
+- `rka_execute(args={"operation": "search_semantic_scholar", "project_id": "prj_...", "query": "..."})` or `"search_arxiv"` — background literature search; nothing is recorded unless you pass `"add_to_library": true`
 
 ---
 

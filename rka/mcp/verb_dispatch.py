@@ -1882,12 +1882,9 @@ async def dispatch_record_decision(
 _SESSION_ACTIONS = (
     "list_projects",
     "create_project",
-    "set_project",
     "reset",
     "digest",
     "health",
-    "export",
-    "generate_claude_md",
 )
 
 
@@ -1898,27 +1895,21 @@ async def dispatch_session(
     project_id: str | None = None,
     name: str | None = None,
     description: str | None = None,
-    # export / generate_claude_md
-    format: str = "markdown",
-    scope: str = "state",
-    role: str = "executor",
 ) -> str:
     """[ANY] Session-level dispatcher — UNSCOPED.
 
-    Most actions take no project_id. The exceptions are `export`,
-    `generate_claude_md`, `digest`, and `set_project`, all of which
-    need project_id (session-flavored but project-scoped at the REST
-    layer).
+    Only `digest` needs project_id.
 
-    Actions:
-      - list_projects: discover available projects.
-      - create_project: bootstrap a new project (returns project_id).
-      - set_project: DEPRECATED no-op (kept for clear warning).
-      - reset: clear in-process session tracker.
-      - digest: compact session summary.
-      - health: API health probe.
-      - export: data dump (project-scoped).
-      - generate_claude_md: render project-specific CLAUDE.md.
+    Actions (each reached by a typed operation):
+      - list_projects: discover available projects (``list_projects``).
+      - create_project: bootstrap a new project (``create_project``).
+      - reset: clear in-process session tracker (``reset_session``).
+      - digest: compact session summary (``session_digest``).
+      - health: API health probe (``health``).
+
+    The ``set_project``, ``export`` and ``generate_claude_md`` actions were
+    removed in Core 3.1 with their handlers (ADR 0019); no typed operation
+    reached them.
     """
     if action not in _SESSION_ACTIONS:
         return _err(
@@ -1940,15 +1931,6 @@ async def dispatch_session(
             name=name,
             description=description,
         )
-
-    if action == "set_project":
-        if not project_id:
-            return _err(
-                "missing_field",
-                "rka_session(action='set_project'): project_id is required "
-                "(though this action is a deprecated no-op since v2.6)",
-            )
-        return await _legacy("rka_set_project")(project_id=project_id)
 
     if action == "reset":
         return await _legacy("rka_reset_session")()
@@ -1992,29 +1974,6 @@ async def dispatch_session(
                 "rest_status_code": code,
             },
             indent=2,
-        )
-
-    if action == "export":
-        if not project_id:
-            return _err(
-                "missing_field",
-                "rka_session(action='export'): project_id is required",
-            )
-        return await _legacy("rka_export")(
-            format=format,
-            scope=scope,
-            project_id=project_id,
-        )
-
-    if action == "generate_claude_md":
-        if not project_id:
-            return _err(
-                "missing_field",
-                "rka_session(action='generate_claude_md'): project_id is required",
-            )
-        return await _legacy("rka_generate_claude_md")(
-            role=role,
-            project_id=project_id,
         )
 
     return _err(
@@ -2148,6 +2107,9 @@ EXECUTE_OPERATIONS = (
     "enrich_doi",
     "link_literature_to_zotero",
     "process_paper",
+    # external literature search (optionally imports into the library)
+    "search_semantic_scholar",
+    "search_arxiv",
     # mission lifecycle
     "create_mission",
     "update_mission",
@@ -2783,6 +2745,31 @@ async def dispatch_execute(
             "supersede_decision",
             project_id=project_id,  # type: ignore[arg-type]
             payload=payload,
+        )
+
+    # --- external literature search ---
+    # Every typed field is passed by name, so nothing the caller set is
+    # dropped on the way to the handler.
+    if op == "search_semantic_scholar":
+        return await _legacy("rka_search_semantic_scholar")(
+            query=kw["query"],
+            limit=kw.get("limit", 10),
+            year_min=kw.get("year_min"),
+            fields_of_study=kw.get("fields_of_study"),
+            add_to_library=kw.get("add_to_library", False),
+            import_top_n=kw.get("import_top_n"),
+            project_id=project_id,
+        )
+
+    if op == "search_arxiv":
+        return await _legacy("rka_search_arxiv")(
+            query=kw["query"],
+            limit=kw.get("limit", 10),
+            sort_by=kw.get("sort_by", "relevance"),
+            year_min=kw.get("year_min"),
+            add_to_library=kw.get("add_to_library", False),
+            import_top_n=kw.get("import_top_n"),
+            project_id=project_id,
         )
 
     # --- record_literature + literature-action ops ---

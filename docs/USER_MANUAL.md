@@ -572,11 +572,15 @@ The mission lifecycle is the primary coordination mechanism between Brain and Ex
 | Manual | `rka_execute(args={"operation":"record_literature", ...})` (title, authors, year, …) | Adding a known paper with metadata |
 | DOI Lookup | `rka_execute(args={"operation":"enrich_doi","lit_id":"lit_…", ...})` | Filling in missing metadata from CrossRef |
 | BibTeX Import | `rka_execute(args={"operation":"import_bibtex","bibtex":"…", ...})` | Bulk import from a .bib file |
+| Semantic Scholar | `rka_execute(args={"operation":"search_semantic_scholar","query":"…", ...})` | Searching for relevant papers |
+| arXiv Search | `rka_execute(args={"operation":"search_arxiv","query":"…", ...})` | Finding preprints |
 
-RKA has no external literature search operation. Before Core 3.1, Semantic
-Scholar and arXiv search were deferred legacy tools loaded with
-`rka_load_tools`; that path was removed (ADR 0019). Find papers in your usual
-search tool and record them by title or DOI.
+The two searches list results without writing anything. With
+`"add_to_library": true` they also record the listed papers (or the first
+`import_top_n`) as literature entries. They need outbound network access from
+the MCP server; `SEMANTIC_SCHOLAR_API_KEY` raises the Semantic Scholar rate
+limit. Before Core 3.1 they were deferred tools loaded with `rka_load_tools`
+(ADR 0019).
 
 ### 14.2 — Reading Pipeline
 
@@ -733,6 +737,8 @@ planning context and is never inserted into public source automatically.
 | `update_decision` | Update a decision (status, rationale, links) |
 | `record_literature` | Add a paper/article |
 | `update_literature` | Update literature metadata |
+| `search_semantic_scholar` | Search Semantic Scholar; optionally add results to literature (preview) |
+| `search_arxiv` | Search arXiv; optionally add results to literature (preview) |
 | `bulk_update` | Batch update multiple entities |
 
 ### Mission Lifecycle
