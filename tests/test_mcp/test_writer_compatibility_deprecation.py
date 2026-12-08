@@ -70,6 +70,36 @@ async def test_deprecated_write_warns_and_carries_the_notice(monkeypatch) -> Non
     assert json.loads(context.calls[0]) == notice
 
 
+class FailingLogContext:
+    """A context whose log channel fails, as the SDK's can (#242)."""
+
+    def __init__(self, exc: Exception) -> None:
+        self.exc = exc
+
+    async def warning(self, message: str) -> None:
+        raise self.exc
+
+
+@pytest.mark.parametrize(
+    "exc",
+    [RuntimeError("log channel closed"), UserWarning("deprecated logging, as an error")],
+)
+async def test_a_failed_log_message_does_not_fail_the_operation(monkeypatch, exc) -> None:
+    import rka.mcp.server as mcp_server
+
+    dispatch = AsyncMock(return_value='{"id": "man_new"}')
+    monkeypatch.setattr(mcp_server, "_dispatch_execute_typed", dispatch)
+
+    result = await mcp_server.rka_execute(
+        CreateManuscriptArgs(project_id="prj_test", title="Legacy manuscript"),
+        ctx=FailingLogContext(exc),
+    )
+
+    # The notice in the result is the contract; the log message is best effort.
+    [notice] = json.loads(result)["notices"]
+    assert notice["operation"] == "create_manuscript"
+
+
 @pytest.mark.asyncio
 async def test_core_query_does_not_warn(monkeypatch) -> None:
     import rka.mcp.server as mcp_server

@@ -10,6 +10,7 @@ from ``rka.mcp.server``.
 from __future__ import annotations
 
 import httpx
+import logging
 import os
 
 from dataclasses import (
@@ -397,6 +398,14 @@ mcp = RKAMCPServer(
     version=__version__,
     subscriptions=False,
 )
+# SDK 2.x logs every failed tool call at INFO on stderr, message included
+# ("Tool 'rka_query' failed: '<full text>'"); SDK 1.x did not. The text can
+# echo arbitrarily large arguments and backend validation detail into the
+# client's log files. The failure already reaches the caller as a tool error,
+# so keep only WARNING and above from that logger (the SDK's own records for
+# crashes are ERROR).
+SDK_SERVER_LOGGER = "mcp.server.mcpserver.server"
+logging.getLogger(SDK_SERVER_LOGGER).setLevel(logging.WARNING)
 API_URL = os.environ.get("RKA_API_URL", "http://127.0.0.1:9712")
 API_TIMEOUT = httpx.Timeout(connect=30.0, read=120.0, write=120.0, pool=30.0)
 

@@ -36,6 +36,7 @@ import hashlib  # noqa: E402, F401
 import httpx  # noqa: E402, F401
 import json  # noqa: E402, F401
 import re  # noqa: E402, F401
+import warnings  # noqa: E402, F401
 
 from dataclasses import (  # noqa: E402, F401
     dataclass,
@@ -47,6 +48,9 @@ from datetime import (  # noqa: E402, F401
 )
 from functools import (  # noqa: E402, F401
     wraps,
+)
+from mcp import (  # noqa: E402, F401
+    MCPDeprecationWarning,
 )
 from mcp.server.mcpserver import (  # noqa: E402, F401
     Context as _MCPContext,
@@ -460,15 +464,32 @@ async def _warn_if_deprecated_operation(
     args: object,
     ctx: _MCPContext | None,
 ) -> None:
-    """Send the compatibility notice as an MCP log message.
+    """Send the compatibility notice as an MCP log message, best effort.
 
     Most clients do not show log messages to the model, so the same notice is
-    also attached to the tool result (see ``_finish_dispatch``).
+    also attached to the tool result (see ``_finish_dispatch``); that is the
+    contract. The log message must never fail the operation:
+
+    - The SDK marks server logging deprecated (2026-07-28, SEP-2577) and
+      emits an ``MCPDeprecationWarning`` on every call. It is ignored here,
+      for this call only, so ``-W error`` (or ``PYTHONWARNINGS=error``)
+      cannot turn it into a tool error and stderr does not fill with it.
+      ``catch_warnings`` swaps the process-wide filter list for the duration
+      of the await; another task warning meanwhile sees the same filters
+      plus this one ignore rule.
+    - Any other failure to deliver it is logged at DEBUG and dropped.
     """
     notice = _deprecation_notice(args)
     if ctx is None or notice is None:
         return
-    await ctx.warning(json.dumps(notice, sort_keys=True))
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore", MCPDeprecationWarning)
+            await ctx.warning(json.dumps(notice, sort_keys=True))
+    except Exception:
+        logging.getLogger(__name__).debug(
+            "compatibility notice not sent as an MCP log message", exc_info=True
+        )
 
 
 def _finish_dispatch(args: object, result: str) -> str:
