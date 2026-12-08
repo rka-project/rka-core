@@ -1,10 +1,12 @@
 import { useState } from "react"
 import {
   clusterUpdatePayload,
+  currentClusterDraft,
+  editClusterDraft,
   hasClusterDraftChanges,
-  initialClusterDraft,
   normalizeText,
-  type ClusterDraft,
+  savedReviewChangedSinceEdit,
+  type ClusterEdit,
 } from "@/lib/clusterDraft"
 import type { ReactNode } from "react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
@@ -159,9 +161,9 @@ export default function ResearchMap() {
               </p>
             </div>
           ) : clusterDetail ? (
-            // Keyed by cluster: opening another cluster mounts a fresh editor
-            // with that cluster's saved review. A background refetch of the
-            // same cluster does not remount, so it cannot discard an unsaved edit.
+            // Keyed by cluster: opening another cluster mounts a fresh editor.
+            // Within one cluster the form follows the loaded review until the
+            // reviewer edits; after that a refetch cannot discard the edit.
             <ClusterEditor key={clusterDetail.id} cluster={clusterDetail} />
           ) : null}
         </SheetContent>
@@ -451,14 +453,18 @@ function ResearchMapOverview({
 }
 
 function ClusterEditor({ cluster }: { cluster: ResearchMapClusterDetail }) {
-  const [draft, setDraft] = useState<ClusterDraft>(() => initialClusterDraft(cluster))
+  // Null until the reviewer edits. Until then the form shows the cluster as
+  // loaded, including a newer review brought by a refetch.
+  const [edit, setEdit] = useState<ClusterEdit>(null)
   const updateCluster = useUpdateCluster()
+  const draft = currentClusterDraft(edit, cluster)
 
   const handleSave = () => {
     updateCluster.mutate(
       { clusterId: cluster.id, data: clusterUpdatePayload(draft) },
       {
         onSuccess: () => {
+          setEdit(null)
           toast.success("Cluster review updated")
         },
         onError: (error: Error) => {
@@ -474,13 +480,18 @@ function ClusterEditor({ cluster }: { cluster: ResearchMapClusterDetail }) {
       draftConfidence={draft.confidence}
       draftSynthesis={draft.synthesis}
       hasDraftChanges={hasClusterDraftChanges(draft, cluster)}
+      changedElsewhere={savedReviewChangedSinceEdit(edit, cluster)}
       isSaving={updateCluster.isPending}
       onConfidenceChange={(value) => {
         if (!value) return
-        setDraft((current) => ({ ...current, confidence: value as ClusterConfidence }))
+        setEdit((current) =>
+          editClusterDraft(current, cluster, { confidence: value as ClusterConfidence }),
+        )
       }}
       onSave={handleSave}
-      onSynthesisChange={(synthesis) => setDraft((current) => ({ ...current, synthesis }))}
+      onSynthesisChange={(synthesis) =>
+        setEdit((current) => editClusterDraft(current, cluster, { synthesis }))
+      }
     />
   )
 }
@@ -490,6 +501,7 @@ function ClusterDetailPanel({
   draftConfidence,
   draftSynthesis,
   hasDraftChanges,
+  changedElsewhere,
   isSaving,
   onConfidenceChange,
   onSave,
@@ -499,6 +511,7 @@ function ClusterDetailPanel({
   draftConfidence: ClusterConfidence
   draftSynthesis: string
   hasDraftChanges: boolean
+  changedElsewhere: boolean
   isSaving: boolean
   onConfidenceChange: (value: string | null) => void
   onSave: () => void
@@ -586,6 +599,12 @@ function ClusterDetailPanel({
                   Save review
                 </Button>
               </div>
+              {changedElsewhere && (
+                <p className="text-xs text-amber-700 dark:text-amber-400" role="status">
+                  This cluster's saved review changed after you started editing. Saving will
+                  replace it with your draft.
+                </p>
+              )}
               <Textarea
                 value={draftSynthesis}
                 onChange={(event) => onSynthesisChange(event.target.value)}

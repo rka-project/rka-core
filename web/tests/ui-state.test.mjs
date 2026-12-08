@@ -5,8 +5,10 @@ import { loadTypescript } from "./load-typescript.mjs"
 const { resolveExpanded, toggledChoice } = await loadTypescript(
   new URL("../src/lib/expansion.ts", import.meta.url),
 )
-const { initialClusterDraft, hasClusterDraftChanges, clusterUpdatePayload, normalizeText } =
-  await loadTypescript(new URL("../src/lib/clusterDraft.ts", import.meta.url))
+const {
+  initialClusterDraft, hasClusterDraftChanges, clusterUpdatePayload, normalizeText,
+  currentClusterDraft, editClusterDraft, savedReviewChangedSinceEdit,
+} = await loadTypescript(new URL("../src/lib/clusterDraft.ts", import.meta.url))
 
 test("an untouched journal card follows the focus, in both directions", () => {
   assert.equal(resolveExpanded(null, true), true)
@@ -45,13 +47,30 @@ test("only a real edit counts as a change; surrounding whitespace does not", () 
     { confidence: "emerging", synthesis: null }), false)
 })
 
-test("a draft is compared with the cluster as it is now, not as it was opened", () => {
-  // A background refetch can bring a newer saved value while an edit is open.
-  // The draft is kept, and it reads as changed against the newer value.
-  const draft = initialClusterDraft({ confidence: "moderate", synthesis: "Mine, unsaved." })
+test("an untouched form follows the cluster as loaded, including a newer review", () => {
+  // The detail can be served from a stale cache first and refreshed after.
+  const stale = { confidence: "moderate", synthesis: "Old cached review." }
+  const fresh = { confidence: "strong", synthesis: "Review saved elsewhere." }
+  assert.deepEqual(currentClusterDraft(null, stale), initialClusterDraft(stale))
+  assert.deepEqual(currentClusterDraft(null, fresh), initialClusterDraft(fresh))
+  assert.equal(savedReviewChangedSinceEdit(null, fresh), false)
+})
+
+test("an edit is kept across a refetch, and the reviewer is told the saved review moved", () => {
+  const opened = { confidence: "moderate", synthesis: "Opened with this." }
+  let edit = editClusterDraft(null, opened, { synthesis: "Mine, unsaved." })
+  edit = editClusterDraft(edit, opened, { confidence: "strong" })
+  assert.deepEqual(edit.draft, { confidence: "strong", synthesis: "Mine, unsaved." })
+  assert.deepEqual(edit.base, initialClusterDraft(opened))
+  assert.equal(savedReviewChangedSinceEdit(edit, opened), false)
+
   const refetched = { confidence: "moderate", synthesis: "Theirs, saved elsewhere." }
-  assert.equal(draft.synthesis, "Mine, unsaved.")
-  assert.equal(hasClusterDraftChanges(draft, refetched), true)
+  assert.deepEqual(currentClusterDraft(edit, refetched), edit.draft)
+  assert.equal(hasClusterDraftChanges(currentClusterDraft(edit, refetched), refetched), true)
+  assert.equal(savedReviewChangedSinceEdit(edit, refetched), true)
+  // A later keystroke keeps the original base, so the warning stays.
+  const later = editClusterDraft(edit, refetched, { synthesis: "Mine, still unsaved." })
+  assert.equal(savedReviewChangedSinceEdit(later, refetched), true)
 })
 
 test("saving trims the synthesis and stores an emptied one as null", () => {
