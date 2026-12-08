@@ -419,11 +419,10 @@ function EmbeddingsConfigCard() {
   // Kept as an effect on purpose. Six fields are seeded together from the
   // loaded config, and the API key is deliberately blanked. Remounting the form
   // by key instead would also reset the re-embed progress held in this
-  // component. react-hooks/set-state-in-effect would flag this; it is not
-  // reported because the suppression further down makes the compiler-based
-  // rules skip this component. The extra render is harmless here.
+  // component. The extra render the rule warns about is harmless here.
   useEffect(() => {
     if (!config) return
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setBackend(config.backend)
     const sub = config.config || {}
     setBaseUrl(sub.base_url ?? "")
