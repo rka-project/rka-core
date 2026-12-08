@@ -17,9 +17,7 @@ from rka.cli_cred.manifest import Manifest, Versions
 from rka.cli_cred.propagators import (
     claude_code_json_path,
     claude_desktop_config_path,
-    orchestrator_env_path,
 )
-from rka.cli_cred.vault import parse_dotenv
 
 
 PROBE_PASS = "PASS"

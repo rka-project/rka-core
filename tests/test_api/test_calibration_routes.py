@@ -170,7 +170,7 @@ async def test_calibration_metrics_warning_when_n_below_threshold(api_client: ht
 @pytest.mark.asyncio
 async def test_metrics_response_includes_override_fields(api_client: httpx.AsyncClient):
     """GET /calibration/metrics surfaces the v2.2.x override-rate fields."""
-    dec_id = await _resolved_decision(api_client)  # PI selected the recommended option
+    await _resolved_decision(api_client)  # PI selected the recommended option
     r = await api_client.get("/api/calibration/metrics", headers=HEADERS)
     assert r.status_code == 200
     body = r.json()

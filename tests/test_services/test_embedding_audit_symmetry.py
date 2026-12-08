@@ -13,7 +13,6 @@ a fake model for FastEmbed).
 
 from __future__ import annotations
 
-import json
 import struct
 from pathlib import Path
 
@@ -91,7 +90,6 @@ async def test_audit_symmetry_backfill_clears_pending_flag(db):
     must show embedding_pending=0. This is the contract the BackfillService
     promises and that the UI's progress-bar polling depends on."""
     from dataclasses import dataclass, field
-    from typing import Any
 
     @dataclass
     class _FakeEmb:

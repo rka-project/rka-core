@@ -6,10 +6,8 @@ HTTP calls to Zotero are mocked via monkey-patching httpx.Client.
 
 from __future__ import annotations
 
-import os
 from unittest.mock import patch
 
-import pytest
 
 from rka.services import zotero_linker as ZL
 

@@ -15,7 +15,6 @@ chk_01KQMXH6WA8T3WKPN312RWW45S (PI ratification of bulk-resolution).
 
 from __future__ import annotations
 
-import pytest
 import pytest_asyncio
 
 from rka.infra.database import Database

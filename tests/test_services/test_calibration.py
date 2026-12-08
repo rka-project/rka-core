@@ -9,7 +9,6 @@ from rka.infra.database import Database
 from rka.models.calibration import CalibrationOutcomeCreate
 from rka.services.calibration import (
     CalibrationService,
-    MIN_SAMPLES_FOR_METRICS,
     brier_score,
     ece,
 )

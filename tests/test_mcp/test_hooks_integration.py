@@ -214,8 +214,6 @@ async def test_post_record_outcome_payload_carries_full_metric_snapshot(
 ):
     """The flattened metrics_after payload carries both metric families'
     fields so any brain_notify template can interpolate them directly."""
-    captured = {}
-
     # Use a brain_notify hook whose template captures the entire interpolated
     # payload — this is the canonical inspection pattern.
     await _register_brain_notify_hook(
@@ -406,7 +404,7 @@ async def test_periodic_event_fires_via_endpoint(api: httpx.AsyncClient):
 @pytest.mark.asyncio
 async def test_executions_filterable_by_hook_id(api: httpx.AsyncClient):
     h1 = await _register_brain_notify_hook(api, event="periodic", template={"a": 1}, name="h1")
-    h2 = await _register_brain_notify_hook(api, event="periodic", template={"b": 2}, name="h2")
+    await _register_brain_notify_hook(api, event="periodic", template={"b": 2}, name="h2")
     await api.post("/api/hooks/fire", json={"event": "periodic", "payload": {}}, headers=HEADERS)
     only_h1 = (
         await api.get(f"/api/hooks/executions/list?hook_id={h1}", headers=HEADERS)

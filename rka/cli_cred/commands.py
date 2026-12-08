@@ -18,7 +18,6 @@ import sys
 import click
 
 from rka.cli_cred.manifest import (
-    Manifest,
     load_manifest,
     load_versions,
     write_default_manifest,
@@ -33,13 +32,11 @@ from rka.cli_cred.probes import (
 )
 from rka.cli_cred.propagators import all_propagators
 from rka.cli_cred.vault import (
-    Dotenv,
     creds_path,
     ensure_vault_dir,
     file_mode,
     load_creds,
     save_creds,
-    vault_root,
 )
 
 
@@ -191,7 +188,7 @@ def cred_env(project: str | None, fmt: str):
     """
     if project:
         click.echo(
-            f"# note: per-project resolution is Phase 2; emitting global creds only",
+            "# note: per-project resolution is Phase 2; emitting global creds only",
             err=True,
         )
 
@@ -297,7 +294,7 @@ def cred_check(project: str | None, api_url: str):
     """
     if project:
         click.echo(
-            f"# note: per-project drift is Phase 2; running global probes",
+            "# note: per-project drift is Phase 2; running global probes",
             err=True,
         )
 

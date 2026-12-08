@@ -19,7 +19,6 @@ from rka.services.clusters import ClusterService
 from rka.services.context import ContextEngine
 from rka.services.graph import GraphService
 from rka.services.project import ProjectService
-from rka.services.research_map import ResearchMapService
 from rka.services.rendering import STALE_PREFIX, with_staleness_prefix
 from rka.services.search import SearchService
 
@@ -73,7 +72,7 @@ async def stale_db(db: Database) -> Database:
         actor="system",
     )
     cl_svc = ClusterService(db, project_id=PROJECT_ID)
-    fresh = await cl_svc.create(EvidenceClusterCreate(
+    await cl_svc.create(EvidenceClusterCreate(
         label="Fresh cluster",
         synthesis="fresh synthesis body",
         confidence="emerging",
@@ -113,7 +112,8 @@ class TestSurface3ClusterService:
 # Surface 2: ResearchMapService.get_research_map (clusters list rendering)
 class TestSurface2ResearchMap:
     async def test_get_research_map_decorates_stale(self, stale_db: Database):
-        rm = ResearchMapService(stale_db, project_id=PROJECT_ID)
+        # This checks the helper research_map.py uses, on real cluster rows;
+        # it does not call ResearchMapService.
         # get_research_map iterates clusters; we'll grab clusters via the
         # existing public surface that builds the research-map output.
         # Use list_clusters_full (or whatever the canonical method is).

@@ -25,7 +25,6 @@ Test coverage targets all four invariants from the v2.7.0.6 design:
 from __future__ import annotations
 
 import json
-from pathlib import Path
 
 import pytest
 import pytest_asyncio
@@ -35,7 +34,6 @@ from rka.services.admin_repair import (
     _deterministic_link_id,
     _deterministic_review_id,
     _find_affected_entries,
-    _validate_pair,
     list_orphan_supersedes,
     repair_orphan_supersedes,
 )
