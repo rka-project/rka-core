@@ -193,7 +193,7 @@ def network(monkeypatch):
     """Route every httpx client to one mock transport and record requests."""
     requests: list[httpx.Request] = []
     # literature_statuses: per-POST status codes, consumed in order; 201
-    # when exhausted.
+    # when exhausted. "dup" answers the 409 of a DOI already in the library.
     state: dict[str, Any] = {"fail": False, "literature_statuses": []}
     original = httpx.AsyncClient
 
@@ -209,6 +209,17 @@ def network(monkeypatch):
         if request.url.path == "/api/literature" and request.method == "POST":
             n = sum(1 for r in requests if r.url.path == "/api/literature")
             status = state["literature_statuses"].pop(0) if state["literature_statuses"] else 201
+            if status == "dup":
+                doi = json.loads(request.content).get("doi", "10.0/none")
+                return httpx.Response(
+                    409,
+                    json={
+                        "error": "literature_doi_conflict",
+                        "detail": f"DOI {doi!r} is already in this project's library",
+                        "existing_id": f"lit_held_{n}",
+                        "doi": doi,
+                    },
+                )
             if status != 201:
                 return httpx.Response(status, json={"detail": f"synthetic {status}"})
             return httpx.Response(201, json={"id": f"lit_{n}"})
@@ -329,7 +340,8 @@ async def test_all_imports_failing_is_a_tool_error(network, operation):
     assert body["error"] == "literature_import_failed"
     assert body["results"] == 3 and body["attempted"] == 3 and body["added"] == 0
     assert len(body["failures"]) == 3
-    assert all(f["reason"].startswith("HTTP 500: synthetic 500") for f in body["failures"])
+    # The reason no longer guesses that a 500 may be a held DOI (#263).
+    assert all(f["reason"] == "HTTP 500: synthetic 500" for f in body["failures"])
     assert len(literature_posts(requests)) == 3
 
 
@@ -358,6 +370,86 @@ async def test_all_imports_succeeding_reads_as_before(network, operation):
     assert "Not added" not in text
 
 
+# ---------------------------------------------------------------------------
+# A DOI already in the library is not a failure (#263)
+# ---------------------------------------------------------------------------
+# arXiv results carry no DOI today, so the backend cannot answer them 409;
+# both handlers share the import path, which is what these tests cover.
+
+
+@pytest.mark.parametrize("operation", ["search_semantic_scholar", "search_arxiv"])
+async def test_all_papers_already_in_library_is_not_an_error(network, operation):
+    _, state = network
+    state["literature_statuses"] = ["dup", "dup", "dup"]
+    result = await call(
+        operation=operation, project_id="prj_x", query="needle", add_to_library=True
+    )
+    assert not result.is_error, text_of(result)
+    text = text_of(result)
+    assert text.count("→ Already in library: lit_held_") == 3
+    assert "→ Added as" not in text and "Not added" not in text
+    assert text.endswith("✅ Added 0 of 3 papers to library; 3 already in library")
+
+
+@pytest.mark.parametrize("operation", ["search_semantic_scholar", "search_arxiv"])
+async def test_added_and_already_present(network, operation):
+    _, state = network
+    state["literature_statuses"] = [201, "dup", 201]
+    result = await call(
+        operation=operation, project_id="prj_x", query="needle", add_to_library=True
+    )
+    assert not result.is_error, text_of(result)
+    text = text_of(result)
+    assert "→ Already in library: lit_held_2" in text
+    assert text.count("→ Added as") == 2
+    assert text.endswith("✅ Added 2 of 3 papers to library; 1 already in library")
+
+
+@pytest.mark.parametrize("operation", ["search_semantic_scholar", "search_arxiv"])
+async def test_added_already_present_and_failed(network, operation):
+    _, state = network
+    state["literature_statuses"] = [201, "dup", 500]
+    result = await call(
+        operation=operation, project_id="prj_x", query="needle", add_to_library=True
+    )
+    assert not result.is_error, text_of(result)
+    text = text_of(result)
+    assert text.count("→ Added as") == 1
+    assert text.count("→ Already in library:") == 1
+    assert text.count("→ Not added:") == 1
+    assert "⚠️ Added 1 of 3 papers to library; 1 already in library. Not added:" in text
+    assert text.endswith(": HTTP 500: synthetic 500")
+    assert "answers 500" not in text
+
+
+@pytest.mark.parametrize("operation", ["search_semantic_scholar", "search_arxiv"])
+async def test_already_present_and_failed_without_any_added(network, operation):
+    _, state = network
+    state["literature_statuses"] = ["dup", 500, 422]
+    result = await call(
+        operation=operation, project_id="prj_x", query="needle", add_to_library=True
+    )
+    # One paper is in the library, so this is a partial import, not a failure.
+    assert not result.is_error, text_of(result)
+    text = text_of(result)
+    assert "⚠️ Added 0 of 3 papers to library; 1 already in library. Not added:" in text
+    assert text.count("→ Not added:") == 2
+
+
+@pytest.mark.parametrize("operation", ["search_semantic_scholar", "search_arxiv"])
+async def test_a_409_that_is_not_a_doi_conflict_is_a_failure(network, operation):
+    _, state = network
+    state["literature_statuses"] = [409, 409, 409]
+    result = await call(
+        operation=operation, project_id="prj_x", query="needle", add_to_library=True
+    )
+    assert result.is_error
+    text = text_of(result)
+    body = json.loads(text[text.index("{") :])
+    assert body["error"] == "literature_import_failed"
+    assert all(f["reason"] == "HTTP 409: synthetic 409" for f in body["failures"])
+
+
 async def test_arxiv_imports_only_the_first_n(network):
     requests, _ = network
     result = await call(
@@ -375,7 +467,7 @@ async def test_arxiv_imports_only_the_first_n(network):
 
 async def test_an_import_exception_is_reported(network, monkeypatch):
     async def boom(project_id, body):
-        return None, "ConnectError: backend down"
+        return "failed", "ConnectError: backend down"
 
     patch_shared(monkeypatch, "_add_search_result", boom)
     result = await call(

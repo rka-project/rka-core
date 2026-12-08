@@ -31,6 +31,12 @@ file supplies bytes and does not authorize arbitrary filesystem reads.
 Duplicate DOI/title preflight checks remain project-scoped. Setting
 `skip_duplicates=false` disables the preflight skip, not the database's unique
 DOI constraint: a collision is a per-entry error, with no half-written row.
+The constraint, not the preflight, is the guard: an entry whose DOI another
+create takes between the preflight and its own insert is skipped like any
+other duplicate (or, without `skip_duplicates`, is that per-entry error).
+DOI skips and DOI errors carry `existing_id`; DOI errors and the matching
+`batch_import` errors also carry `code: literature_doi_conflict` and `doi`.
+DOIs match exactly, without normalisation.
 Typed MCP `default_status` now reaches the import service. MCP shows import
 error details as well as counts.
 

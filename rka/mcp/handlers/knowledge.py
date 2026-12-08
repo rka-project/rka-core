@@ -12,6 +12,7 @@ import json
 from rka.mcp._enums import (
     JournalCaptureModeLit,
 )
+from rka.mcp.result import ErrorResult, error_result
 from rka.mcp.core import (
     _client,
     _raise_with_detail,
@@ -29,6 +30,36 @@ from rka.mcp.core import (
 # ============================================================
 # Knowledge Management
 # ============================================================
+
+
+def _literature_doi_conflict(response) -> ErrorResult | None:
+    """A tool error naming the entry that holds the DOI, for that 409 only.
+
+    The body carries ``existing_id`` and ``doi`` so the caller can update the
+    existing entry instead. Any other non-success answer returns None and is
+    raised as before.
+    """
+    if response.status_code != 409:
+        return None
+    try:
+        body = response.json()
+    except ValueError:
+        return None
+    if not isinstance(body, dict) or body.get("error") != "literature_doi_conflict":
+        return None
+    existing_id = body.get("existing_id")
+    return error_result(
+        {
+            "error": "literature_doi_conflict",
+            "message": (
+                f"{body.get('detail') or 'The DOI is already in this project.'} "
+                "Nothing was written; to change that entry use "
+                f"rka_execute(operation='update_literature', id='{existing_id}')."
+            ),
+            "existing_id": existing_id,
+            "doi": body.get("doi"),
+        }
+    )
 
 
 def _note_creation_message(entry: dict, request_id: str | None) -> str:
@@ -303,6 +334,9 @@ async def rka_add_literature(
             "related_decisions": related_decisions,
         }
         r = await c.post("/api/literature", json={k: v for k, v in body.items() if v is not None})
+        conflict = _literature_doi_conflict(r)
+        if conflict is not None:
+            return conflict
         _raise_with_detail(r)
         d = r.json()
         _record_entity("literature", d["id"], d["title"])
@@ -377,6 +411,9 @@ async def rka_update_literature(
         r = await c.put(
             f"/api/literature/{id}", json={k: v for k, v in body.items() if v is not None}
         )
+        conflict = _literature_doi_conflict(r)
+        if conflict is not None:
+            return conflict
         _raise_with_detail(r)
         return f"Updated {id}"
 

@@ -11,6 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
 from pydantic import BaseModel
 
 from rka.services.academic import AcademicImportService
+from rka.services.literature import LiteratureConflictError
 from rka.api.deps import get_scoped_academic_service
 from rka.infra.file_access import FileAccessError, MAX_TEXT_BYTES
 
@@ -187,6 +188,18 @@ async def batch_import(
                     {"index": i, "error": f"Unknown entity type: {entry.entity_type}"}
                 )
 
+        except LiteratureConflictError as exc:
+            # Reported per entry with the holder's id; the rest of the batch
+            # continues, as for any other entry error.
+            results["errors"].append(
+                {
+                    "index": i,
+                    "error": str(exc),
+                    "code": "literature_doi_conflict",
+                    "existing_id": exc.existing_id,
+                    "doi": exc.doi,
+                }
+            )
         except Exception as exc:
             results["errors"].append({"index": i, "error": str(exc)})
 
