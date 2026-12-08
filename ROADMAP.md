@@ -25,7 +25,7 @@ active product, dependency, or roadmap track.
 | E3 Agentic extraction | Superseded | A new PI decision is required before any reactivation. |
 | E4 Writer extraction | Repository and legacy staging baseline complete; product design re-baselined | Complete Writer W0 before implementing a new authoring runtime. |
 | E5 Core 3.0 | Audit remediation and release gate active | Close confirmed security, index-recovery, and record-integrity gaps, then verify cross-platform artifacts and non-destructive legacy export. |
-| Legacy MCP tool surface | Removal scheduled for Core 3.1 ([ADR 0019](docs/adr/0019-retire-the-legacy-mcp-tool-surface-in-3.1.md)) | Remove `RKA_LEGACY_TOOLS`, the unreached tools, `rka_load_tools` and `rka_help`; then split `rka/mcp/server.py`. |
+| Legacy MCP tool surface | Removed for Core 3.1 ([ADR 0019](docs/adr/0019-retire-the-legacy-mcp-tool-surface-in-3.1.md)) | Split `rka/mcp/server.py` by domain with no behaviour change. |
 | E6 ecosystem integration | Pending | Add reproducible Core-only, Core+App, and Core+Writer compatibility checks after the downstream vertical slices exist. |
 | RKA App Foundation 0 | Implementation candidate under review | Merge and pin the first released Core image by digest. |
 | RKA Writer | W0 design phase | Ratify the Authoring IR and validate one fully traceable paragraph. |

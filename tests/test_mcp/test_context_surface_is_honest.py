@@ -53,14 +53,6 @@ class TestNothingAdvertisesDepth:
                 "context engine has produced no narrative since 443a50d"
             )
 
-    def test_the_preserved_legacy_body_does_not_build_depth(self):
-        from rka.mcp import server
-
-        src = inspect.getsource(server._rka_query_legacy_impl)
-        branch = re.search(r'if s == "context":\n(.*?)\n    if s ==', src, re.S)
-        assert branch, "could not locate the context branch in the legacy impl"
-        assert "depth" not in branch.group(1)
-
 
 def _local_aliases() -> dict[str, str]:
     """dispatch_query rebinds its dict params: `f = filters or {}`.

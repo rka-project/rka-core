@@ -54,13 +54,14 @@ The MCP binary is a thin proxy to the REST API configured by `RKA_API_URL`, whic
 
 ### Default dispatch tools
 
+These five tools are the whole startup surface (six with `RKA_SKILL_TOOLS=1`).
+`rka_load_tools`, `rka_help` and `RKA_LEGACY_TOOLS` were removed in 3.1 (ADR 0019).
+
 | Tool | Purpose |
 |---|---|
 | `rka_query` | Read and navigation operations. |
 | `rka_execute` | Writes and lifecycle transitions. |
 | `rka_describe` | Runtime operation index and typed schemas. |
-| `rka_load_tools` | Load deferred compatibility tools when required. |
-| `rka_help` | Documentation for one legacy tool by name; pairs with `rka_load_tools`. Typed operations are documented by `rka_describe`. |
 | `rka_list_skills` | List the packaged role guides. Reads the package only. |
 | `rka_read_skill` | Read a packaged guide or one of its reference files. |
 
@@ -142,8 +143,7 @@ Core runtime settings use the `RKA_` prefix. Common settings include:
 | `RKA_MANUSCRIPT_WORKSPACE_ROOTS` | empty | `os.pathsep`-separated allowlist for local Markdown/LaTeX source access; an empty value disables source synchronization. |
 | `RKA_MANUSCRIPT_SOURCE_MAX_BYTES` | `2097152` | Maximum UTF-8 bytes accepted for one synchronized manuscript source file. |
 | `RKA_REGISTERED_SOURCE_MAX_BYTES` | `52428800` | Maximum bytes copied into one registered source artifact (hard cap 500 MiB). |
-| `RKA_SKILL_TOOLS` | unset | Promote ChatGPT skill-adapter tools on the connector surface. |
-| `RKA_LEGACY_TOOLS` | unset | Restore the compatibility always-on tool surface when required. Removed in 3.1 (ADR 0019). |
+| `RKA_SKILL_TOOLS` | unset | Add the optional `rka_start_session` skill helper to the startup surface. |
 
 Store credentials with `rka cred`; do not commit secrets to `.env` files. See [CRED_VAULT.md](CRED_VAULT.md).
 

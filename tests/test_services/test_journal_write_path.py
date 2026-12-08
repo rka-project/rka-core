@@ -95,20 +95,20 @@ class TestAnUpdateDoesNotFabricateIdentity:
         assert captured.get("source") == "executor"
 
     def test_signatures_preserve_omission_and_creation_defaults_match_the_model(self):
-        """Guard both layers against injecting creation defaults into updates.
+        """Guard dispatch against injecting creation defaults into updates.
 
-        I2 replaces value comparison with presence tracking: the wrappers must
-        retain None until dispatch chooses whether a creation default applies.
+        I2 replaces value comparison with presence tracking: the dispatcher
+        must retain None until it chooses whether a creation default applies.
         The defaults themselves must still agree with the journal create model.
+        (The untyped ``_rka_execute_legacy_impl`` wrapper that was also checked
+        here was removed in Core 3.1, ADR 0019.)
         """
-        from rka.mcp.server import _rka_execute_legacy_impl
-
         for field, recorded in verb_dispatch._IDENTITY_FIELD_DEFAULTS.items():
             assert JournalEntryCreate.model_fields[field].default == recorded
-            for dispatcher in (verb_dispatch.dispatch_execute, _rka_execute_legacy_impl):
-                assert inspect.signature(dispatcher).parameters[field].default is None, (
-                    f"{dispatcher.__name__} must not fabricate {field} on an update"
-                )
+            dispatcher = verb_dispatch.dispatch_execute
+            assert inspect.signature(dispatcher).parameters[field].default is None, (
+                f"{dispatcher.__name__} must not fabricate {field} on an update"
+            )
 
     @pytest.mark.asyncio
     @pytest.mark.parametrize("operation", sorted(verb_dispatch._IDENTITY_SENSITIVE_UPDATES))

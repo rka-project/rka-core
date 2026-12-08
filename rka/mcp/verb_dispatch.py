@@ -1,36 +1,25 @@
-"""v2.7.0 PR-1 verb dispatcher helpers.
+"""Sub-dispatchers behind the typed ``rka_query`` / ``rka_execute`` tools.
 
-Thin adapters that route the 8 always-on v2.7.0 verbs to existing legacy
-@tool(...) functions defined in rka/mcp/server.py. By design we never
-duplicate REST-call code here — we look up the legacy function in
-``_TOOL_REGISTRY`` (the registry the @tool decorator populates) and
-invoke it with normalized kwargs.
+``dispatch_query_typed`` and ``dispatch_execute_typed`` (bottom of this
+module) route each typed operation to the sub-dispatchers below, which call
+the handler functions defined in rka/mcp/server.py. We never duplicate
+REST-call code here — we look up the handler in ``_TOOL_REGISTRY`` (the
+internal registry the @tool decorator populates) and invoke it with
+normalized kwargs. Handlers are not MCP tools a client can see.
 
-This module is consumed by the verb bodies in rka/mcp/server.py and is
-not itself a FastMCP-tooled module. All public helpers are sync wrappers
-that call into legacy async tools — they MUST be awaited by the verb
-bodies.
-
-Design constraint: the legacy 91 tools stay UNCHANGED in PR-1. PR-2
-demotes their tier and (optionally) deprecates them; until then both
-surfaces coexist.
+This module is not itself a FastMCP-tooled module. All public helpers are
+async and MUST be awaited.
 
 Bookkeeper invariant: this module lives under rka/, so it goes to
 ``main`` like the rest of rka/. Orchestrator never imports from here.
 
 ---
 
-THE 8 VERBS:
-  1. rka_query(scope, *, project_id, id?, query?, limit?, filters?, options?)
-     — project-scoped read operations
-  2. rka_record_note(content, *, project_id, source, type, ...)
-  3. rka_record_decision(question, chosen, rationale, *, project_id, ...)
-  4. rka_record_literature(*, project_id, title?|bibtex?|search_query?|doi?,
-     action?, ...) — 8 modes
-  5. rka_mission(action, *, project_id, ...) — 6 actions
-  6. rka_checkpoint(action, *, project_id, ...) — 8 actions
-  7. rka_review(target, *, project_id, payload) — ~24 targets
-  8. rka_session(action, ...) — UNSCOPED, ~9 actions
+History: the sub-dispatchers were written for the v2.7.0a2 "verb" tools
+(``rka_record_note``, ``rka_record_decision``, ``rka_record_literature``,
+``rka_mission``, ``rka_checkpoint``, ``rka_review``, ``rka_session``).
+Those tools were removed in Core 3.1 (ADR 0019); their names survive in
+some error messages and comments below.
 
 HYBRID design (from workflow w2cnkgz0k synthesis):
   - Design B (7 mid-grain verbs + 1 unscoped) as spine.
@@ -103,11 +92,8 @@ async def dispatch_record_literature(
     project_id: str,
     title: str | None,
     bibtex: str | None,
-    search_query: str | None,
-    search_source: str | None,
     doi: str | None,
     authors: list[str] | None,
-    year_min: int | None,
     venue: str | None,
     status: str,
     abstract: str | None,
@@ -121,9 +107,6 @@ async def dispatch_record_literature(
     pdf_path: str | None,
     annotations: list[dict] | None,
     summary: str | None,
-    add_to_library: bool,
-    limit: int,
-    import_top_n: int | None = None,
     year: int | None = None,
 ) -> str:
     """Route to one of the literature sub-modes by kwarg presence + action.
@@ -131,33 +114,16 @@ async def dispatch_record_literature(
     Modes (priority):
       1. action='link_zotero' (id required)
       2. action='import_bibtex' OR bibtex provided (no action)
-      3. action='enrich_doi' OR (doi only, no title/authors)
-      4. action='search_semantic_scholar' OR search_source='semantic_scholar'
-      5. action='search_arxiv' OR search_source='arxiv'
-      6. action='process_paper' (lit_id + annotations)
-      7. Default: explicit-create via title
+      3. action='enrich_doi' (lit_id required)
+      4. action='process_paper' (lit_id + annotations)
+      5. Default: explicit-create via title (or DOI-only bootstrap)
 
-    Phase v2.7.0a2 enum/alias resolution:
-      - `year` is the deprecated alias of `year_min` (one-release deprecation
-        window per Decision 3 / Option A). Supplying both is an error.
-      - `import_top_n` caps the import slice on search modes when
-        add_to_library=True (None = import all returned).
+    Literature search has its own typed operations (``search_semantic_scholar``,
+    ``search_arxiv``) dispatched in ``dispatch_execute``. The search modes and
+    the ``year``/``year_min`` alias of the v2.7.0a2 ``rka_record_literature``
+    verb were removed with the verb in Core 3.1 (ADR 0019): no typed operation
+    could reach them.
     """
-    # ------------------------------------------------------------------
-    # v2.7.0a2 Decision 3: year → year_min deprecation alias.
-    # If only legacy `year` is set, back-fill year_min. If BOTH are set,
-    # reject as ambiguous so callers don't silently drop the wrong one.
-    # ------------------------------------------------------------------
-    if year is not None and year_min is not None:
-        return _err(
-            "conflicting_args",
-            "rka_record_literature: pass only year_min — "
-            "year is the deprecated alias (one-release deprecation; "
-            "removal scheduled v2.8)",
-        )
-    if year is not None and year_min is None:
-        year_min = year
-
     # Explicit action wins
     if action == "link_zotero":
         if not lit_id:
@@ -194,38 +160,6 @@ async def dispatch_record_literature(
             )
         return await _legacy("rka_enrich_doi")(lit_id=lit_id, project_id=project_id)
 
-    if action == "search_semantic_scholar" or search_source == "semantic_scholar":
-        q = search_query
-        if not q:
-            return _err(
-                "missing_field",
-                "semantic_scholar search requires search_query",
-            )
-        return await _legacy("rka_search_semantic_scholar")(
-            query=q,
-            limit=limit or 10,
-            year_min=year_min,
-            add_to_library=add_to_library,
-            import_top_n=import_top_n,
-            project_id=project_id,
-        )
-
-    if action == "search_arxiv" or search_source == "arxiv":
-        q = search_query
-        if not q:
-            return _err(
-                "missing_field",
-                "arxiv search requires search_query",
-            )
-        return await _legacy("rka_search_arxiv")(
-            query=q,
-            limit=limit or 10,
-            year_min=year_min,
-            add_to_library=add_to_library,
-            import_top_n=import_top_n,
-            project_id=project_id,
-        )
-
     if action == "process_paper":
         if not lit_id or annotations is None:
             return _err(
@@ -244,19 +178,13 @@ async def dispatch_record_literature(
     if not title and not doi:
         return _err(
             "missing_field",
-            "rka_record_literature: provide one of title, bibtex, doi, or "
-            "search_query+search_source (or set action=...)",
+            "rka_execute(operation='record_literature'): provide one of title or doi",
         )
 
     return await _legacy("rka_add_literature")(
         title=title or f"(DOI: {doi})",
         authors=authors,
-        # On default-add (one-paper mode) the year-min is also the paper's
-        # publication year — a single-element set's floor equals the
-        # element. The rka_add_literature legacy tool's contract is
-        # unchanged (still takes `year` for the paper's pub year), so the
-        # bookkeeper invariant on rka/ services is preserved.
-        year=year_min,
+        year=year,
         venue=venue,
         doi=doi,
         url=url,
@@ -300,7 +228,7 @@ def _mission_provenance(kw: dict[str, Any]) -> dict[str, Any] | None:
 
 async def dispatch_mission(action: str, *, project_id: str, **kw: Any) -> str:
     """Discriminated dispatcher: action ∈ {create | update | update_status |
-    submit_report | get_report | advance_rq}.
+    submit_report | advance_rq}. Reports are read by the ``report`` query.
 
     Provenance: action='create' requires
     ``provenance.motivated_by_decision`` (Graft A surfaces it via a
@@ -312,7 +240,7 @@ async def dispatch_mission(action: str, *, project_id: str, **kw: Any) -> str:
         if not motivated_by:
             return _err(
                 "missing_provenance",
-                "rka_mission(action='create') requires "
+                "rka_execute(operation='create_mission') requires "
                 "provenance.motivated_by_decision (or top-level "
                 "motivated_by_decision kwarg) — preserves the decision -> "
                 "mission causality chain",
@@ -384,12 +312,6 @@ async def dispatch_mission(action: str, *, project_id: str, **kw: Any) -> str:
             project_id=project_id,
         )
 
-    if action == "get_report":
-        return await _legacy("rka_get_report")(
-            mission_id=kw.get("mission_id"),
-            project_id=project_id,
-        )
-
     if action == "advance_rq":
         if not kw.get("rq_id") or not kw.get("status"):
             return _err(
@@ -406,8 +328,8 @@ async def dispatch_mission(action: str, *, project_id: str, **kw: Any) -> str:
 
     return _err(
         "invalid_action",
-        f"rka_mission: unknown action {action!r}; expected "
-        "create|update|update_status|submit_report|get_report|advance_rq",
+        f"dispatch_mission: unknown action {action!r}; expected "
+        "create|update|update_status|submit_report|advance_rq",
     )
 
 
@@ -536,7 +458,7 @@ async def dispatch_checkpoint(action: str, *, project_id: str, **kw: Any) -> str
 
     return _err(
         "invalid_action",
-        f"rka_checkpoint: unknown action {action!r}; expected submit|resolve|"
+        f"dispatch_checkpoint: unknown action {action!r}; expected submit|resolve|"
         "create_gate|evaluate_gate|present_decision|pi_select|record_outcome",
     )
 
@@ -899,7 +821,7 @@ async def dispatch_review(target: str, *, project_id: str, payload: dict[str, An
 
     return _err(
         "invalid_target",
-        f"rka_review: unknown target {target!r}",
+        f"dispatch_review: unknown target {target!r}",
     )
 
 
@@ -1049,7 +971,7 @@ async def dispatch_query(
         valid = ", ".join(sorted(_QUERY_DISPATCH))
         return _err(
             "invalid_scope",
-            f"rka_query: unknown scope {scope!r}",
+            f"rka_query: unknown operation {scope!r}",
             valid_scopes=valid,
         )
     tool_name = _QUERY_DISPATCH[scope]
@@ -1074,7 +996,7 @@ async def dispatch_query(
     # --- search / multi_hop ---
     if scope == "search":
         if not query:
-            return _err("missing_field", "rka_query(scope='search'): query is required")
+            return _err("missing_field", "rka_query(operation='search'): query is required")
         return await legacy(
             query=query,
             entity_types=f.get("entity_types"),
@@ -1086,7 +1008,7 @@ async def dispatch_query(
         if not query and not f.get("seeds"):
             return _err(
                 "missing_field",
-                "rka_query(scope='multi_hop'): query or filters.seeds required",
+                "rka_query(operation='multi_hop'): query or filters.seeds required",
             )
         return await legacy(
             query=query or "",
@@ -1100,21 +1022,22 @@ async def dispatch_query(
     if scope == "staleness_impact":
         if not id:
             return _err(
-                "missing_field", "rka_query(scope='staleness_impact'): id (entity) is required"
+                "missing_field", "rka_query(operation='staleness_impact'): id (entity) is required"
             )
         return await legacy(entity_id=id, max_depth=f.get("max_depth", 3), project_id=project_id)
 
     if scope == "mission_guard":
         if not id:
             return _err(
-                "missing_field", "rka_query(scope='mission_guard'): id (mission) is required"
+                "missing_field", "rka_query(operation='mission_guard'): id (mission) is required"
             )
         return await legacy(mission_id=id, project_id=project_id)
 
     if scope == "belief_as_of":
         if not query:
             return _err(
-                "missing_field", "rka_query(scope='belief_as_of'): query (the ISO date) is required"
+                "missing_field",
+                "rka_query(operation='belief_as_of'): query (the ISO date) is required",
             )
         return await legacy(date=query, project_id=project_id)
 
@@ -1122,7 +1045,7 @@ async def dispatch_query(
         if not query:
             return _err(
                 "missing_field",
-                "rka_query(scope='collect_report_context'): query (the report "
+                "rka_query(operation='collect_report_context'): query (the report "
                 "description) is required",
             )
         return await legacy(
@@ -1137,7 +1060,7 @@ async def dispatch_query(
     # --- entity (id-prefix dispatcher) ---
     if scope == "entity":
         if not id:
-            return _err("missing_field", "rka_query(scope='entity'): id is required")
+            return _err("missing_field", "rka_query(operation='entity'): id is required")
         return await legacy(id=id, project_id=project_id)
 
     # --- mission (id optional) ---
@@ -1210,7 +1133,7 @@ async def dispatch_query(
 
     if scope == "ego_graph":
         if not id:
-            return _err("missing_field", "rka_query(scope='ego_graph'): id is required")
+            return _err("missing_field", "rka_query(operation='ego_graph'): id is required")
         return await legacy(
             entity_id=id,
             depth=f.get("depth", 1),
@@ -1394,7 +1317,7 @@ async def dispatch_query(
 
     if scope == "provenance":
         if not id:
-            return _err("missing_field", "rka_query(scope='provenance'): id required")
+            return _err("missing_field", "rka_query(operation='provenance'): id required")
         return await legacy(
             entity_id=id,
             direction=f.get("direction", "both"),
@@ -1407,7 +1330,7 @@ async def dispatch_query(
         if not rq_id:
             return _err(
                 "missing_field",
-                "rka_query(scope='evidence'): id (research_question_id) required",
+                "rka_query(operation='evidence'): id (research_question_id) required",
             )
         return await legacy(
             research_question_id=rq_id,
@@ -1443,7 +1366,7 @@ async def dispatch_query(
         if not since:
             return _err(
                 "missing_field",
-                "rka_query(scope='changelog'): filters.since required",
+                "rka_query(operation='changelog'): filters.since required",
             )
         return await legacy(
             since=since,
@@ -1485,7 +1408,7 @@ async def dispatch_query(
         if not id:
             return _err(
                 "missing_field",
-                "rka_query(scope='contradictions'): id (entity_id) required",
+                "rka_query(operation='contradictions'): id (entity_id) required",
             )
         return await legacy(
             entity_id=id,
@@ -1499,7 +1422,7 @@ async def dispatch_query(
         if not fp:
             return _err(
                 "missing_field",
-                "rka_query(scope='workspace_tree'): filters.folder_path required",
+                "rka_query(operation='workspace_tree'): filters.folder_path required",
             )
         return await legacy(
             folder_path=fp,
@@ -1512,7 +1435,7 @@ async def dispatch_query(
         if not fp:
             return _err(
                 "missing_field",
-                "rka_query(scope='workspace_scan'): filters.folder_path required",
+                "rka_query(operation='workspace_scan'): filters.folder_path required",
             )
         return await legacy(
             folder_path=fp,
@@ -1526,7 +1449,7 @@ async def dispatch_query(
         if not id:
             return _err(
                 "missing_field",
-                "rka_query(scope='bootstrap_review'): id (scan_id) required",
+                "rka_query(operation='bootstrap_review'): id (scan_id) required",
             )
         return await legacy(scan_id=id, project_id=project_id)
 
@@ -1534,7 +1457,7 @@ async def dispatch_query(
         if not id:
             return _err(
                 "missing_field",
-                "rka_query(scope='manuscript'): id required",
+                "rka_query(operation='manuscript'): id required",
             )
         return await legacy(manuscript_id=id, project_id=project_id)
 
@@ -1547,7 +1470,7 @@ async def dispatch_query(
         if not id:
             return _err(
                 "missing_field",
-                f"rka_query(scope={scope!r}): id required",
+                f"rka_query(operation={scope!r}): id required",
             )
         return await legacy(manuscript_id=id, project_id=project_id)
 
@@ -1555,7 +1478,7 @@ async def dispatch_query(
         if not id:
             return _err(
                 "missing_field",
-                "rka_query(scope='manuscript_readiness'): id required",
+                "rka_query(operation='manuscript_readiness'): id required",
             )
         return await legacy(
             manuscript_id=id,
@@ -1567,7 +1490,7 @@ async def dispatch_query(
         if not ids:
             return _err(
                 "missing_field",
-                "rka_query(scope='resolve_entities'): ids required",
+                "rka_query(operation='resolve_entities'): ids required",
             )
         return await legacy(
             ids=ids,
@@ -1587,7 +1510,7 @@ async def dispatch_query(
         if not id:
             return _err(
                 "missing_field",
-                "rka_query(scope='manuscript_impact'): id required",
+                "rka_query(operation='manuscript_impact'): id required",
             )
         return await legacy(
             manuscript_id=id,
@@ -1600,7 +1523,7 @@ async def dispatch_query(
         if not id:
             return _err(
                 "missing_field",
-                "rka_query(scope='manuscript_reference_manifest'): id required",
+                "rka_query(operation='manuscript_reference_manifest'): id required",
             )
         return await legacy(
             manuscript_id=id,
@@ -1611,7 +1534,7 @@ async def dispatch_query(
         if not manuscript_id or not job_id:
             return _err(
                 "missing_field",
-                "rka_query(scope='reference_validation_status') requires manuscript_id and job_id",
+                "rka_query(operation='reference_validation_status') requires manuscript_id and job_id",
             )
         return await legacy(
             manuscript_id=manuscript_id,
@@ -1621,7 +1544,7 @@ async def dispatch_query(
 
     return _err(
         "invalid_scope",
-        f"rka_query: scope {scope!r} not yet wired",
+        f"rka_query: operation {scope!r} not yet wired",
     )
 
 
@@ -1704,7 +1627,7 @@ async def dispatch_record_note(
     ):
         return _err(
             "missing_provenance",
-            "rka_record_note(source='pi'): verbatim_input is required "
+            "rka_execute(operation='record_note', source='pi'): verbatim_input is required "
             "(preserves PI's exact wording for intellectual attribution)",
         )
 
@@ -1746,7 +1669,7 @@ async def dispatch_record_note(
     if action != "create":
         return _err(
             "invalid_action",
-            f"rka_record_note: unknown action {action!r}; valid: create, ingest_document",
+            f"dispatch_record_note: unknown action {action!r}; valid: create, ingest_document",
         )
 
     return await _legacy("rka_add_note")(
@@ -1822,7 +1745,7 @@ async def dispatch_record_decision(
     if not rj or len(rj) == 0:
         return _err(
             "missing_provenance",
-            "rka_record_decision: related_journal must be a non-empty "
+            "rka_execute(operation='record_decision'): related_journal must be a non-empty "
             "list — decisions need justifying journal entries (provenance "
             "discipline preserved from Phase-X²)",
         )
@@ -1893,13 +1816,9 @@ async def dispatch_record_decision(
 _SESSION_ACTIONS = (
     "list_projects",
     "create_project",
-    "set_project",
     "reset",
     "digest",
     "health",
-    "help",
-    "export",
-    "generate_claude_md",
 )
 
 
@@ -1910,35 +1829,26 @@ async def dispatch_session(
     project_id: str | None = None,
     name: str | None = None,
     description: str | None = None,
-    # export / generate_claude_md
-    format: str = "markdown",
-    scope: str = "state",
-    role: str = "executor",
-    # help
-    name_lookup: str | None = None,
 ) -> str:
     """[ANY] Session-level dispatcher — UNSCOPED.
 
-    Most actions take no project_id. The exceptions are `export`,
-    `generate_claude_md`, `digest`, and `set_project`, all of which
-    need project_id (session-flavored but project-scoped at the REST
-    layer).
+    Only `digest` needs project_id.
 
-    Actions:
-      - list_projects: discover available projects.
-      - create_project: bootstrap a new project (returns project_id).
-      - set_project: DEPRECATED no-op (kept for clear warning).
-      - reset: clear in-process session tracker.
-      - digest: compact session summary.
-      - health: API health probe.
-      - help: per-verb / per-legacy-tool help.
-      - export: data dump (project-scoped).
-      - generate_claude_md: render project-specific CLAUDE.md.
+    Actions (each reached by a typed operation):
+      - list_projects: discover available projects (``list_projects``).
+      - create_project: bootstrap a new project (``create_project``).
+      - reset: clear in-process session tracker (``reset_session``).
+      - digest: compact session summary (``session_digest``).
+      - health: API health probe (``health``).
+
+    The ``set_project``, ``export`` and ``generate_claude_md`` actions were
+    removed in Core 3.1 with their handlers (ADR 0019); no typed operation
+    reached them.
     """
     if action not in _SESSION_ACTIONS:
         return _err(
             "invalid_action",
-            f"rka_session: unknown action {action!r}",
+            f"dispatch_session: unknown action {action!r}",
             valid=list(_SESSION_ACTIONS),
         )
 
@@ -1949,21 +1859,12 @@ async def dispatch_session(
         if not name:
             return _err(
                 "missing_field",
-                "rka_session(action='create_project'): name is required",
+                "rka_execute(operation='create_project'): name is required",
             )
         return await _legacy("rka_create_project")(
             name=name,
             description=description,
         )
-
-    if action == "set_project":
-        if not project_id:
-            return _err(
-                "missing_field",
-                "rka_session(action='set_project'): project_id is required "
-                "(though this action is a deprecated no-op since v2.6)",
-            )
-        return await _legacy("rka_set_project")(project_id=project_id)
 
     if action == "reset":
         return await _legacy("rka_reset_session")()
@@ -1972,7 +1873,7 @@ async def dispatch_session(
         if not project_id:
             return _err(
                 "missing_field",
-                "rka_session(action='digest'): project_id is required",
+                "rka_execute(operation='session_digest'): project_id is required",
             )
         return await _legacy("rka_session_digest")(project_id=project_id)
 
@@ -2009,47 +1910,9 @@ async def dispatch_session(
             indent=2,
         )
 
-    if action == "help":
-        if not name_lookup:
-            return json.dumps(
-                {
-                    "verbs": list(VERBS),
-                    "session_actions": list(_SESSION_ACTIONS),
-                    "hint": (
-                        "Pass name_lookup=<tool_name> for per-legacy-tool "
-                        "help (e.g. name_lookup='rka_add_note')."
-                    ),
-                },
-                indent=2,
-            )
-        return await _legacy("rka_help")(name=name_lookup)
-
-    if action == "export":
-        if not project_id:
-            return _err(
-                "missing_field",
-                "rka_session(action='export'): project_id is required",
-            )
-        return await _legacy("rka_export")(
-            format=format,
-            scope=scope,
-            project_id=project_id,
-        )
-
-    if action == "generate_claude_md":
-        if not project_id:
-            return _err(
-                "missing_field",
-                "rka_session(action='generate_claude_md'): project_id is required",
-            )
-        return await _legacy("rka_generate_claude_md")(
-            role=role,
-            project_id=project_id,
-        )
-
     return _err(
         "invalid_action",
-        f"rka_session: unhandled action {action!r}",
+        f"dispatch_session: unhandled action {action!r}",
     )
 
 
@@ -2111,9 +1974,8 @@ _EXECUTE_UNSCOPED_OPS = frozenset(
     }
 )
 
-# Canonical set of execute operations — single source of truth, mirrors
-# the ExecuteOpLit Literal in server.py. Drift between this set and the
-# Literal is checked by tests in tests/test_mcp.
+# Canonical set of execute operations — single source of truth. Drift between
+# this set and ExecuteArgsUnion is checked by tests in tests/test_mcp.
 EXECUTE_OPERATIONS = (
     # record / ingest / import
     "record_note",
@@ -2179,6 +2041,9 @@ EXECUTE_OPERATIONS = (
     "enrich_doi",
     "link_literature_to_zotero",
     "process_paper",
+    # external literature search (optionally imports into the library)
+    "search_semantic_scholar",
+    "search_arxiv",
     # mission lifecycle
     "create_mission",
     "update_mission",
@@ -2816,6 +2681,31 @@ async def dispatch_execute(
             payload=payload,
         )
 
+    # --- external literature search ---
+    # Every typed field is passed by name, so nothing the caller set is
+    # dropped on the way to the handler.
+    if op == "search_semantic_scholar":
+        return await _legacy("rka_search_semantic_scholar")(
+            query=kw["query"],
+            limit=kw.get("limit", 10),
+            year_min=kw.get("year_min"),
+            fields_of_study=kw.get("fields_of_study"),
+            add_to_library=kw.get("add_to_library", False),
+            import_top_n=kw.get("import_top_n"),
+            project_id=project_id,
+        )
+
+    if op == "search_arxiv":
+        return await _legacy("rka_search_arxiv")(
+            query=kw["query"],
+            limit=kw.get("limit", 10),
+            sort_by=kw.get("sort_by", "relevance"),
+            year_min=kw.get("year_min"),
+            add_to_library=kw.get("add_to_library", False),
+            import_top_n=kw.get("import_top_n"),
+            project_id=project_id,
+        )
+
     # --- record_literature + literature-action ops ---
     if op in (
         "record_literature",
@@ -2837,11 +2727,8 @@ async def dispatch_execute(
             project_id=project_id,  # type: ignore[arg-type]
             title=kw.get("title"),
             bibtex=kw.get("bibtex"),
-            search_query=kw.get("search_query"),
-            search_source=kw.get("search_source"),
             doi=kw.get("doi"),
             authors=kw.get("authors"),
-            year_min=kw.get("year_min"),
             venue=kw.get("venue"),
             status=kw.get("default_status", "to_read")
             if op == "import_bibtex"
@@ -2857,9 +2744,6 @@ async def dispatch_execute(
             pdf_path=kw.get("pdf_path"),
             annotations=kw.get("annotations"),
             summary=kw.get("summary"),
-            add_to_library=kw.get("add_to_library", False),
-            import_top_n=kw.get("import_top_n"),
-            limit=kw.get("limit", 10),
             year=kw.get("year"),
         )
 
@@ -3114,8 +2998,7 @@ async def dispatch_execute(
 #   - The typed-arg layer is the PRIMARY enum/required-field catch (FastMCP
 #     surfaces the JSON Schema ``oneOf`` to the LLM, so a bad enum is
 #     rejected pre-dispatch).
-#   - The legacy untyped sub-dispatchers are kept as defense-in-depth and
-#     as the legacy entry points reachable via ``RKA_LEGACY_TOOLS=1``.
+#   - The untyped sub-dispatchers are kept as defense-in-depth.
 #   - Phase-X²' alias resolution (description/content, summary/content)
 #     is handled at the sub-dispatcher layer where it already lived.
 
@@ -3420,20 +3303,7 @@ async def dispatch_execute_typed(args: "BaseModel") -> str:  # type: ignore[name
 # Module-level exports
 # ---------------------------------------------------------------------------
 
-VERBS = (
-    "rka_query",
-    "rka_record_note",
-    "rka_record_decision",
-    "rka_record_literature",
-    "rka_mission",
-    "rka_checkpoint",
-    "rka_review",
-    "rka_session",
-)
-
-
 __all__ = [
-    "VERBS",
     "_QUERY_DISPATCH",
     "_SESSION_ACTIONS",
     "EXECUTE_OPERATIONS",

@@ -14,28 +14,23 @@ Your counterparts: the **Brain** (`skills/brain/SKILL.md`) handles strategy. The
 
 ## Tool Surface
 
-The rka MCP server ships a **discriminated-union dispatch surface**. Its core tools are always-on; other capabilities are reached through them:
+The rka MCP server ships a **discriminated-union dispatch surface**. Its five tools are always-on; every capability is reached through them:
 
 | Always-on tool | Purpose |
 |---|---|
 | `rka_query(args)` | Typed read operations (missions, context, experiments, interpretations, native manuscript records, reports, search, etc.) |
 | `rka_execute(args)` | Typed write and lifecycle operations (notes, experiment evidence, native manuscript records, checkpoints, reports, maintenance, etc.) |
 | `rka_describe(operation)` | Authoritative schema lookup + worked example; `rka_describe('')` returns the compact operation index |
-| `rka_load_tools(names)` | Escape hatch — brings deferred legacy tools online when you specifically need backwards-compat access |
-| `rka_help(name)` | Documentation for one legacy TOOL by name, for use with `rka_load_tools`. Not an alias of `rka_describe`, which documents typed operations |
 | `rka_list_skills()` | Read the packaged skill inventory (available at startup) |
 | `rka_read_skill(name, reference=None)` | Read packaged guidance directly; no backend request or project hook |
 
-These two skill reads do not require `rka_load_tools`. Other deferred tools
-depend on client support for dynamic inventory refresh; write permissions
-and the typed read/write dispatch are unchanged.
+These five tools are the whole startup surface. Every supported operation is
+reached through `rka_query` / `rka_execute`; there are no other tools to load.
 
 `args` is a **typed Pydantic model** discriminated by `operation`. FastMCP renders the live union as `inputSchema.oneOf` with per-branch enum + required-field constraints. The schema layer rejects wrong enum values, missing required fields, and missing provenance BEFORE the call is dispatched. Do not rely on a documented operation count; inspect the live index and describe unfamiliar operations.
 
-`RKA_LEGACY_TOOLS=1` is a historical compatibility switch, not the normal
-Executor surface. Do not enable it unless the PI explicitly needs a legacy
-caller. Use the typed dispatch tools above and inspect the live index instead
-of assuming a fixed tool count.
+Use the typed dispatch tools above and inspect the live index instead of
+assuming a fixed operation count.
 
 ### Worked examples
 
@@ -89,7 +84,7 @@ rka_describe(operation="submit_checkpoint")
 rka_describe(operation="")  # compact index of current operations
 ```
 
-The typed-arg surface obviates `rka_load_tools` for normal Executor work; only use it for explicit legacy access. When a workflow below references a legacy tool name like `rka_submit_report`, treat it as a synonym for `rka_execute(args={"operation": "submit_report", ...})` — the mapping is in `rka_describe('')`.
+Legacy tool names are not callable; they are shorthand only. When a workflow below references a legacy tool name like `rka_submit_report`, treat it as a synonym for `rka_execute(args={"operation": "submit_report", ...})` — the mapping is in `rka_describe('')`.
 
 ## Supplementary references (load on demand)
 

@@ -78,7 +78,7 @@ async def test_documented_example_is_callable(monkeypatch):
     assert ("PUT", "/api/claims/clm_01OLD...", {"stale": True}) in requests
 
 
-@pytest.mark.parametrize("surface", ["typed", "legacy"])
+@pytest.mark.parametrize("surface", ["typed", "handler"])
 @pytest.mark.parametrize("action", ["retire", "demote", "REJECT", ""])
 async def test_unknown_claim_action_is_rejected_before_any_request(monkeypatch, surface, action):
     server, requests = backend(monkeypatch)
@@ -95,12 +95,12 @@ async def test_unknown_claim_action_is_rejected_before_any_request(monkeypatch, 
     assert requests == []
 
 
-async def test_legacy_mapping_shape_still_works(monkeypatch):
+async def test_handler_mapping_shape_still_works(monkeypatch):
     server, requests = backend(monkeypatch)
     result = await rpc(
         server,
         "resolve_contradiction",
-        surface="legacy",
+        surface="handler",
         cluster_id="ecl_x",
         resolution="synthetic",
         claim_actions={"clm_a": "reject", "clm_b": "keep", "clm_c": "reframe"},
@@ -238,7 +238,7 @@ async def test_review_cluster_success_text_is_unchanged(monkeypatch):
 # --- review_claims ----------------------------------------------------------
 
 
-@pytest.mark.parametrize("surface", ["typed", "legacy"])
+@pytest.mark.parametrize("surface", ["typed", "handler"])
 async def test_review_claims_failure_is_an_error_with_per_claim_outcomes(monkeypatch, surface):
     server, _ = backend(monkeypatch, fail={"/api/claims/clm_bad": 404})
     result = await rpc(
@@ -270,10 +270,10 @@ async def test_adjust_without_an_override_is_rejected_before_any_request(monkeyp
     assert requests == []
 
 
-async def test_legacy_unknown_review_action_is_an_error(monkeypatch):
+async def test_handler_unknown_review_action_is_an_error(monkeypatch):
     server, requests = backend(monkeypatch)
     result = await rpc(
-        server, "review_claims", surface="legacy", claim_ids=["clm_a"], action="bless"
+        server, "review_claims", surface="handler", claim_ids=["clm_a"], action="bless"
     )
     assert result.isError
     assert requests == []

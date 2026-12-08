@@ -72,3 +72,24 @@ kept for the `RKA_LEGACY_TOOLS=1` path.
   migration (#242) smaller.
 - `rka/mcp/server.py` is split by domain afterwards, with no behaviour change.
   The target is under 3,000 lines.
+
+### Correction (2026-12-08)
+
+The first consequence above says every tool removed with `rka_load_tools`
+has a typed operation. Implementation found five handlers that no typed
+operation reached:
+
+- Semantic Scholar and arXiv search (`rka_search_semantic_scholar`,
+  `rka_search_arxiv`) gained the typed operations `search_semantic_scholar`
+  and `search_arxiv` under `rka_execute` in the same release, so literature
+  search keeps an MCP path.
+- `rka_export`, `rka_generate_claude_md` and the no-op `rka_set_project`
+  were removed without an MCP replacement. `rka_export` only reformatted
+  existing reads; the same content comes from the `status`,
+  `decision_tree`, `graph_mermaid` and `literature` queries, and a whole
+  project exports over REST as a knowledge pack (`GET /api/projects/export`).
+  CLAUDE.md generation remains on REST (`GET /api/generate-claude-md`).
+  `project_id` on every call replaced `rka_set_project` in v2.6.
+
+Every remaining handler is now a startup tool or reached by a typed
+operation, and `tests/test_mcp/test_handler_reachability.py` keeps it so.

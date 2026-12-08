@@ -1,6 +1,6 @@
 # Semantic Scholar — `SEMANTIC_SCHOLAR_API_KEY`
 
-The RKA MCP server's Semantic Scholar search — exposed as the deferred legacy tool `rka_search_semantic_scholar`, loadable on the v2.7.0+ dispatch surface via `rka_load_tools(names=["rka_search_semantic_scholar"])` — can call Semantic Scholar anonymously (rate-limited: 100 req per 5 min, shared globally), or with an API key (rate-limited: 1 req/sec per key — much more usable for batch lookups). The key is free; the user requests it via a form.
+The RKA MCP server's Semantic Scholar search — the `rka_execute` operation `search_semantic_scholar` — can call Semantic Scholar anonymously (rate-limited: 100 req per 5 min, shared globally), or with an API key (rate-limited: 1 req/sec per key — much more usable for batch lookups). The key is free; the user requests it via a form.
 
 ## What you need
 

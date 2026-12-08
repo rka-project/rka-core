@@ -11,6 +11,6 @@ If an id is provided, verify it with
 that this is the pinned project for the conversation and thread that exact
 `project_id` on every later `rka_query` / `rka_execute` call.
 
-`rka_set_project` is a deprecated no-op. There is no active-project session
+There is no server-side project selection: no active-project session
 state and no `RKA_PROJECT` default. Never claim that a server-side switch was
 performed.

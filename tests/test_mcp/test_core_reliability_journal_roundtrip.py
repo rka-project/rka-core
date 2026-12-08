@@ -26,9 +26,7 @@ from tests.test_mcp.tool_errors import tool_error_body, tool_error_body_sync  # 
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(
-    "surface", ["rest", "typed", "legacy", "raw_dispatch", "legacy_record", "batch"]
-)
+@pytest.mark.parametrize("surface", ["rest", "typed", "legacy", "raw_dispatch", "batch"])
 async def test_raw_capture_roundtrip_on_all_create_surfaces(mcp_env, surface):
     import rka.mcp.server as server
 
@@ -44,8 +42,6 @@ async def test_raw_capture_roundtrip_on_all_create_surfaces(mcp_env, surface):
         )
     elif surface == "legacy":
         assert "Created" in await server.rka_add_note(project_id="proj_default", **data)
-    elif surface == "legacy_record":
-        assert "Created" in await server.rka_record_note(project_id="proj_default", **data)
     elif surface == "batch":
         result = await mcp_env.post(
             "/api/import/batch",
@@ -95,9 +91,7 @@ async def test_typed_document_ingest_pi_raw_capture_and_mode_correction(mcp_env)
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize(
-    "surface", ["rest", "typed", "legacy", "raw_dispatch", "legacy_record", "batch"]
-)
+@pytest.mark.parametrize("surface", ["rest", "typed", "legacy", "raw_dispatch", "batch"])
 async def test_pi_restatement_without_original_is_rejected_on_all_surfaces(mcp_env, surface):
     from rka.mcp import server
 
@@ -112,10 +106,6 @@ async def test_pi_restatement_without_original_is_rejected_on_all_surfaces(mcp_e
     elif surface == "legacy":
         with pytest.raises(Exception, match="API error 422"):
             await server.rka_add_note(project_id="proj_default", **data)
-    elif surface == "legacy_record":
-        assert "error" in await tool_error_body(
-            server.rka_record_note(project_id="proj_default", **data)
-        )
     elif surface == "batch":
         result = await mcp_env.post(
             "/api/import/batch",
@@ -574,11 +564,8 @@ async def test_history_and_correction_reject_wrong_project_and_bad_requests(mcp_
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("surface", ["dispatcher", "legacy_wrapper"])
-async def test_raw_dispatch_requires_explicit_nullable_original(mcp_env, surface):
-    from rka.mcp.server import _rka_execute_legacy_impl
-
-    invoke = dispatch_execute if surface == "dispatcher" else _rka_execute_legacy_impl
+async def test_raw_dispatch_requires_explicit_nullable_original(mcp_env):
+    invoke = dispatch_execute
     headers = {"X-RKA-Project": "proj_default"}
     note = (
         await mcp_env.post(

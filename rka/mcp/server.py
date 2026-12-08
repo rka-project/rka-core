@@ -10,7 +10,9 @@ import asyncio
 import base64
 import hashlib
 import json
+import logging
 import os
+import re
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from functools import wraps
@@ -22,6 +24,7 @@ from rka.mcp.embedding_status import embedding_summary, embedding_warning
 from pydantic import Field
 import httpx
 from mcp.types import ToolAnnotations
+from mcp.server.fastmcp import Context as _MCPContext
 from mcp.server.fastmcp.exceptions import ToolError
 from rka.mcp.result import ErrorResult, error_result, with_notices
 
@@ -239,13 +242,21 @@ def _live_prompt_banner(role: str) -> str:
     )
 
 
-# The two package-only skill reads are always published at startup. Some
-# clients retain their initial tool inventory after a list_changed notice.
+# The two package-only skill reads are always published at startup.
 # RKA_SKILL_TOOLS=1 retains the historical opt-in for rka_start_session;
 # it does not affect the two startup reads or grant remote/write access.
-# Like RKA_LEGACY_TOOLS, this compatibility flag is read at import time.
+# The flag is read at import time.
 _SKILL_TOOLS_ALWAYS_ON = os.environ.get("RKA_SKILL_TOOLS", "0") == "1"
-_STARTUP_SKILL_READS = frozenset({"rka_list_skills", "rka_read_skill"})
+
+# RKA_LEGACY_TOOLS was removed in Core 3.1 (ADR 0019). A deployment that
+# still sets it gets the five-tool surface; say so once, on stderr (stdout
+# is the MCP stdio channel), instead of ignoring it silently.
+if os.environ.get("RKA_LEGACY_TOOLS"):
+    logging.getLogger(__name__).warning(
+        "RKA_LEGACY_TOOLS is set but has no effect since RKA Core 3.1 "
+        "(ADR 0019, docs/adr/0019-retire-the-legacy-mcp-tool-surface-in-3.1.md): "
+        "the per-operation tools were removed; use rka_query / rka_execute."
+    )
 _SKILL_READ_ANNOTATIONS = ToolAnnotations(
     readOnlyHint=True,
     destructiveHint=False,
@@ -265,46 +276,35 @@ Detailed operating guidance is available via MCP prompts:
 
 Use these prompts to load role-specific guidance at session start.
 
-## Tool Surface (v2.7.0+) — Typed Dispatch Architecture
-RKA ships 7 always-on tools: 3 typed dispatch tools, 2 escape hatches into
-the legacy surface, and 2 package-only skill reads.
+## Tool Surface — Typed Dispatch Architecture
+RKA ships 5 startup tools: 3 typed dispatch tools and 2 package-only skill reads.
 
 `rka_describe("")` returns the live default operation index and reports how
 many preview operations it withheld. Preview operations remain callable; they
 are kept out of the default browse index so the choice space matches what is
 actually in use.
 
-- **Dispatch (always-on):**
-- `rka_query(args={"operation": ..., "project_id": ..., ...})` — typed reads
+- **Dispatch:**
+  - `rka_query(args={"operation": ..., "project_id": ..., ...})` — typed reads
     (status, context, journal, decisions, missions, literature,
     research map, etc.). Returns structured data.
-- `rka_execute(args={"operation": ..., "project_id": ..., ...})` — typed
+  - `rka_execute(args={"operation": ..., "project_id": ..., ...})` — typed
     writes and lifecycle operations (record_note, record_decision, create_mission,
     submit_report, submit_checkpoint, etc.). Returns the created/updated entity.
   - `rka_describe(operation="" | "<op_name>")` — schema lookup. With no
     argument, returns the index of operation names. With an operation
     name, returns that operation's full inputSchema (per-branch enums,
     required fields, types).
-- **Escape hatches (always-on):**
-  - `rka_load_tools(names=[...])` — register legacy v2.6.x tool names into
-    the live tool surface. Useful only for back-compat with old transcripts.
-  - `rka_help(name=...)` — documentation for one legacy TOOL by name, for use
-    with `rka_load_tools`. For a typed OPERATION use `rka_describe`.
-- **Packaged skills (always-on, read-only):**
+- **Packaged skills (read-only):**
   - `rka_list_skills()` — list the packaged role guides.
   - `rka_read_skill(name, reference=None)` — read a packaged guide or reference.
-    No rka_load_tools call is needed for these reads. They do not query project
-    data, fire project hooks, or change write permissions.
+    They do not query project data, fire project hooks, or change write
+    permissions.
 
 The operations use typed Pydantic models with per-branch enum constraints and
 required-field enforcement at the FastMCP schema layer — illegal values
 (e.g. `confidence="confirmed"`) are rejected at the inputSchema boundary
 before the call goes out.
-
-`RKA_LEGACY_TOOLS=1` restores the v2.7.0a2 surface (12 legacy always-on +
-8 verbs + 3 dispatch tools). The orchestrator daemon's Brain/Executor
-subprocess sets this flag to preserve TWO-TAP gate granularity at
-`pi_decision_select`.
 
 ## Minimal Session Start
 1. `rka_query(args={"operation": "context", "project_id": "prj_..."})` — full
@@ -338,8 +338,8 @@ operation's full schema call `rka_describe("record_decision")`.
 Every project-scoped operation requires `project_id` as a kwarg on every
 call — there is no "active project" session state. Call
 `rka_query(args={"operation": "list_projects"})` to discover available
-projects (no project_id required). `rka_set_project` is a deprecated no-op
-since v2.6.
+projects (no project_id required). There is no call that selects a project
+for later calls.
 """
 
 if _SKILL_TOOLS_ALWAYS_ON:
@@ -441,178 +441,38 @@ def _record_entity(entity_type: str, entity_id: str, summary: str) -> None:
 
 
 # ---------------------------------------------------------------------------
-# v2.6.3 — Dynamic tool surface (navigator architecture)
+# Handler registry
 # ---------------------------------------------------------------------------
-# Claude Desktop's tool-surface filter caps the visible/usable rka tools at
-# roughly 30-50 per server before tool-selection accuracy degrades. RKA has
-# ~91 tools; the previous all-eager registration meant a chunk of the
-# literature / claim / hook / cluster surface was effectively invisible to
-# the PI cockpit at session start (empirically surfaced 2026-06-01 during
-# the hyperscaler-auditing mission — PI could not call rka_add_literature
-# even though it was on the wire).
+# The typed dispatch (rka_query / rka_execute) routes every operation to a
+# handler function below. Handlers are looked up by name in `_TOOL_REGISTRY`
+# (see `_legacy` in rka/mcp/verb_dispatch.py); they are not MCP tools a
+# client can see. Only the startup tools (`startup=True`) are registered
+# with FastMCP.
 #
-# v2.6.3 splits the surface into two tiers:
-#
-#   - ALWAYS-ON  (~12 tools): the documented "Minimal Session Start" +
-#     most-frequent writes + the three navigator tools below. Registered
-#     at module import via mcp.tool().
-#   - DEFERRED   (~79 tools): registered into `_TOOL_REGISTRY` but NOT
-#     handed to mcp._tool_manager until the LLM (or PI) calls
-#     `rka_load_tools(names=[...])`. After registration the navigator
-#     fires `notifications/tools/list_changed` (MCP-protocol-level) so
-#     clients that refresh their tool inventory can expose the new tools.
-#
-# Cross-client compatibility:
-#   - The notification is part of MCP, but receipt/refetch does not guarantee
-#     that every client propagates the new tool to its model-visible catalog.
-#     Publish the two package-only skill reads at startup for compatibility.
-#   - In Claude Code plugin mode the rka MCP appears under the
-#     `mcp__plugin_rka_rka__` namespace; the navigator's `names` argument
-#     takes the UNPREFIXED canonical form (e.g. `rka_add_literature`).
-#     The harness handles namespace translation transparently.
-#   - On older clients that don't honor `tools/list_changed`, deferred
-#     tools simply remain invisible — same as today's effective behavior
-#     for the over-the-cap tools, so this is a strict surface improvement
-#     with no regression.
-#
-# Capability flag: `tools.listChanged: true` is advertised via the
-# NotificationOptions wired into run_stdio_async / run_streamable_http_async
-# at the bottom of this module.
-
-# Categories used by rka_list_tools for browsing. Free-form strings; not
-# enforced by code other than as a filter on the navigator output.
-_TIER_ALWAYS_ON = "always_on"
-_TIER_DEFERRED = "deferred"
-
-# Effective tier for the optional session helper. Pure skill reads do not
-# depend on this flag; they are explicitly exempted from legacy demotion.
-_SKILL_TOOL_TIER = _TIER_ALWAYS_ON if _SKILL_TOOLS_ALWAYS_ON else _TIER_DEFERRED
-
-
-# ---------------------------------------------------------------------------
-# v2.7.0a3 — Legacy-tool gating (Cloudflare 2-tool dispatch pattern)
-# ---------------------------------------------------------------------------
-# Per v2.7.0a3 Decision 4: when RKA_LEGACY_TOOLS is unset (default),
-# legacy tools (categories OTHER than the new 'verb' / 'navigator' / 'dispatch'
-# buckets) are demoted to tier='deferred' regardless of their declared tier.
-# This collapses the always-on surface to the 3-tool dispatch surface
-# (rka_query + rka_execute + rka_describe) plus the 4-tool always-on
-# navigator escape hatch (rka_load_tools).
-#
-# RKA_LEGACY_TOOLS=1 restores the v2.7.0a2 surface (12 legacy baseline at
-# always_on + 8 v2.7.0 verbs at always_on + 3 navigator at always_on = 23).
-# Note: in 'legacy enabled' mode the v2.7.0a3 dispatch tools also remain
-# always-on, so the count is higher than v2.7.0a2's 20 baseline.
-#
-# The flag is read at module import time — flipping it post-import has no
-# effect because @tool() runs once at import. For tests that need to flip
-# the flag, reimport rka.mcp.server via importlib.reload.
-_LEGACY_TOOLS_ENABLED = os.environ.get("RKA_LEGACY_TOOLS", "0") == "1"
-
-# Categories that are NEVER subject to legacy demotion in v2.7.0a3
-# default mode. These cover the v2.7.0a3 dispatch surface ('dispatch')
-# and the navigator tools that act as the escape hatch into the legacy
-# 91 ('navigator'). The 8 v2.7.0a2 'verb' category tools are demoted
-# to tier='deferred' in default mode per Decision 4 (deprecation
-# in-place; removal in v2.8.0). Individual navigator tools may also
-# be demoted via _DEMOTED_NAVIGATORS below.
-_NON_LEGACY_CATEGORIES = frozenset({"dispatch", "navigator"})
-
-# v2.7.0a3 Decision 5 — specific navigator tools demoted to deferred
-# even though they're in the 'navigator' category. rka_load_tools is
-# preserved at always_on (legitimate escape hatch); rka_list_tools
-# loses always-on (rka_describe(category=...) subsumes its browsing).
-# rka_help stays always-on: it documents a legacy TOOL by name and pairs
-# with rka_load_tools; rka_describe documents typed OPERATIONS (#179).
-_DEMOTED_NAVIGATORS = frozenset({"rka_list_tools"})
-
-# Registry of EVERY rka_* tool — both always-on and deferred. Populated by
-# the @tool() decorator at module import. Used by:
-#   - rka_load_tools to look up a deferred function by name and register it
-#   - rka_list_tools to render the full directory
-#   - rka_help to render a single tool's signature + docstring
-#
-# Shape: { name: {fn, tier, category, summary, signature, registered} }
-#   - registered: bool — flips True once mcp._tool_manager.add_tool has
-#     been called (true at import for always-on; flipped by rka_load_tools
-#     for deferred). Idempotent on repeat loads.
+# Shape: { name: {fn, category, startup} }
 _TOOL_REGISTRY: dict[str, dict] = {}
-
-
-def _summarize_doc(doc: str | None) -> str:
-    """Pull the first non-empty line of a docstring as the one-line summary
-    used by rka_list_tools."""
-    if not doc:
-        return ""
-    for line in doc.strip().splitlines():
-        s = line.strip()
-        if s:
-            return s
-    return ""
 
 
 def tool(
     *,
-    tier: str = _TIER_DEFERRED,
     category: str = "general",
-    always_load: bool | None = None,
+    startup: bool = False,
     annotations: ToolAnnotations | None = None,
 ):
-    """Register an MCP tool and increment session state on every invocation.
+    """Record a handler in `_TOOL_REGISTRY`; publish it at startup if asked.
 
-    The wrapper extracts `project_id` from the call's kwargs (every
-    project-scoped tool takes it as a kwarg-only parameter post-v2.6) and
-    threads it into the session_start hook firing. Unscoped tools that
-    don't carry project_id pass None to the hook which is a no-op there.
+    The wrapper counts the call, raises an `ErrorResult` as a `ToolError`, and
+    fires the session-start hook for the call's `project_id` (every
+    project-scoped handler takes it as a kwarg-only parameter; unscoped
+    handlers pass None, which is a no-op there).
 
-    v2.6.3 — `tier` controls whether the tool registers at module import
-    (`always_on`) or only after a navigator call to `rka_load_tools`
-    (`deferred`, the default). `category` is metadata for rka_list_tools.
-    Every tool is recorded in `_TOOL_REGISTRY` regardless of tier so the
-    navigator can list/help/load it.
-
-    v2.7.0a2 — `always_load` controls the Anthropic-namespaced
-    `anthropic/alwaysLoad` hint that pins a tool into Claude Code's
-    per-turn toolset (bypassing ToolSearch's ranking). When None
-    (default), tier='always_on' tools get always_load=True, and
-    tier='deferred' tools get always_load=False. Setting always_load
-    explicitly overrides the tier-inferred default. The hint surfaces
-    in the MCP tool descriptor's `_meta` field; Claude Code v2.1.121+
-    recognises it. Older clients ignore the opaque metadata.
-
-    v2.7.0a3 — Legacy-tool gating: when ``RKA_LEGACY_TOOLS`` env var is
-    unset (the default), any tool whose ``category`` is NOT in the
-    ``_NON_LEGACY_CATEGORIES`` set (verb / navigator / dispatch) is
-    demoted from tier='always_on' to tier='deferred' regardless of the
-    caller's declared tier. ``always_load`` is also coerced to False
-    so the demoted tool doesn't carry the alwaysLoad hint. Setting
-    ``RKA_LEGACY_TOOLS=1`` restores the v2.7.0a2 baseline (legacy 12 at
-    always_on, 79 at deferred).
+    `startup=True` registers the wrapper with FastMCP so it appears on
+    tools/list, with the `anthropic/alwaysLoad` hint that pins it into
+    Claude Code's per-turn toolset. Every other handler is internal: the
+    typed dispatch calls it through the registry.
     """
 
-    # v2.7.0a3 — Apply legacy-tool gating BEFORE always_load defaulting
-    # so the alwaysLoad hint follows the resolved tier. The decorator
-    # demotes by function name (for specific navigator demotions per
-    # Decision 5) in addition to the category-based bulk demotion.
-    def _resolve_tier(fn_name: str, declared_tier: str) -> str:
-        """v2.7.0a3 tier resolution: demote legacy categories + named
-        deprecations when RKA_LEGACY_TOOLS env flag unset."""
-        if _LEGACY_TOOLS_ENABLED or declared_tier != _TIER_ALWAYS_ON:
-            return declared_tier
-        if fn_name in _DEMOTED_NAVIGATORS:
-            return _TIER_DEFERRED
-        if fn_name in _STARTUP_SKILL_READS:
-            return declared_tier
-        if category == "skills" and _SKILL_TOOLS_ALWAYS_ON:
-            # Compatibility mode keeps the optional session helper active.
-            return declared_tier
-        if category not in _NON_LEGACY_CATEGORIES:
-            return _TIER_DEFERRED
-        return declared_tier
-
     def decorator(func):
-        import inspect as _inspect
-
         @wraps(func)
         async def wrapper(*args, **kwargs):
             _tick()
@@ -629,53 +489,15 @@ def tool(
             return result
 
         name = func.__name__
-        # v2.7.0a3 — Resolve effective tier (env-flag + name + category
-        # gating). The original `tier` may be overridden DOWN to deferred
-        # for legacy tools when RKA_LEGACY_TOOLS != "1".
-        effective_tier = _resolve_tier(name, tier)
-        # Resolve always_load default from the EFFECTIVE tier when the
-        # caller didn't override. (v2.7.0a2 inferred from declared tier;
-        # v2.7.0a3 must infer from the env-flag-resolved effective tier
-        # so demoted tools don't carry the alwaysLoad hint into ToolSearch
-        # ranking.)
-        if always_load is None:
-            nonlocal_always_load = effective_tier == _TIER_ALWAYS_ON
-        else:
-            nonlocal_always_load = always_load
-        if effective_tier == _TIER_DEFERRED:
-            # Defensive: even if an explicit always_load=True was passed,
-            # demoted tools must not pin themselves into ToolSearch's
-            # Always-Available pool — that would defeat the v2.7.0a3
-            # design.
-            nonlocal_always_load = False
-        try:
-            sig_str = str(_inspect.signature(func))
-        except (TypeError, ValueError):  # pragma: no cover
-            sig_str = "(...)"
-        _TOOL_REGISTRY[name] = {
-            "fn": wrapper,
-            "tier": effective_tier,
-            "category": category,
-            "summary": _summarize_doc(func.__doc__),
-            "signature": sig_str,
-            "docstring": (func.__doc__ or "").strip(),
-            "registered": False,
-            "always_load": bool(nonlocal_always_load),
-            "annotations": annotations,
-        }
-        if effective_tier == _TIER_ALWAYS_ON:
-            # v2.7.0a2 — pin always-on tools into Claude Code's per-turn
-            # toolset via the Anthropic-namespaced `_meta` hint.
-            meta = {"anthropic/alwaysLoad": True} if nonlocal_always_load else None
-            if meta is not None:
-                registered = mcp.tool(meta=meta, annotations=annotations)(wrapper)
-            else:
-                registered = mcp.tool(annotations=annotations)(wrapper)
-            _TOOL_REGISTRY[name]["registered"] = True
+        _TOOL_REGISTRY[name] = {"fn": wrapper, "category": category, "startup": startup}
+        if startup:
+            registered = mcp.tool(meta={"anthropic/alwaysLoad": True}, annotations=annotations)(
+                wrapper
+            )
             _compact_registered_schema(name)
             return registered
-        # Deferred — return the wrapped fn so module-level references still
-        # work (tests sometimes import the decorated callable directly).
+        # Internal handler — return the wrapped fn so module-level references
+        # still work (tests sometimes import the decorated callable directly).
         return wrapper
 
     return decorator
@@ -826,7 +648,7 @@ def _note_creation_message(entry: dict, request_id: str | None) -> str:
     )
 
 
-@tool(tier="always_on", category="core")
+@tool(category="core")
 async def rka_add_note(
     content: str,
     type: str = "note",
@@ -1407,7 +1229,7 @@ async def rka_present_decision(
             return error_result(
                 {
                     "error": "decision_already_selected",
-                    "message": "Decision already presented; use rka_supersede_decision to create a new decision with fresh options.",
+                    "message": "Decision already presented; use rka_execute(operation='supersede_decision') to create a new decision with fresh options.",
                 }
             )
         r = await c.get(f"/api/decisions/{decision_id}/options")
@@ -1416,7 +1238,7 @@ async def rka_present_decision(
             return error_result(
                 {
                     "error": "decision_already_presented",
-                    "message": "Decision already presented; use rka_supersede_decision to create a new decision with fresh options.",
+                    "message": "Decision already presented; use rka_execute(operation='supersede_decision') to create a new decision with fresh options.",
                 }
             )
 
@@ -1534,7 +1356,7 @@ async def rka_present_decision(
                 ]
             )
         lines.append(
-            "Call `rka_record_pi_selection(decision_id, selected_option_id=...)` "
+            "Call `rka_execute(operation='record_pi_selection', decision_id=..., selected_option_id=...)` "
             "to record the PI's choice, or with `override_rationale` for an "
             "escape-hatch response."
         )
@@ -2244,11 +2066,13 @@ async def rka_submit_report(
         summary = content
     elif summary is not None and content is not None and summary != content:
         raise ValueError(
-            "rka_submit_report: pass either `summary` or `content` "
+            "rka_execute(operation='submit_report'): pass either `summary` or `content` "
             "(additive alias), not both with different values"
         )
     if not summary:
-        raise ValueError("rka_submit_report: `summary` (or its alias `content`) is required")
+        raise ValueError(
+            "rka_execute(operation='submit_report'): `summary` (or its alias `content`) is required"
+        )
 
     body: dict = {
         # v2.6.1 — persist `summary` as a first-class field. Keep
@@ -2347,12 +2171,12 @@ async def rka_submit_checkpoint(
         description = content
     elif description is not None and content is not None and description != content:
         raise ValueError(
-            "rka_submit_checkpoint: pass either `description` or "
+            "rka_execute(operation='submit_checkpoint'): pass either `description` or "
             "`content` (additive alias), not both with different values"
         )
     if not description:
         raise ValueError(
-            "rka_submit_checkpoint: `description` (or its alias `content`) is required"
+            "rka_execute(operation='submit_checkpoint'): `description` (or its alias `content`) is required"
         )
 
     async with _client(project_id) as c:
@@ -2375,7 +2199,7 @@ async def rka_submit_checkpoint(
         )
 
 
-@tool(tier="always_on", category="checkpoint")
+@tool(category="checkpoint")
 async def rka_get_checkpoints(status: str = "open", *, project_id: str) -> str:
     """Get checkpoints. Defaults to open checkpoints.
 
@@ -2416,7 +2240,7 @@ async def rka_get_checkpoints(status: str = "open", *, project_id: str) -> str:
         return "\n".join(lines)
 
 
-@tool(tier="always_on", category="checkpoint")
+@tool(category="checkpoint")
 async def rka_resolve_checkpoint(
     id: str,
     resolution: str,
@@ -2630,7 +2454,7 @@ def _currency_marker(hit: dict) -> str:
     return ""
 
 
-@tool(tier="always_on", category="core")
+@tool(category="core")
 async def rka_search(
     query: str,
     entity_types: list[str] | None = None,
@@ -2695,7 +2519,7 @@ async def rka_search(
         return "\n".join(lines) + degraded_line + backlog_line
 
 
-@tool(tier="always_on", category="core")
+@tool(category="core")
 async def rka_get(
     id: str,
     *,
@@ -2955,64 +2779,6 @@ async def rka_list_projects() -> str:
 
 
 @tool(category="core")
-async def rka_set_project(project_id: str) -> str:
-    """**DEPRECATED in v2.6.** This tool no longer sets server-side state.
-
-    Pre-v2.6: this set a per-process `_session.project_id` which was the
-    silent default for every tool call. The default-fallback was the
-    source of a persistent failure mode: when the MCP stdio process
-    restarted (Docker rebuild, `uv tool install --force`, Claude Desktop
-    relaunch), session state was lost and subsequent writes silently
-    landed in `proj_default`.
-
-    v2.6+: every project-scoped tool takes `project_id` as a required
-    kwarg-only parameter. The LLM/caller passes the project explicitly
-    on every call — no shared session state, no silent fallback, no
-    failure mode.
-
-    This tool remains as a deprecated no-op so existing call sites get
-    a clear warning instead of a missing-tool error. It validates that
-    the requested project exists (helpful pre-flight check) and returns
-    a deprecation notice. **Pass `project_id` to every subsequent tool
-    call.**
-
-    Args:
-        project_id: Project ID to verify exists.
-    """
-    async with _client() as c:
-        r = await c.get("/api/projects")
-        _raise_with_detail(r)
-        projects = r.json()
-
-    resolved_id = None
-    for p in projects:
-        if p["id"] == project_id:
-            resolved_id = p["id"]
-            break
-    if resolved_id is None:
-        for p in projects:
-            if p["name"].lower() == project_id.lower():
-                resolved_id = p["id"]
-                break
-
-    if resolved_id is None:
-        available = "\n".join(f"  - `{p['id']}`: {p['name']}" for p in projects)
-        return (
-            f"**Deprecation notice:** rka_set_project is a no-op in v2.6+. "
-            f"Pass `project_id` to every tool call explicitly.\n\n"
-            f"Additionally, project '{project_id}' was not found. Available:\n{available}"
-        )
-
-    return (
-        f"**Deprecation notice:** rka_set_project is a no-op in v2.6+.\n\n"
-        f'Project `{resolved_id}` exists. Pass `project_id="{resolved_id}"` '
-        f"to every subsequent rka_* tool call explicitly. There is no longer "
-        f"an 'active project' concept at the MCP layer — each call is "
-        f"project-scoped via its required `project_id` kwarg."
-    )
-
-
-@tool(category="core")
 async def rka_create_project(
     name: str,
     description: str | None = None,
@@ -3047,7 +2813,7 @@ async def rka_create_project(
 # ============================================================
 
 
-@tool(tier="always_on", category="core")
+@tool(category="core")
 async def rka_get_status(*, project_id: str) -> str:
     """Get full project state: phase, active mission, open checkpoints, metrics."""
     async with _client(project_id) as c:
@@ -3166,7 +2932,7 @@ async def rka_update_status(
         summary = content
     elif summary is not None and content is not None and summary != content:
         raise ValueError(
-            "rka_update_status: pass either `summary` or `content` "
+            "rka_execute(operation='update_status'): pass either `summary` or `content` "
             "(additive alias), not both with different values"
         )
 
@@ -3378,58 +3144,11 @@ async def rka_ingest_document(
 
 
 # ============================================================
-# Export
-# ============================================================
-
-
-@tool(category="session")
-async def rka_export(format: str = "markdown", scope: str = "state", *, project_id: str) -> str:
-    """Export research data.
-
-    Args:
-        format: markdown | json | mermaid (mermaid only for decisions scope)
-        scope: state | decisions | literature | full
-    """
-    async with _client(project_id) as c:
-        if scope == "state":
-            r = await c.get("/api/status")
-            _raise_with_detail(r)
-            if format == "json":
-                return json.dumps(r.json(), indent=2)
-            s = r.json()
-            return f"# {s['project_name']}\n\nPhase: {s.get('current_phase')}\n\n{s.get('summary', '')}"
-
-        elif scope == "decisions":
-            if format == "mermaid":
-                r = await c.get("/api/decisions/mermaid")
-                _raise_with_detail(r)
-                return r.json().get("mermaid", "")
-            r = await c.get("/api/decisions/tree")
-            _raise_with_detail(r)
-            return json.dumps(r.json(), indent=2)
-
-        elif scope == "literature":
-            r = await c.get("/api/literature", params={"limit": 200})
-            _raise_with_detail(r)
-            if format == "json":
-                return json.dumps(r.json(), indent=2)
-            entries = r.json()
-            lines = []
-            for e in entries:
-                authors = ", ".join(e.get("authors") or [])
-                lines.append(f"- [{e['status']}] {e['title']} ({authors}, {e.get('year', '?')})")
-            return "\n".join(lines)
-
-        else:
-            return "Export scope 'full' not yet implemented. Use state/decisions/literature."
-
-
-# ============================================================
 # Phase 2: Context, Summarization, Eviction
 # ============================================================
 
 
-@tool(tier="always_on", category="core")
+@tool(category="core")
 async def rka_get_context(
     topic: str | None = None,
     phase: str | None = None,
@@ -3550,6 +3269,93 @@ async def rka_eviction_sweep(dry_run: bool = True, *, project_id: str) -> str:
 # ============================================================
 
 
+def _failure_reason(response: httpx.Response) -> str:
+    """One line naming why a literature create did not succeed."""
+    try:
+        detail = response.json().get("detail")
+    except Exception:
+        detail = None
+    text = detail if isinstance(detail, str) and detail else response.text[:200]
+    reason = f"HTTP {response.status_code}: {text or 'no detail'}"
+    if response.status_code == 500:
+        # The literature route answers a DOI already in the project with an
+        # unexplained 500 (the per-project unique DOI index).
+        reason += " (a DOI already in this project's library also answers 500)"
+    return reason
+
+
+async def _add_search_result(project_id: str, body: dict) -> tuple[str | None, str | None]:
+    """Create one literature entry from a search result.
+
+    Returns ``(lit_id, None)`` on success and ``(None, reason)`` otherwise, so
+    the caller can report every paper that was not added.
+    """
+    try:
+        async with _client(project_id) as c:
+            resp = await c.post(
+                "/api/literature", json={k: v for k, v in body.items() if v is not None}
+            )
+    except Exception as exc:
+        return None, f"{type(exc).__name__}: {exc}" if str(exc) else type(exc).__name__
+    if resp.status_code == 201:
+        try:
+            return resp.json()["id"], None
+        except Exception:
+            return None, "HTTP 201 without an entry id"
+    return None, _failure_reason(resp)
+
+
+def _import_outcome(
+    lines: list[str],
+    *,
+    source: str,
+    results: int,
+    added: list[str],
+    failures: list[dict[str, str]],
+) -> str:
+    """Finish a search result: report the import, or fail if nothing was added."""
+    attempted = len(added) + len(failures)
+    if attempted and not added:
+        # Every attempted import failed: report it as a tool error (#183),
+        # never as a listing that reads like success.
+        return error_result(
+            {
+                "error": "literature_import_failed",
+                "source": source,
+                "results": results,
+                "attempted": attempted,
+                "added": 0,
+                "failures": failures,
+            }
+        )
+    if failures:
+        lines.append(f"\n⚠️ Added {len(added)} of {attempted} papers to library. Not added:")
+        lines.extend(f"  - {f['title']}: {f['reason']}" for f in failures)
+    elif added:
+        lines.append(f"\n✅ Added {len(added)} papers to library")
+    return "\n".join(lines)
+
+
+_ARXIV_FIELD_PREFIX = re.compile(r"(?<![A-Za-z0-9_])(?:ti|au|abs|co|jr|cat|rn|id|all):")
+
+
+def _arxiv_search_query(query: str, year_min: int | None = None) -> str:
+    """Build an arXiv ``search_query`` value (unencoded; httpx encodes it).
+
+    A query that already names an arXiv field (``ti:``, ``au:``, ``abs:``,
+    ``co:``, ``jr:``, ``cat:``, ``rn:``, ``id:``, ``all:``) is sent as
+    written; any other query searches all fields. Terms are joined with
+    spaces, which become ``+`` in the URL: a literal ``+`` would be encoded
+    as ``%2B`` and reach arXiv as a plus sign.
+    """
+    search = query if _ARXIV_FIELD_PREFIX.search(query) else f"all:{query}"
+    if year_min:
+        # arXiv dates are YYYYMMDDHHMM; Jan 1 00:00 covers the whole year.
+        # The documented range form names both bounds.
+        search = f"({search}) AND submittedDate:[{year_min}01010000 TO 999912312359]"
+    return search
+
+
 @tool(category="literature")
 async def rka_search_semantic_scholar(
     query: str,
@@ -3567,7 +3373,8 @@ async def rka_search_semantic_scholar(
         query: Search query
         limit: Max results (default: 10)
         year_min: Minimum publication year filter
-        fields_of_study: Filter by field (e.g. ["Computer Science"])
+        fields_of_study: Filter by field (e.g. ["Computer Science"]); sent as
+            Semantic Scholar's ``fieldsOfStudy``.
         add_to_library: If true, automatically add results to RKA literature
         import_top_n: When add_to_library=True, import only the first N
             results. None = import all returned. Ignored when
@@ -3580,6 +3387,10 @@ async def rka_search_semantic_scholar(
     params["fields"] = fields
     if year_min:
         params["year"] = f"{year_min}-"
+    if fields_of_study:
+        # Semantic Scholar takes a comma-separated list. Until 3.1 this
+        # argument was accepted and silently ignored.
+        params["fieldsOfStudy"] = ",".join(fields_of_study)
 
     import os
 
@@ -3597,14 +3408,22 @@ async def rka_search_semantic_scholar(
             _raise_with_detail(r)
             data = r.json()
     except Exception as exc:
-        return f"Semantic Scholar search failed: {exc}"
+        # A failed search is a tool error, not a result (#183).
+        return error_result(
+            {
+                "error": "literature_search_failed",
+                "source": "semantic_scholar",
+                "message": str(exc) or type(exc).__name__,
+            }
+        )
 
     papers = data.get("data", [])
     if not papers:
         return f"No results for '{query}'"
 
     lines = [f"Found {data.get('total', len(papers))} papers (showing {len(papers)}):"]
-    added_ids = []
+    added_ids: list[str] = []
+    failures: list[dict[str, str]] = []
 
     # v2.7.0a2 Decision 2 (Option C): import_top_n caps the slice of
     # results that get imported when add_to_library=True. None means
@@ -3628,32 +3447,34 @@ async def rka_search_semantic_scholar(
             lines.append(f"   {p['abstract'][:200]}...")
 
         if add_to_library and id(p) in import_set:
-            try:
-                async with _client(project_id) as c:
-                    body = {
-                        "title": p.get("title", "Untitled"),
-                        "authors": [a.get("name", "") for a in (p.get("authors") or [])],
-                        "year": p.get("year"),
-                        "venue": p.get("venue"),
-                        "doi": doi or None,
-                        "url": p.get("url"),
-                        "abstract": p.get("abstract"),
-                        "added_by": "import",
-                    }
-                    resp = await c.post(
-                        "/api/literature", json={k: v for k, v in body.items() if v is not None}
-                    )
-                    if resp.status_code == 201:
-                        lit_id = resp.json()["id"]
-                        added_ids.append(lit_id)
-                        lines.append(f"   → Added as {lit_id}")
-            except Exception:
-                pass  # Skip silently if add fails (e.g. duplicate DOI)
+            title = p.get("title", "Untitled")
+            lit_id, reason = await _add_search_result(
+                project_id,
+                {
+                    "title": title,
+                    "authors": [a.get("name", "") for a in (p.get("authors") or [])],
+                    "year": p.get("year"),
+                    "venue": p.get("venue"),
+                    "doi": doi or None,
+                    "url": p.get("url"),
+                    "abstract": p.get("abstract"),
+                    "added_by": "import",
+                },
+            )
+            if lit_id:
+                added_ids.append(lit_id)
+                lines.append(f"   → Added as {lit_id}")
+            else:
+                failures.append({"title": title, "reason": reason or "unknown"})
+                lines.append(f"   → Not added: {reason}")
 
-    if added_ids:
-        lines.append(f"\n✅ Added {len(added_ids)} papers to library")
-
-    return "\n".join(lines)
+    return _import_outcome(
+        lines,
+        source="semantic_scholar",
+        results=len(papers),
+        added=added_ids,
+        failures=failures,
+    )
 
 
 @tool(category="literature")
@@ -3670,27 +3491,22 @@ async def rka_search_arxiv(
     """Search arXiv for preprints and papers.
 
     Args:
-        query: Search query (supports arXiv query syntax like au:surname, ti:keyword)
+        query: Search query. A query that names an arXiv field (au:surname,
+            ti:keyword, ...) is sent as written; otherwise all fields are searched.
         limit: Max results (default: 10)
         sort_by: relevance | lastUpdatedDate | submittedDate
         add_to_library: If true, automatically add results to RKA literature
         import_top_n: When add_to_library=True, import only the first N
             results. None = import all returned. Ignored when
             add_to_library=False.
-        year_min: Minimum submission year. Translates to arXiv
-            `submittedDate:[YYYY0101 TO *]` filter; applied via boolean
-            AND with the user query.
+        year_min: Minimum submission year. Translates to an arXiv
+            `submittedDate:[YYYY01010000 TO 999912312359]` range joined to
+            the query with AND.
     """
     import httpx as hx
 
-    search_query = f"all:{query}"
-    if year_min:
-        # arXiv search uses YYYYMMDDHHMM format; year-floor of Jan 1 covers
-        # the whole year. Boolean AND joins to the free-text query.
-        search_query = f"({search_query})+AND+submittedDate:[{year_min}01010000+TO+*]"
-
     params = {
-        "search_query": search_query,
+        "search_query": _arxiv_search_query(query, year_min),
         "max_results": min(limit, 50),
         "sortBy": sort_by,
         "sortOrder": "descending",
@@ -3702,7 +3518,14 @@ async def rka_search_arxiv(
             _raise_with_detail(r)
             xml_text = r.text
     except Exception as exc:
-        return f"arXiv search failed: {exc}"
+        # A failed search is a tool error, not a result (#183).
+        return error_result(
+            {
+                "error": "literature_search_failed",
+                "source": "arxiv",
+                "message": str(exc) or type(exc).__name__,
+            }
+        )
 
     # Parse Atom XML (lightweight, no external dep)
     import re
@@ -3712,7 +3535,8 @@ async def rka_search_arxiv(
         return f"No arXiv results for '{query}'"
 
     lines = [f"Found {len(entries)} arXiv papers:"]
-    added_ids = []
+    added_ids: list[str] = []
+    failures: list[dict[str, str]] = []
 
     # v2.7.0a2 Decision 2 (Option C): import_top_n caps the slice of
     # results that get imported when add_to_library=True. None = import
@@ -3748,30 +3572,31 @@ async def rka_search_arxiv(
             lines.append(f"   {summary[:200]}...")
 
         if add_to_library and entry_xml in import_xml_set:
-            try:
-                async with _client(project_id) as c:
-                    body = {
-                        "title": title,
-                        "authors": authors,
-                        "year": year,
-                        "url": arxiv_id,
-                        "abstract": summary,
-                        "added_by": "import",
-                    }
-                    resp = await c.post(
-                        "/api/literature", json={k: v for k, v in body.items() if v is not None}
-                    )
-                    if resp.status_code == 201:
-                        lit_id = resp.json()["id"]
-                        added_ids.append(lit_id)
-                        lines.append(f"   → Added as {lit_id}")
-            except Exception:
-                pass
+            lit_id, reason = await _add_search_result(
+                project_id,
+                {
+                    "title": title,
+                    "authors": authors,
+                    "year": year,
+                    "url": arxiv_id,
+                    "abstract": summary,
+                    "added_by": "import",
+                },
+            )
+            if lit_id:
+                added_ids.append(lit_id)
+                lines.append(f"   → Added as {lit_id}")
+            else:
+                failures.append({"title": title, "reason": reason or "unknown"})
+                lines.append(f"   → Not added: {reason}")
 
-    if added_ids:
-        lines.append(f"\n✅ Added {len(added_ids)} papers to library")
-
-    return "\n".join(lines)
+    return _import_outcome(
+        lines,
+        source="arxiv",
+        results=len(entries),
+        added=added_ids,
+        failures=failures,
+    )
 
 
 def _xml_text(xml: str, tag: str) -> str:
@@ -3921,7 +3746,7 @@ async def rka_scan_workspace_tree(
     output_lines = _render(node)
     output_lines.append("")
     output_lines.append(
-        "Tip: pick a subdirectory and run rka_scan_workspace(folder_path='<subdir>') "
+        "Tip: pick a subdirectory and run rka_execute(operation='scan_workspace', folder_path='<subdir>') "
         "to classify its files for ingestion."
     )
     return "\n".join(output_lines)
@@ -4059,7 +3884,9 @@ async def rka_scan_workspace(
         for w in warnings[:10]:
             lines.append(f"  - {w}")
 
-    lines.append(f"\nTo ingest, run rka_bootstrap_workspace(folder_path='{folder_path}').")
+    lines.append(
+        f"\nTo ingest, run rka_execute(operation='bootstrap_workspace', folder_path='{folder_path}')."
+    )
     lines.append("Tip: use ignore_patterns=['*.json','*.csv','*.parquet'] to skip data files.")
     return "\n".join(lines)
 
@@ -4273,7 +4100,7 @@ async def rka_bootstrap_workspace(
 
     if not dry_run and total_created:
         lines.append(
-            f"\n💡 Run rka_review_bootstrap(scan_id='{manifest['scan_id']}') "
+            f"\n💡 Run rka_query(operation='bootstrap_review', id='{manifest['scan_id']}') "
             f"to get a summary for reorganization."
         )
 
@@ -4476,58 +4303,6 @@ async def rka_generate_summary(
         return "\n".join(lines)
 
 
-@tool(category="session")
-async def rka_ask(
-    question: str,
-    session_id: str | None = None,
-    scope_type: str | None = None,
-    scope_id: str | None = None,
-    *,
-    project_id: str,
-) -> str:
-    """Ask a research question and get an answer grounded in knowledge base evidence.
-
-    Like NotebookLM: answers cite specific sources and suggest follow-up questions.
-    Use session_id for multi-turn Q&A conversations.
-
-    Args:
-        question: Your research question
-        session_id: Optional session ID for follow-up questions
-        scope_type: Optional scope filter (phase, tag)
-        scope_id: Optional scope ID
-    """
-    async with _client(project_id) as c:
-        r = await c.post(
-            "/api/qa/ask",
-            json={
-                "question": question,
-                "session_id": session_id,
-                "scope_type": scope_type,
-                "scope_id": scope_id,
-            },
-        )
-        _raise_with_detail(r)
-        d = r.json()
-        if "error" in d:
-            return f"QA failed: {d['error']}"
-        lines = [
-            f"Answer (confidence: {d.get('confidence', '?')}):\n",
-            d.get("answer", "No answer"),
-        ]
-        if d.get("sources"):
-            lines.append(f"\n\nSources ({len(d['sources'])}):")
-            for i, s in enumerate(d["sources"]):
-                lines.append(
-                    f'  [{i}] [{s["entity_type"]}:{s["entity_id"]}] "{s.get("excerpt", "")[:300]}"'
-                )
-        if d.get("followups"):
-            lines.append("\nSuggested follow-ups:")
-            for f in d["followups"]:
-                lines.append(f"  → {f}")
-        lines.append(f"\nSession: {d.get('session_id', 'N/A')}")
-        return "\n".join(lines)
-
-
 # ============================================================
 # Session State
 # ============================================================
@@ -4616,29 +4391,6 @@ async def rka_reset_session() -> str:
     return "Session state reset. Tool-call counter, entity log, and session_start fired-markers cleared."
 
 
-@tool(category="session")
-async def rka_generate_claude_md(
-    role: str = "executor",
-    *,
-    project_id: str,
-) -> str:
-    """Generate a project-specific CLAUDE.md for Claude Code.
-
-    Queries the live RKA database and produces a CLAUDE.md tailored to
-    the current project state: active phase, established tags, open missions,
-    research questions, recording conventions, and v2.0 tool guidance.
-
-    Args:
-        role: Target role — "executor" (default) or "brain"
-    """
-    async with _client(project_id) as c:
-        r = await c.get("/api/generate-claude-md", params={"role": role})
-        _raise_with_detail(r)
-    data = r.json()
-    md = data.get("markdown", "")
-    return f"Generated CLAUDE.md for role '{data.get('role', role)}':\n\n{md}"
-
-
 # ============================================================
 # v2.0: Research Map, Claims, Provenance, Review Queue
 # ============================================================
@@ -4688,7 +4440,7 @@ async def rka_list_clusters(
     return "\n".join(lines)
 
 
-@tool(tier="always_on", category="claims")
+@tool(category="claims")
 async def rka_get_research_map(*, project_id: str) -> str:
     """Get the three-level research map: Research Questions → Evidence Clusters → Claims.
 
@@ -6912,7 +6664,7 @@ async def rka_review_claims(
     elif action == "adjust":
         if confidence_override is None and evidence_status is None:
             raise ValueError(
-                "rka_review_claims: action='adjust' requires confidence_override "
+                "rka_execute(operation='review_claims'): action='adjust' requires confidence_override "
                 "and/or evidence_status"
             )
         payload = {}
@@ -6920,7 +6672,7 @@ async def rka_review_claims(
             payload["confidence"] = confidence_override
     else:
         raise ValueError(
-            f"rka_review_claims: unknown action {action!r}; use approve, reject or adjust"
+            f"rka_execute(operation='review_claims'): unknown action {action!r}; use approve, reject or adjust"
         )
     if evidence_status is not None:
         payload["evidence_status"] = evidence_status
@@ -6965,16 +6717,18 @@ def _normalize_claim_actions(
         for entry in claim_actions:
             if not isinstance(entry, dict) or set(entry) != {"id", "action"}:
                 raise ValueError(
-                    "rka_resolve_contradiction: each claim_actions entry must be "
+                    "rka_execute(operation='resolve_contradiction'): each claim_actions entry must be "
                     '{"id": "clm_...", "action": "reject" | "keep" | "reframe"}'
                 )
             pairs.append((entry["id"], entry["action"]))
     for claim_id, action in pairs:
         if not isinstance(claim_id, str) or not claim_id.strip():
-            raise ValueError("rka_resolve_contradiction: claim_actions id must be a claim ID")
+            raise ValueError(
+                "rka_execute(operation='resolve_contradiction'): claim_actions id must be a claim ID"
+            )
         if action not in _CLAIM_ACTION_RESULT:
             raise ValueError(
-                f"rka_resolve_contradiction: unknown action {action!r} for {claim_id}; "
+                f"rka_execute(operation='resolve_contradiction'): unknown action {action!r} for {claim_id}; "
                 "use reject, keep or reframe"
             )
     return pairs
@@ -7433,7 +7187,7 @@ async def rka_orphan_supersedes(*, project_id: str) -> str:
             lines.append(f"     chose: {row['chosen'][:100]}")
     lines.append(
         "\nEach needs a human to name its replacement — the record carries no "
-        "automatic pointer. Then call rka_link_supersession."
+        "automatic pointer. Then call rka_execute(operation='link_supersession')."
     )
     return "\n".join(lines)
 
@@ -7571,7 +7325,7 @@ async def rka_check_freshness(
     return "\n".join(lines)
 
 
-@tool(tier="deferred", category="core")
+@tool(category="core")
 async def rka_resolve_stale(
     entity_id: str,
     verdict: str,
@@ -7597,7 +7351,7 @@ async def rka_resolve_stale(
         return response.json()
 
 
-@tool(tier="deferred", category="core")
+@tool(category="core")
 async def rka_record_directive_dependency(
     directive_id: str, decision_id: str, declared_by: str, reason: str, *, project_id: str
 ) -> dict:
@@ -7655,7 +7409,7 @@ async def rka_detect_contradictions(
             f'  {icon} {sim:.2f} — {c["claim_id"]} [{c["claim_type"]}] "{c["content"]}"{cluster_str}'
         )
     lines.append(
-        "Brain: review these candidates and use rka_flag_stale if any are genuine contradictions."
+        "Brain: review these candidates and use rka_execute(operation='flag_stale') if any are genuine contradictions."
     )
     return "\n".join(lines)
 
@@ -7665,7 +7419,7 @@ async def rka_detect_contradictions(
 # ============================================================
 
 
-@tool(tier="always_on", category="maintenance")
+@tool(category="maintenance")
 async def rka_get_pending_maintenance(*, project_id: str, limit: int = 50, offset: int = 0) -> str:
     """Detect knowledge base gaps that need attention. Pure SQL — no LLM needed.
 
@@ -7754,11 +7508,10 @@ async def rka_get_pending_maintenance(*, project_id: str, limit: int = 50, offse
 # ============================================================
 # Manuscript and entity-resolution MCP adapters
 # ============================================================
-# These deferred adapters are the REST-wiring layer for both the compatibility
+# These internal handlers are the REST-wiring layer for both the compatibility
 # ``register_manuscript`` / ``manuscript`` operations and the canonical native
 # manuscript aggregate exposed through the typed rka_query/rka_execute unions.
-# The typed operations remain the preferred surface; these functions keep the
-# dispatch layer thin and preserve the legacy-tool escape hatch.
+# They keep the dispatch layer thin.
 
 
 @tool(category="manuscript")
@@ -8250,408 +8003,13 @@ async def rka_get_reference_validation_status(
     return json.dumps(data, indent=2)
 
 
-# ============================================================
-# v2.6.3 — Navigator tools (dynamic tool surface)
-# ============================================================
-# Three always-on tools that operate on `_TOOL_REGISTRY`:
-#   - rka_load_tools : register deferred tools on demand + fire listChanged
-#   - rka_list_tools : browse the full catalog by category / keyword
-#   - rka_help       : per-tool signature + docstring
-#
-# The MCP `tools.listChanged: true` capability is advertised via the
-# `_run_stdio_async_with_list_changed` patch immediately below the prompts
-# block, which threads NotificationOptions(tools_changed=True) into
-# create_initialization_options().
-
-from mcp.server.fastmcp import Context as _MCPContext  # noqa: E402
-
-
-@tool(tier=_TIER_ALWAYS_ON, category="navigator")
-async def rka_load_tools(names: list[str], ctx: _MCPContext) -> str:
-    """Activate deferred RKA tools by name (dynamic tool surface, v2.7.0+).
-
-    RKA's MCP server publishes 7 always-on tools at session start (3
-    dispatch — rka_query + rka_execute + rka_describe — and 2 escape
-    hatches — rka_load_tools + rka_help — plus the 2 package-only skill reads).
-    The legacy tools and v2.7.0a2
-    verbs are tier='deferred', callable via rka_load_tools(names=[...]).
-    Setting RKA_LEGACY_TOOLS=1 in env restores the legacy surface
-    (22 existing tools plus the 2 package-only reads) for per-tool dispatch
-    granularity (e.g. orchestrator subprocesses). Call this navigator
-    to bring deferred tools into the active surface, then call them
-    normally.
-
-    Names are the canonical UNPREFIXED rka_* form (e.g. `rka_add_literature`).
-    In Claude Code plugin mode the harness presents the tool as
-    `mcp__plugin_rka_rka__rka_add_literature`; the harness handles namespace
-    translation — you still pass the bare name here.
-
-    Behavior:
-      - Already-active tools are skipped (idempotent).
-      - Unknown names are returned in `unknown` with no error.
-      - On success, the server emits `notifications/tools/list_changed`.
-        Exposure of the new tool depends on the client's inventory refresh
-        behavior; some clients keep a startup snapshot. Packaged skill reads
-        are already visible at startup and do not need this escape hatch.
-
-    Args:
-        names: list of canonical rka_* tool names to load.
-
-    Returns:
-        JSON: `{loaded: [...], already_active: [...], unknown: [...]}`.
-
-    See also: `rka_help` (one legacy tool's documentation) and
-    `rka_describe` (typed operations, the normal path).
-    """
-    loaded: list[str] = []
-    already: list[str] = []
-    unknown: list[str] = []
-    for raw in names or []:
-        name = (raw or "").strip()
-        if not name:
-            continue
-        rec = _TOOL_REGISTRY.get(name)
-        if rec is None:
-            unknown.append(name)
-            continue
-        if rec["registered"]:
-            already.append(name)
-            continue
-        # Defer to FastMCP's tool manager — same path the @mcp.tool()
-        # decorator uses at module-import; the wrapper's @wraps(func)
-        # preserved the inner function's signature + annotations, so
-        # the resulting inputSchema matches what an always-on tool of
-        # the same shape would have rendered.
-        mcp._tool_manager.add_tool(rec["fn"], name=name, annotations=rec["annotations"])
-        _compact_registered_schema(name)
-        rec["registered"] = True
-        loaded.append(name)
-    # Fire the MCP-protocol-level notification iff anything actually
-    # changed. The MCP spec says clients SHOULD refetch tools/list on
-    # receipt; model-visible catalog refresh is client-dependent.
-    if loaded:
-        try:
-            await ctx.session.send_tool_list_changed()
-        except Exception:
-            # Failure to notify shouldn't reverse the registration —
-            # the next time the client calls tools/list (e.g. on the
-            # next initialization or by manual refresh) it will see the
-            # full surface.
-            pass
-    return json.dumps(
-        {"loaded": loaded, "already_active": already, "unknown": unknown},
-        indent=2,
-    )
-
-
-@tool(tier=_TIER_ALWAYS_ON, category="navigator")
-async def rka_list_tools(
-    category: str | None = None,
-    query: str | None = None,
-    tier: str | None = None,
-) -> str:
-    """Browse the rka tool catalog — active + deferred, filterable.
-
-    Use this to discover which RKA tools exist, what category they're
-    in, and whether they're currently loaded. Combine with
-    `rka_load_tools` to bring deferred tools online.
-
-    Args:
-        category: optional category filter — one of:
-            core | literature | journal | decision | mission |
-            checkpoint | claims | graph | workspace | hooks |
-            maintenance | session | manuscript | navigator | skills |
-            general.
-        query: optional substring match against name + summary
-            (case-insensitive). For finding tools when you know what
-            you want to do but not the exact name.
-        tier: optional `always_on` or `deferred` filter.
-
-    Returns:
-        JSON: `{categories: {<cat>: [{name, tier, summary, registered}, ...]}}`.
-        Tools are grouped by category for readability.
-    """
-    q = (query or "").lower().strip()
-    cat = (category or "").strip().lower() or None
-    tier_filter = (tier or "").strip().lower() or None
-    groups: dict[str, list[dict]] = {}
-    for name, rec in sorted(_TOOL_REGISTRY.items()):
-        if cat and rec["category"] != cat:
-            continue
-        if tier_filter and rec["tier"] != tier_filter:
-            continue
-        if q and q not in name.lower() and q not in rec["summary"].lower():
-            continue
-        groups.setdefault(rec["category"], []).append(
-            {
-                "name": name,
-                "tier": rec["tier"],
-                "summary": rec["summary"],
-                "registered": rec["registered"],
-            }
-        )
-    return json.dumps(
-        {
-            "total_tools": len(_TOOL_REGISTRY),
-            "filtered_count": sum(len(v) for v in groups.values()),
-            "categories": groups,
-        },
-        indent=2,
-    )
-
-
-@tool(tier=_TIER_ALWAYS_ON, category="navigator")
-async def rka_help(name: str) -> str:
-    """Render full documentation for one rka tool by canonical name.
-
-    Works whether the tool is currently active or deferred. Use this to
-    inspect a tool's signature + docstring before calling
-    `rka_load_tools` to bring it online.
-
-    Args:
-        name: canonical rka_* tool name (e.g. `rka_add_literature`).
-
-    Returns:
-        JSON: `{name, tier, category, signature, summary, docstring, registered}`.
-        Returns `{error: "unknown_tool", name}` if the tool does not exist.
-    """
-    rec = _TOOL_REGISTRY.get((name or "").strip())
-    if rec is None:
-        return error_result({"error": "unknown_tool", "name": name})
-    return json.dumps(
-        {
-            "name": name,
-            "tier": rec["tier"],
-            "category": rec["category"],
-            "signature": rec["signature"],
-            "summary": rec["summary"],
-            "docstring": rec["docstring"],
-            "registered": rec["registered"],
-        },
-        indent=2,
-    )
-
-
-# ============================================================
-# v2.6.3 — listChanged capability wiring
-# ============================================================
-# FastMCP's default run_stdio_async / run_streamable_http_async pass
-# `notification_options=None` to create_initialization_options, which
-# defaults to NotificationOptions(False, False, False) — meaning the
-# server advertises `tools.listChanged: false` in the initialize
-# response handshake. Both Claude Desktop and Claude Code respect that
-# flag and won't re-fetch tools/list on receipt of a list-changed
-# notification.
-#
-# We re-bind both run-* methods to pass NotificationOptions(
-# tools_changed=True), preserving the rest of the body verbatim. The
-# patch is at module load so importing tests that use the FastMCP
-# instance see the same behavior as the production stdio entry point.
-
-from mcp.server.lowlevel.server import NotificationOptions as _NotificationOptions  # noqa: E402
-from mcp.server.stdio import stdio_server as _stdio_server  # noqa: E402
-
-
-async def _run_stdio_async_with_list_changed(self) -> None:
-    """v2.6.3 — same body as FastMCP.run_stdio_async, but advertises
-    tools.listChanged=true via NotificationOptions."""
-    async with _stdio_server() as (read_stream, write_stream):
-        await self._mcp_server.run(
-            read_stream,
-            write_stream,
-            self._mcp_server.create_initialization_options(
-                notification_options=_NotificationOptions(tools_changed=True),
-            ),
-        )
-
-
-mcp.run_stdio_async = _run_stdio_async_with_list_changed.__get__(mcp, type(mcp))
-
-
-# Patch the Streamable-HTTP path the same way for parity. The default
-# FastMCP body uses an internal Starlette app; the create_initialization
-# options call is inside the request handler at
-# mcp.server.streamable_http_manager. We override the FastMCP-level
-# accessor `create_initialization_options` itself so EVERY transport
-# that ultimately calls into it picks up tools_changed=True.
-
-_orig_create_init = mcp._mcp_server.create_initialization_options
-
-
-def _create_init_with_list_changed(notification_options=None, experimental_capabilities=None):
-    """Force tools_changed=True regardless of caller (covers run_streamable_http_async,
-    run_sse_async, and any future transport). If the caller supplied its own
-    NotificationOptions, OR in tools_changed=True non-destructively."""
-    if notification_options is None:
-        notification_options = _NotificationOptions(tools_changed=True)
-    else:
-        # Preserve whatever the caller asked for on prompts/resources;
-        # force tools_changed True for v2.6.3.
-        notification_options = _NotificationOptions(
-            prompts_changed=getattr(notification_options, "prompts_changed", False),
-            resources_changed=getattr(notification_options, "resources_changed", False),
-            tools_changed=True,
-        )
-    return _orig_create_init(notification_options, experimental_capabilities)
-
-
-mcp._mcp_server.create_initialization_options = _create_init_with_list_changed
-
-
-# ============================================================
-# v2.7.0 PR-1 — Always-on verbs (additive; legacy 91 tools unchanged)
-# ============================================================
-# Eight always-on verbs that collapse the read/write surface for the
-# Brain / Executor / PI loops:
-#   - rka_query (project-scoped reads plus unscoped discovery/health)
-#   - rka_record_note
-#   - rka_record_decision
-#   - rka_record_literature       (PR-2 will land via parallel agent)
-#   - rka_mission                 (PR-2 will land via parallel agent)
-#   - rka_checkpoint              (PR-2 will land via parallel agent)
-#   - rka_review                  (PR-2 will land via parallel agent)
-#   - rka_session                 (unscoped meta)
-#
-# This block ships 4 of the 8 (per PR-1 scope). Each verb is a thin
-# adapter that calls the existing REST endpoints — the service layer
-# (rka/services/*) is UNCHANGED, and the 91 legacy @tool() decorators
-# above stay in place so existing call sites remain wire-compatible.
-#
-# Per the v2.7.0 design synthesis (workflow w2cnkgz0k):
-#   - Graft A: provenance is a TOP-LEVEL kwarg, not nested deep.
-#   - Graft C: every docstring leads with role tag [BRAIN]/[EXECUTOR]/[PI]/[ANY].
-#   - Enum constraints (ConfidenceLit, ImportanceLit, ...) stay on
-#     TOP-LEVEL kwargs so the Annotated[Literal] promotion survives
-#     and FastMCP can render them into inputSchema.
-
-from typing import Literal as _Literal  # noqa: E402
-
-# Discriminator literals — kept inline (vs an _enums.py addition) so the
-# verb-surface is self-contained and reviewable in one place.
-
-# rka_query operation set — project-scoped read operations plus two unscoped
-# Decision 1 taxonomy. Covers every read-side legacy tool plus the
-# session-level get_status / get_research_map / get_context that the
-# orchestrator's minimal session start uses.
-#
-# v2.7.0a3 additions over the v2.7.0/a1 surface:
-#   - `list_projects` — promoted from rka_session(action='list_projects')
-#     so project discovery is reachable from the read verb directly.
-#   - `health` — promoted from rka_session(action='health') so liveness
-#     probing is reachable from the read verb directly.
-#
-# Naming note: the discriminator parameter is `operation` in v2.7.0a3
-# (was `scope` in a1/a2; a backwards-compat alias is retained on the
-# call site to avoid breaking existing callers during the migration
-# window — see rka_query signature).
-QueryScopeLit = _Literal[
-    "status",
-    "context",
-    "search",
-    "entity",
-    "journal",
-    "literature",
-    "note_attribution_history",
-    "note_write_receipt",
-    "mission",
-    "report",
-    "checkpoints",
-    "decision_tree",
-    "calibration_metrics",
-    "hooks",
-    "hook_executions",
-    "brain_notifications",
-    "research_map",
-    "review_queue",
-    "clusters",
-    "claims",
-    "interpretation_candidates",
-    "sources",
-    "experiments",
-    "experiment_runs",
-    "experiment_observations",
-    "execution_audits",
-    "manuscript",
-    "resolve_entities",
-    "changes_since",
-    "manuscript_context",
-    "manuscript_reference_manifest",
-    "manuscript_readiness",
-    "manuscript_spine",
-    "manuscript_outline",
-    "manuscript_writing_candidates",
-    "manuscript_impact",
-    "reference_validation_status",
-    "graph",
-    "ego_graph",
-    "graph_stats",
-    "graph_mermaid",
-    "provenance",
-    "multi_hop",
-    "collect_report_context",
-    "staleness_impact",
-    "mission_guard",
-    "belief_as_of",
-    "summarize",
-    "generate_summary",
-    "evidence",
-    "freshness",
-    "contradictions",
-    "integrity",
-    "pending_maintenance",
-    "changelog",
-    "bootstrap_review",
-    "workspace_tree",
-    "workspace_scan",
-    # v2.7.0a3 additions
-    "list_projects",
-    "health",
-    "portfolio_overview",
-    "claim_verification_pack",
-]
-
-# rka_session action set — unscoped/meta operations.
-SessionActionLit = _Literal[
-    "list_projects",
-    "create_project",
-    "set_project",
-    "reset",
-    "digest",
-    "health",
-    "help",
-    "export",
-    "generate_claude_md",
-]
-
-
 def _strip_none(d: dict) -> dict:
     """Drop keys whose value is None — convenience for REST bodies."""
     return {k: v for k, v in d.items() if v is not None}
 
 
-async def _query_get(project_id: str | None, path: str, *, params: dict | None = None) -> str:
-    """GET wrapper used by rka_query dispatches. Returns raw JSON text."""
-    async with _client(project_id) as c:
-        r = await c.get(path, params=_strip_none(params or {}) or None)
-        _raise_with_detail(r)
-        return json.dumps(r.json(), indent=2)
-
-
-async def _query_post(project_id: str | None, path: str, body: dict | None = None) -> str:
-    """POST wrapper used by rka_query dispatches that hit POST endpoints
-    (search, multi-hop, etc.). Returns raw JSON text."""
-    async with _client(project_id) as c:
-        r = await c.post(path, json=_strip_none(body or {}))
-        _raise_with_detail(r)
-        return json.dumps(r.json(), indent=2)
-
-
-# v2.7.0 — Pydantic discriminated-union import. This is the canonical
-# typed-arg surface for rka_query / rka_execute. The legacy untyped
-# bodies of these verbs are preserved below as ``_rka_query_legacy_impl``
-# and ``_rka_execute_legacy_impl`` for callers reachable via the
-# ``RKA_LEGACY_TOOLS=1`` opt-in surface; the active @tool() decorators
-# bind to the typed wrappers.
+# v2.7.0 — Pydantic discriminated-union import. This is the typed-arg
+# surface for rka_query / rka_execute.
 from rka.mcp.operation_args import (  # noqa: E402  (post-helper-import)
     BulkUpdateItem as _BulkUpdateItem,
     ExecuteArgsUnion as _FullExecuteArgsUnion,
@@ -8753,7 +8111,7 @@ def _finish_dispatch(args: object, result: str) -> str:
     return with_notices(result, [notice]) if notice else result
 
 
-@tool(tier=_TIER_ALWAYS_ON, category="dispatch", always_load=True)
+@tool(category="dispatch", startup=True)
 async def rka_query(
     args: _QueryArgsUnion,
     ctx: _MCPContext = None,  # type: ignore[assignment]
@@ -8801,1295 +8159,6 @@ async def rka_query(
         return _timeout_error(exc)
 
 
-# Legacy untyped rka_query body preserved as a fallback callable for the
-# ``RKA_LEGACY_TOOLS=1`` opt-in path.
-async def _rka_query_legacy_impl(
-    operation: Annotated[
-        QueryScopeLit,
-        Field(
-            description=(
-                "Read operation discriminator. Pick the one that matches "
-                "what you want to read (status / context / search / entity "
-                "/ journal / literature / mission / report / checkpoints / "
-                "decision_tree / research_map / review_queue / claims / "
-                "clusters / graph / ego_graph / provenance / multi_hop / "
-                "summarize / evidence / pending_maintenance / freshness / "
-                "contradictions / integrity / hooks / hook_executions / "
-                "brain_notifications / calibration_metrics / changelog / "
-                "workspace_tree / workspace_scan / bootstrap_review / "
-                "manuscript / resolve_entities / changes_since / "
-                "manuscript_context / manuscript_readiness / "
-                "manuscript_reference_manifest / manuscript_spine / "
-                "manuscript_writing_candidates / "
-                "manuscript_impact / "
-                "reference_validation_status / list_projects / health)."
-            )
-        ),
-    ] = None,  # type: ignore[assignment]
-    *,
-    project_id: str | None = None,
-    id: str | None = None,
-    query: str | None = None,
-    limit: int | None = None,
-    filters: dict | None = None,
-    options: dict | None = None,
-    ids: list[str] | None = None,
-    include_sources: bool = False,
-    include_edges: bool = False,
-    target_phase: str | None = None,
-    cursor: int = 0,
-    since_cursor: int = 0,
-    manuscript_id: str | None = None,
-    job_id: str | None = None,
-    scope: str | None = None,  # v2.7.0a3 back-compat: legacy `scope` alias
-) -> str:
-    """[ANY] READ from the project knowledge base. ALL reads flow through this verb.
-
-    This is one of the 3 always-on verbs in the v2.7.0a3 surface:
-      - rka_query   — ALL READS (this tool).
-      - rka_execute — ALL WRITES and lifecycle transitions.
-      - rka_describe — schema lookup for any operation before calling.
-
-    Trigger phrases: "what's the status", "what's blocked", "what needs
-    attention", "search for", "show me decisions", "list literature",
-    "fetch entity", "context", "research map", "render the map",
-    "decision tree", "ego graph", "trace provenance", "multi-hop",
-    "claims", "clusters", "review queue", "open checkpoints",
-    "pending maintenance", "needs ratification", "list projects",
-    "health check".
-
-    If you're unsure which operation to use or what kwargs to pass,
-    call `rka_describe(operation="...")` first for the full schema +
-    examples.
-
-    Args:
-        operation: One of the supported read operations (status, context, search,
-            entity, journal, literature, mission, report, checkpoints,
-            decision_tree, calibration_metrics, hooks, hook_executions,
-            brain_notifications, research_map, review_queue, clusters,
-            claims, manuscript, graph, ego_graph, graph_stats,
-            graph_mermaid, provenance, multi_hop, summarize,
-            generate_summary, evidence, freshness, contradictions,
-            integrity, pending_maintenance, changelog, bootstrap_review,
-            workspace_tree, workspace_scan, reference_validation_status,
-            list_projects, health).
-        project_id: Project ID (prj_...). REQUIRED for project-scoped
-            operations (most of them); UNSCOPED for list_projects and
-            health.
-        id: Entity ID — required for entity / ego_graph / provenance /
-            evidence / manuscript / report / decision_tree (root) /
-            bootstrap_review (scan_id) / mission (omit for current).
-        query: Free-text query — required for search / multi_hop /
-            generate_summary operations.
-        limit: Cap on result count for list-mode operations.
-        filters: Operation-specific filter dict (e.g. {"entity_types":
-            ["decision"]}, {"status": "open"}, {"phase": "design"}).
-        options: Reserved for operation-specific options (e.g. depth,
-            format).
-        ids: Entity IDs for resolve_entities.
-        include_sources: Include direct claim-source closure in resolver output.
-        include_edges: Include same-project typed edges in resolver output.
-        target_phase: Lifecycle phase for manuscript_readiness.
-        cursor: Opaque monotonic cursor for changes_since.
-        since_cursor: Last synchronized cursor for manuscript_impact.
-        manuscript_id: Manuscript scope for reference_validation_status.
-        job_id: Validation job ID for reference_validation_status.
-        scope: DEPRECATED v2.7.0a3 alias for `operation`. Accepted for
-            one release window; removal scheduled in v2.8.0.
-    """
-    # v2.7.0a3 back-compat: legacy `scope` kwarg routes to the new
-    # `operation` parameter. The alias is documented as deprecated;
-    # supplying both is rejected as ambiguous.
-    if scope is not None and operation is not None and scope != operation:
-        return error_result(
-            {
-                "error": "conflicting_args",
-                "message": (
-                    "rka_query received both `operation` and `scope` with "
-                    "different values. `scope` is the deprecated v2.7.0a2 "
-                    "alias; pass only `operation`."
-                ),
-            }
-        )
-    if operation is None and scope is not None:
-        operation = scope  # type: ignore[assignment]
-    if operation is None:
-        return error_result(
-            {
-                "error": "missing_field",
-                "message": "rka_query requires `operation` (one of the read operations).",
-            }
-        )
-    s = operation
-    if limit is None:
-        # Preserve the historical 20-row default for ordinary legacy list
-        # operations while matching the native change-feed endpoints' 100-row
-        # defaults when callers omit the argument.
-        limit = 100 if s in {"changes_since", "manuscript_impact"} else 20
-    # UNSCOPED operations — no project_id needed.
-    if s == "list_projects":
-        async with _client() as c:
-            r = await c.get("/api/projects")
-            _raise_with_detail(r)
-            return json.dumps(r.json(), indent=2)
-    if s == "health":
-        try:
-            async with _client() as c:
-                r = await c.get("/api/projects")
-                ok = r.is_success
-        except Exception as exc:
-            return json.dumps(
-                {"ok": False, "api_url": API_URL, "error": str(exc)},
-                indent=2,
-            )
-        return json.dumps({"ok": ok, "api_url": API_URL}, indent=2)
-    # All other operations are project-scoped; project_id is required.
-    if not project_id:
-        return error_result(
-            {
-                "error": "missing_field",
-                "message": (
-                    f"rka_query(args={{'operation': {s!r}, ...}}) requires "
-                    "`project_id` "
-                    "(every project-scoped read needs explicit project pinning "
-                    "in v2.6+)."
-                ),
-            }
-        )
-    f = filters or {}
-    if s == "status":
-        return await _query_get(project_id, "/api/status")
-    if s == "context":
-        body = {"topic": query, "phase": f.get("phase")}
-        return await _query_post(project_id, "/api/context", body)
-    if s == "search":
-        if not query:
-            return error_result({"error": "rka_query(scope='search') requires `query`"})
-        body = {"query": query, "entity_types": f.get("entity_types"), "limit": limit}
-        return await _query_post(project_id, "/api/search", body)
-    if s == "entity":
-        if not id:
-            return error_result({"error": "rka_query(scope='entity') requires `id`"})
-        prefix = id.split("_")[0] if "_" in id else ""
-        endpoint_map = {
-            "jrn": f"/api/notes/{id}",
-            "dec": f"/api/decisions/{id}",
-            "lit": f"/api/literature/{id}",
-            "clm": f"/api/claims/{id}",
-            "ecl": f"/api/clusters/{id}",
-            "mis": f"/api/missions/{id}",
-            "chk": f"/api/checkpoints/{id}",
-        }
-        endpoint = endpoint_map.get(prefix)
-        if not endpoint:
-            return error_result({"error": f"Unknown ID prefix '{prefix}'"})
-        params = {"include_claims": "true"} if prefix == "ecl" else None
-        return await _query_get(project_id, endpoint, params=params)
-    if s == "journal":
-        params = {
-            "limit": limit,
-            "hide_superseded": True,
-            "type": f.get("type"),
-            "phase": f.get("phase"),
-            "confidence": f.get("confidence"),
-            "status": f.get("status"),
-            "since": f.get("since"),
-            "source": f.get("source"),
-            "tags": f.get("tags"),
-        }
-        return await _query_get(project_id, "/api/notes", params=params)
-    if s == "literature":
-        params = {
-            "status": f.get("status"),
-            "tag": f.get("tag"),
-            "limit": limit,
-        }
-        return await _query_get(project_id, "/api/literature", params=params)
-    if s == "mission":
-        if id:
-            return await _query_get(project_id, f"/api/missions/{id}")
-        # fallback to current active/pending
-        for st in ("active", "pending"):
-            data = await _query_get(project_id, "/api/missions", params={"status": st, "limit": 1})
-            arr = json.loads(data) if data else []
-            if arr:
-                return json.dumps(arr[0], indent=2)
-        return json.dumps({"note": "no active or pending mission"}, indent=2)
-    if s == "report":
-        mid = id
-        if not mid:
-            return error_result({"error": "rka_query(scope='report') requires `id` (mission_id)"})
-        return await _query_get(project_id, f"/api/missions/{mid}/report")
-    if s == "checkpoints":
-        return await _query_get(
-            project_id, "/api/checkpoints", params={"status": f.get("status", "open")}
-        )
-    if s == "decision_tree":
-        params = {"root_id": id, "phase": f.get("phase"), "depth": f.get("depth")}
-        return await _query_get(project_id, "/api/decisions/tree", params=params)
-    if s == "calibration_metrics":
-        return await _query_get(project_id, "/api/calibration/metrics")
-    if s == "hooks":
-        params = {"enabled": f.get("enabled"), "hook_type": f.get("hook_type")}
-        return await _query_get(project_id, "/api/hooks", params=params)
-    if s == "hook_executions":
-        params = {"hook_id": f.get("hook_id"), "since": f.get("since"), "limit": limit}
-        return await _query_get(project_id, "/api/hooks/executions", params=params)
-    if s == "brain_notifications":
-        params = {"status": f.get("status"), "limit": limit}
-        return await _query_get(project_id, "/api/notifications/brain", params=params)
-    if s == "research_map":
-        return await _query_get(project_id, "/api/research-map")
-    if s == "review_queue":
-        params = {"target_type": f.get("target_type"), "limit": limit}
-        return await _query_get(project_id, "/api/review-queue", params=params)
-    if s == "clusters":
-        params = {
-            "research_question_id": f.get("research_question_id"),
-            "confidence": f.get("confidence"),
-            "limit": limit,
-        }
-        return await _query_get(project_id, "/api/clusters", params=params)
-    if s == "claims":
-        params = {
-            "cluster_id": f.get("cluster_id"),
-            "type": f.get("type"),
-            "confidence": f.get("confidence"),
-            "limit": limit,
-        }
-        return await _query_get(project_id, "/api/claims", params=params)
-    if s == "manuscript":
-        if not id:
-            return error_result({"error": "rka_query(scope='manuscript') requires `id`"})
-        return await _query_get(project_id, f"/api/manuscripts/{id}")
-    if s == "resolve_entities":
-        if not ids:
-            return error_result({"error": "rka_query(scope='resolve_entities') requires `ids`"})
-        return await _query_post(
-            project_id,
-            "/api/entities/resolve",
-            {
-                "ids": ids,
-                "include_sources": include_sources,
-                "include_edges": include_edges,
-            },
-        )
-    if s == "manuscript_context":
-        if not id:
-            return error_result({"error": "rka_query(scope='manuscript_context') requires `id`"})
-        return await _query_get(project_id, f"/api/manuscripts/{id}/context")
-    if s == "manuscript_reference_manifest":
-        if not id:
-            return error_result(
-                {"error": ("rka_query(scope='manuscript_reference_manifest') requires `id`")}
-            )
-        return await _query_get(
-            project_id,
-            f"/api/manuscripts/{id}/references",
-        )
-    if s == "manuscript_readiness":
-        if not id:
-            return error_result({"error": "rka_query(scope='manuscript_readiness') requires `id`"})
-        return await _query_get(
-            project_id,
-            f"/api/manuscripts/{id}/readiness",
-            params={"target_phase": target_phase or "drafting"},
-        )
-    if s == "manuscript_spine":
-        if not id:
-            return error_result({"error": "rka_query(scope='manuscript_spine') requires `id`"})
-        return await _query_get(project_id, f"/api/manuscripts/{id}/spine")
-    if s == "manuscript_outline":
-        if not id:
-            return error_result({"error": "rka_query(scope='manuscript_outline') requires `id`"})
-        return await _query_get(project_id, f"/api/manuscripts/{id}/outline")
-    if s == "manuscript_writing_candidates":
-        if not id:
-            return error_result(
-                {"error": ("rka_query(scope='manuscript_writing_candidates') requires `id`")}
-            )
-        return await _query_get(
-            project_id,
-            f"/api/manuscripts/{id}/writing-candidates",
-        )
-    if s == "changes_since":
-        return await _query_get(
-            project_id,
-            "/api/changes",
-            params={"cursor": cursor, "limit": limit},
-        )
-    if s == "manuscript_impact":
-        if not id:
-            return error_result({"error": "rka_query(scope='manuscript_impact') requires `id`"})
-        return await _query_get(
-            project_id,
-            f"/api/manuscripts/{id}/impact",
-            params={"since_cursor": since_cursor, "limit": limit},
-        )
-    if s == "reference_validation_status":
-        if not manuscript_id or not job_id:
-            return error_result(
-                {
-                    "error": (
-                        "rka_query(scope='reference_validation_status') "
-                        "requires `manuscript_id` and `job_id`"
-                    )
-                }
-            )
-        return await _query_get(
-            project_id,
-            (f"/api/manuscripts/{manuscript_id}/reference-validations/{job_id}"),
-        )
-    if s == "graph":
-        params = {
-            "include_types": f.get("include_types"),
-            "phase": f.get("phase"),
-            "limit": limit,
-        }
-        return await _query_get(project_id, "/api/graph", params=params)
-    if s == "ego_graph":
-        if not id:
-            return error_result({"error": "rka_query(scope='ego_graph') requires `id`"})
-        return await _query_get(
-            project_id, f"/api/graph/ego/{id}", params={"depth": f.get("depth")}
-        )
-    if s == "graph_stats":
-        return await _query_get(project_id, "/api/graph/stats")
-    if s == "graph_mermaid":
-        return await _query_get(project_id, "/api/graph/mermaid", params={"phase": f.get("phase")})
-    if s == "provenance":
-        if not id:
-            return error_result({"error": "rka_query(scope='provenance') requires `id`"})
-        return await _query_get(
-            project_id,
-            f"/api/provenance/{id}",
-            params={"depth": f.get("depth"), "direction": f.get("direction")},
-        )
-    if s == "multi_hop":
-        if not query:
-            return error_result({"error": "rka_query(scope='multi_hop') requires `query`"})
-        body = {"query": query, "hops": f.get("hops"), "limit": limit}
-        return await _query_post(project_id, "/api/retrieval/multi-hop", body)
-    if s == "summarize":
-        body = {"topic": query, "phase": f.get("phase"), "entity_ids": f.get("entity_ids")}
-        return await _query_post(project_id, "/api/summarize", body)
-    if s == "generate_summary":
-        # v2.4.0 LLM-driven path removed; preserved as a scope stub.
-        return error_result(
-            {"error": "rka_query(scope='generate_summary') is not yet re-wired post-v2.4.0"}
-        )
-    if s == "evidence":
-        if not id:
-            return error_result(
-                {"error": "rka_query(scope='evidence') requires `id` (research_question_id)"}
-            )
-        return await _query_get(
-            project_id,
-            "/api/assemble-evidence",
-            params={"research_question_id": id, "format": f.get("format")},
-        )
-    if s == "freshness":
-        params = {"threshold": f.get("threshold"), "limit": limit}
-        return await _query_get(project_id, "/api/freshness/check", params=params)
-    if s == "contradictions":
-        params = {"scope": f.get("scope"), "limit": limit}
-        return await _query_get(project_id, "/api/contradictions/detect", params=params)
-    if s == "integrity":
-        return await _query_get(project_id, "/api/maintenance/integrity")
-    if s == "pending_maintenance":
-        return await _query_get(project_id, "/api/maintenance")
-    if s == "changelog":
-        params = {"since": f.get("since"), "limit": limit}
-        return await _query_get(project_id, "/api/changelog", params=params)
-    if s == "bootstrap_review":
-        if not id:
-            return error_result(
-                {"error": "rka_query(scope='bootstrap_review') requires `id` (scan_id)"}
-            )
-        return await _query_get(project_id, f"/api/workspace/review/{id}")
-    if s == "workspace_tree":
-        # Read-only filesystem probe; delegated to /api/workspace/tree if
-        # the REST surface exposes it. Legacy rka_scan_workspace_tree did
-        # local os.scandir; the verb routes via the REST layer for
-        # bookkeeper-clean adaptation. Service-layer responsible.
-        params = {"folder_path": f.get("folder_path"), "max_depth": f.get("max_depth")}
-        return await _query_get(project_id, "/api/workspace/tree", params=params)
-    if s == "workspace_scan":
-        body = {
-            "folder_path": f.get("folder_path"),
-            "ignore_patterns": f.get("ignore_patterns"),
-            "max_files": f.get("max_files"),
-        }
-        return await _query_post(project_id, "/api/workspace/scan", body)
-    return error_result({"error": f"rka_query: unknown scope '{s}'"})
-
-
-@tool(tier=_TIER_ALWAYS_ON, category="verb")
-async def rka_record_note(
-    content: str,
-    *,
-    project_id: str,
-    source: SourceLiteral = "executor",
-    type: str = "note",
-    confidence: ConfidenceLiteral = "hypothesis",
-    importance: ImportanceLiteral = "normal",
-    verbatim_input: str | None = None,
-    phase: str | None = None,
-    tags: list[str] | None = None,
-    provenance: dict | None = None,
-    capture_mode: JournalCaptureModeLit = "unknown",
-    request_id: str | None = None,
-) -> str:
-    """[BRAIN/EXECUTOR/PI] RECORD a journal entry (note, log, directive).
-
-    Trigger phrases: "log this", "add a note", "record finding", "save the
-    PI directive", "journal".
-
-    PROVENANCE (Graft A — top-level): pass `provenance={"related_decisions":
-    [dec_..], "related_literature": [lit_..], "related_mission": "mis_..",
-    "supersedes": "jrn_.."}`. Each provenance key flattens to a top-level
-    field on the underlying POST /api/notes body so existing service-layer
-    handlers remain unchanged.
-
-    PI input requires exact verbatim_input, except explicit raw_capture may
-    snapshot supplied content on creation. Omitted mode remains unknown.
-
-    Args:
-        content: Note body (PRIMARY).
-        project_id: Project ID (prj_...). REQUIRED.
-        source: brain | executor | pi | web_ui | llm.
-        type: note | log | directive (legacy types auto-normalised).
-        confidence: hypothesis | tested | verified | superseded | retracted.
-        importance: critical | high | normal | low | archived.
-        verbatim_input: Exact original; PI source requires it unless raw capture snapshots content.
-        capture_mode: unknown (default), raw_capture, or agent_restatement.
-        request_id: Optional stable creation key; reuse unchanged after a timeout.
-        phase: Research phase override.
-        tags: Free-form tag list.
-        provenance: Optional dict with related_decisions / related_literature /
-            related_mission / supersedes.
-    """
-    if capture_mode != "raw_capture" and source == "pi" and not (verbatim_input or "").strip():
-        return error_result(
-            {
-                "error": "rka_record_note(source='pi') requires `verbatim_input` "
-                "(exact PI wording). This is the Phase-X²-prime polish "
-                "enforcement — PI intellectual attribution must be "
-                "preserved verbatim."
-            }
-        )
-    prov = provenance or {}
-    body = _strip_none(
-        {
-            "content": content,
-            "type": type,
-            "source": source,
-            "phase": phase,
-            "verbatim_input": verbatim_input,
-            "capture_mode": capture_mode,
-            "request_id": request_id,
-            "related_decisions": prov.get("related_decisions"),
-            "related_literature": prov.get("related_literature"),
-            "related_mission": prov.get("related_mission"),
-            "supersedes": prov.get("supersedes"),
-            "confidence": confidence,
-            "importance": importance,
-            "tags": tags,
-        }
-    )
-    async with _client(project_id) as c:
-        r = await c.post("/api/notes", json=body)
-        _raise_with_detail(r)
-        d = r.json()
-        _record_entity("journal", d["id"], content)
-        return _note_creation_message(d, request_id)
-
-
-@tool(tier=_TIER_ALWAYS_ON, category="verb")
-async def rka_record_decision(
-    question: str,
-    chosen: str,
-    rationale: str,
-    *,
-    project_id: str,
-    decided_by: DecidedByLiteral,
-    kind: DecisionKindLiteral,
-    related_journal: list[str],
-    options: list[dict] | None = None,
-    supersedes_decision_id: str | None = None,
-    confidence: ConfidenceLiteral = "tested",
-    tags: list[str] | None = None,
-    phase: str | None = None,
-    parent_id: str | None = None,
-    related_literature: list[str] | None = None,
-    assumptions: list[str] | None = None,
-) -> str:
-    """[BRAIN/PI] RECORD a decision node. Provenance-required.
-
-    Trigger phrases: "record decision", "ratify the choice", "log decision",
-    "supersede dec_...", "design choice".
-
-    Provenance discipline (Run-5 hard contract): `related_journal` is
-    REQUIRED non-empty — every decision must justify its conclusion against
-    at least one journal entry. The orchestrator's BRAIN_SYSTEM prompt
-    documents the same constraint; this verb-side check is a defense-in-
-    depth guard so direct (non-orchestrator) callers also satisfy the
-    invariant.
-
-    To supersede an older decision, pass `supersedes_decision_id` —
-    the new decision becomes the head with a `supersedes` link to the
-    old; the older decision's status flips to 'superseded'.
-
-    Args:
-        question: Decision question (PRIMARY).
-        chosen: Chosen option label.
-        rationale: Why this was chosen.
-        project_id: Project ID (prj_...). REQUIRED.
-        decided_by: pi | brain | executor.
-        kind: research_question | design_choice | decision | operational.
-        related_journal: Journal entry IDs justifying this decision. REQUIRED non-empty.
-        options: Considered options [{label, description}, ...].
-        supersedes_decision_id: Old decision this replaces (creates supersede link).
-        confidence: ACCEPTED FOR BACK-COMPAT BUT NOT FORWARDED. `DecisionCreate`
-            has no `confidence` field (`extra='forbid'`); confidence is a journal
-            attribute, not a decision one. See `rka/models/journal.py` for the
-            real home of `ConfidenceLit`. Prior versions sent this in the body
-            and 422'd. v2.7.0.6 silently drops it to preserve back-compat with
-            old transcripts.
-        tags: Free-form tag list.
-        phase: Research phase override.
-        parent_id: Parent decision ID for tree structure.
-        related_literature: Literature IDs informing this decision.
-        assumptions: Assumptions this decision rests on.
-
-    Note (v2.7.0.6): the `confidence` kwarg is accepted but NOT forwarded
-    to the API for the reasons above. Parity gap with
-    `dispatch_record_decision`: `related_missions` is also accepted upstream
-    but not forwarded here (signature does not declare it). Do not re-add
-    `confidence` to the body dicts — that was the v2.7.0.4 bug class
-    (extra_forbidden 422 on every call).
-    """
-    # confidence is intentionally NOT used; see docstring note.
-    del confidence
-    if not related_journal:
-        return error_result(
-            {
-                "error": "rka_record_decision requires `related_journal=[...]` "
-                "non-empty. Provenance discipline: every decision must "
-                "justify its conclusion against at least one journal entry."
-            }
-        )
-    # Supersede path: hit the supersede endpoint so the old decision's
-    # status flips correctly + the supersede link materializes.
-    if supersedes_decision_id:
-        body: dict = {
-            "question": question,
-            "chosen": chosen,
-            "rationale": rationale,
-            "decided_by": decided_by,
-            "kind": kind,
-            "related_journal": related_journal,
-        }
-        for key, value in (
-            ("phase", phase),
-            ("options", options),
-            ("related_literature", related_literature),
-            ("tags", tags),
-            ("assumptions", assumptions),
-            ("parent_id", parent_id),
-        ):
-            if value is not None:
-                body[key] = value
-        async with _client(project_id) as c:
-            r = await c.post(f"/api/decisions/{supersedes_decision_id}/supersede", json=body)
-            _raise_with_detail(r)
-            d = r.json()
-            _session.decisions_made.append(d["id"])
-            return (
-                f"Created decision {d['id']} (supersedes "
-                f"{supersedes_decision_id}): {d['question'][:80]}"
-            )
-    body = {
-        "question": question,
-        "chosen": chosen,
-        "rationale": rationale,
-        "decided_by": decided_by,
-        "kind": kind,
-        "related_journal": related_journal,
-    }
-    for key, value in (
-        ("phase", phase),
-        ("options", options),
-        ("related_literature", related_literature),
-        ("tags", tags),
-        ("assumptions", assumptions),
-        ("parent_id", parent_id),
-    ):
-        if value is not None:
-            body[key] = value
-    async with _client(project_id) as c:
-        r = await c.post("/api/decisions", json=body)
-        _raise_with_detail(r)
-        d = r.json()
-        _session.decisions_made.append(d["id"])
-        return f"Created decision {d['id']}: {d['question'][:80]}"
-
-
-@tool(tier=_TIER_ALWAYS_ON, category="verb")
-async def rka_session(
-    action: Annotated[SessionActionLit, Field(description="Session-level action.")],
-    *,
-    project_id: str | None = None,
-    name: str | None = None,
-    description: str | None = None,
-    role: str = "executor",
-    format: str = "markdown",
-    scope: str = "state",
-    since: str | None = None,
-    limit: int = 20,
-) -> str:
-    """[ANY] UNSCOPED meta operations: project discovery / creation / session
-    introspection / health / help / export / claude.md generation.
-
-    Trigger phrases: "list projects", "create project", "session digest",
-    "reset session", "health check", "help on rka_*", "generate CLAUDE.md",
-    "export project".
-
-    Most actions are unscoped (no project_id). Actions that are
-    project-scoped despite living under this verb (`export`,
-    `generate_claude_md`, `digest`, `changelog`) require `project_id`.
-
-    Args:
-        action: list_projects | create_project | set_project (deprecated) |
-            reset | digest | health | help | export | generate_claude_md.
-        project_id: Required for project-scoped actions (export, digest,
-            generate_claude_md).
-        name: Project name — required for action='create_project'.
-        description: Project description — optional for create_project.
-            For action='set_project', the project ID to verify exists.
-        role: Role for generate_claude_md (executor | brain).
-        format: Export format (markdown).
-        scope: Export scope (state | decisions | literature).
-        since: ISO date for filtered exports.
-        limit: Cap for paged exports.
-    """
-    a = action
-    if a == "list_projects":
-        async with _client() as c:
-            r = await c.get("/api/projects")
-            _raise_with_detail(r)
-            return json.dumps(r.json(), indent=2)
-    if a == "create_project":
-        if not name:
-            return error_result({"error": "rka_session(action='create_project') requires `name`"})
-        body = _strip_none({"name": name, "description": description})
-        async with _client() as c:
-            r = await c.post("/api/projects", json=body)
-            _raise_with_detail(r)
-            return json.dumps(r.json(), indent=2)
-    if a == "set_project":
-        # Deprecated no-op since v2.6. Validates the project exists.
-        target = description or project_id
-        if not target:
-            return error_result(
-                {
-                    "error": "rka_session(action='set_project') is deprecated in "
-                    "v2.6+ — every tool call carries `project_id` "
-                    "explicitly. Pass the desired project_id directly."
-                }
-            )
-        async with _client() as c:
-            r = await c.get("/api/projects")
-            _raise_with_detail(r)
-            projects = r.json()
-        ok = any(p["id"] == target for p in projects)
-        return json.dumps(
-            {
-                "deprecated": True,
-                "project_id": target,
-                "exists": ok,
-                "note": "rka_session(action='set_project') is a no-op in v2.6+. "
-                "Pass `project_id=...` to every subsequent verb call.",
-            },
-            indent=2,
-        )
-    if a == "reset":
-        global _session
-        _session = MCPSessionState()
-        return "Session state reset. Tool-call counter, entity log, and session_start fired-markers cleared."
-    if a == "digest":
-        if not project_id:
-            return error_result({"error": "rka_session(action='digest') requires `project_id`"})
-        # Local in-process digest + a remote status pull, mirrors the
-        # legacy rka_session_digest body without the buggy session.project_id
-        # reference (that field was removed in v2.6).
-        lines = [
-            "## Session Digest",
-            f"Project: {project_id}",
-            f"Tool calls: {_session.tool_calls}",
-            f"Session started: {_session.session_start}",
-        ]
-        if _session.entities_created:
-            lines.append(f"\n### Entities Created ({len(_session.entities_created)})")
-            for e in _session.entities_created:
-                lines.append(f"  [{e['type']}] {e['id']}: {e['summary']}")
-        if _session.decisions_made:
-            lines.append(f"\n### Decisions Recorded ({len(_session.decisions_made)})")
-            for did in _session.decisions_made:
-                lines.append(f"  {did}")
-        if _session.checkpoints_raised:
-            lines.append(f"\n### Checkpoints Raised ({len(_session.checkpoints_raised)})")
-            for cid in _session.checkpoints_raised:
-                lines.append(f"  {cid}")
-        try:
-            async with _client(project_id) as c:
-                sr = await c.get("/api/status")
-                if sr.is_success:
-                    st = sr.json()
-                    lines.append("\n### Current Project State")
-                    lines.append(f"Phase: {st.get('current_phase', '?')}")
-                    if st.get("summary"):
-                        lines.append(f"Summary: {st['summary'][:500]}")
-                    if st.get("blockers"):
-                        lines.append(f"Blockers: {st['blockers']}")
-                cr = await c.get("/api/checkpoints", params={"status": "open"})
-                if cr.is_success:
-                    chks = cr.json()
-                    if chks:
-                        lines.append(f"\n### Open Checkpoints ({len(chks)})")
-                        for chk in chks[:5]:
-                            flag = "🔴" if chk.get("blocking") else "🟡"
-                            lines.append(
-                                f"  {flag} {chk['id']}: {chk.get('description', '')[:300]}"
-                            )
-        except Exception:
-            pass
-        return "\n".join(lines)
-    if a == "health":
-        # Lightweight liveness probe — never raises; returns {ok, api_url}.
-        try:
-            async with _client() as c:
-                r = await c.get("/api/projects")
-                ok = r.is_success
-        except Exception as exc:
-            return json.dumps({"ok": False, "api_url": API_URL, "error": str(exc)}, indent=2)
-        return json.dumps({"ok": ok, "api_url": API_URL}, indent=2)
-    if a == "help":
-        # Render the verb registry (or a specific verb if `name` given).
-        # Keeps rka_help (legacy) for full-catalog browsing.
-        if name:
-            rec = _TOOL_REGISTRY.get(name.strip())
-            if rec is None:
-                return error_result({"error": "unknown_tool", "name": name})
-            return json.dumps(
-                {
-                    "name": name,
-                    "tier": rec["tier"],
-                    "category": rec["category"],
-                    "signature": rec["signature"],
-                    "summary": rec["summary"],
-                    "docstring": rec["docstring"],
-                },
-                indent=2,
-            )
-        verbs = [n for n, r in _TOOL_REGISTRY.items() if r.get("category") == "verb"]
-        return json.dumps(
-            {
-                "verbs": sorted(verbs),
-                "note": "Eight always-on verbs (v2.7.0 PR-1+). Use `name=<verb>` "
-                "for the full signature/docstring.",
-            },
-            indent=2,
-        )
-    if a == "export":
-        if not project_id:
-            return error_result({"error": "rka_session(action='export') requires `project_id`"})
-        params = {"format": format, "scope": scope}
-        async with _client(project_id) as c:
-            r = await c.get("/api/export", params=params)
-            _raise_with_detail(r)
-            try:
-                return json.dumps(r.json(), indent=2)
-            except Exception:
-                return r.text
-    if a == "generate_claude_md":
-        if not project_id:
-            return error_result(
-                {"error": "rka_session(action='generate_claude_md') requires `project_id`"}
-            )
-        async with _client(project_id) as c:
-            r = await c.get("/api/generate-claude-md", params={"role": role})
-            _raise_with_detail(r)
-            data = r.json()
-            return data.get("markdown", "") or json.dumps(data, indent=2)
-    return error_result({"error": f"rka_session: unknown action '{a}'"})
-
-
-# ============================================================
-# v2.7.0 PR-1 (Agent B) — 4 write/lifecycle verbs
-# ============================================================
-# Continues the Agent A surface (rka_query, rka_record_note,
-# rka_record_decision, rka_session) with 4 additional write/lifecycle
-# verbs:
-#   - rka_record_literature  (several modes: add | bibtex | search S2 |
-#                             search arXiv | enrich DOI | link_zotero |
-#                             process_paper)
-#   - rka_mission            (create | update | update_status |
-#                             submit_report | get_report | advance_rq)
-#   - rka_checkpoint         (submit | resolve | create_gate | evaluate_gate |
-#                             present_decision | pi_select | record_outcome)
-#   - rka_review             (~25 targets: updates, hooks, claims/clusters,
-#                             maintenance, manuscript, workspace, ...)
-#
-# Bodies are thin adapters into rka/mcp/verb_dispatch.py — that module
-# routes to existing legacy @tool(...) functions via _TOOL_REGISTRY so
-# the legacy validation / hook firing / session-tracking path stays
-# unchanged. Legacy 91 tools remain callable; PR-2 demotes their tier.
-#
-# Provenance discipline preserved at the verb layer:
-#   * rka_mission(action='create') -> provenance.motivated_by_decision
-#   * rka_record_literature with action='process_paper' uses lit_id
-#     so the journal entry has derived_from links to the source paper.
-
-from rka.mcp.verb_dispatch import (  # noqa: E402
-    _OMITTED_VERBATIM,
-    dispatch_record_literature as _dispatch_record_literature,
-    dispatch_mission as _dispatch_mission,
-    dispatch_checkpoint as _dispatch_checkpoint,
-    dispatch_review as _dispatch_review,
-    dispatch_execute as _dispatch_execute,
-    EXECUTE_OPERATIONS as _EXECUTE_OPERATIONS,
-)
-
-from rka.mcp._enums import LitStatusLit as _LitStatusLit  # noqa: E402
-
-
-# Action discriminator literals — kept inline alongside the verb so the
-# enum surface is self-contained and review-able.
-MissionActionLit = _Literal[
-    "create",
-    "update",
-    "update_status",
-    "submit_report",
-    "get_report",
-    "advance_rq",
-]
-
-CheckpointActionLit = _Literal[
-    "submit",
-    "resolve",
-    "create_gate",
-    "evaluate_gate",
-    "present_decision",
-    "pi_select",
-    "record_outcome",
-]
-
-LiteratureActionLit = _Literal[
-    "link_zotero",
-    "import_bibtex",
-    "enrich_doi",
-    "search_semantic_scholar",
-    "search_arxiv",
-    "process_paper",
-]
-
-LiteratureSearchSrcLit = _Literal["semantic_scholar", "arxiv"]
-
-ReviewTargetLit = _Literal[
-    # Entity updates
-    "note_update",
-    "decision_update",
-    "literature_update",
-    "status_update",
-    # Bulk
-    "bulk_update",
-    "batch_import",
-    # Hooks
-    "hook_add",
-    "hook_enable",
-    "hook_disable",
-    "hook_delete",
-    # Notifications
-    "brain_notifications_clear",
-    # Claims / clusters
-    "extract_claims",
-    "cluster",
-    "claims",
-    "cluster_create",
-    "cluster_assign",
-    "cluster_split",
-    "cluster_merge",
-    # Maintenance
-    "contradiction",
-    "flag_stale",
-    "eviction_sweep",
-    # Workspace
-    "bootstrap_workspace",
-    # Manuscript
-    "manuscript_register",
-    # Decision lifecycle (supersede is a record-shape but kept here as
-    # the umbrella maintenance verb; rka_record_decision also offers
-    # it via supersedes_decision_id top-level kwarg).
-    "supersede_decision",
-]
-
-
-@tool(tier=_TIER_ALWAYS_ON, category="verb")
-async def rka_record_literature(
-    *,
-    project_id: str,
-    title: str | None = None,
-    bibtex: str | None = None,
-    search_query: str | None = None,
-    search_source: Annotated[
-        LiteratureSearchSrcLit | None,
-        Field(description="Search backend for search_query mode."),
-    ] = None,
-    doi: str | None = None,
-    authors: list[str] | None = None,
-    year_min: int | None = None,
-    venue: str | None = None,
-    status: Annotated[
-        _LitStatusLit,
-        Field(description="Reading lifecycle status for new entries."),
-    ] = "to_read",
-    abstract: str | None = None,
-    url: str | None = None,
-    tags: list[str] | None = None,
-    related_decisions: list[str] | None = None,
-    action: Annotated[
-        LiteratureActionLit | None,
-        Field(description="Optional explicit mode discriminator."),
-    ] = None,
-    lit_id: str | None = None,
-    zotero_key: str | None = None,
-    pdf_path: str | None = None,
-    annotations: list[dict] | None = None,
-    summary: str | None = None,
-    add_to_library: bool = False,
-    import_top_n: int | None = None,
-    limit: int = 10,
-    year: int | None = None,
-) -> str:
-    """[BRAIN] WRITE / search / import / link literature. Several modes:
-
-    - title=... (default): explicit add via fields
-    - bibtex=...: import one or more entries from BibTeX
-    - search_query=... + search_source='semantic_scholar' | 'arxiv': search
-    - doi=... only (no title/authors): bootstrap a row + enrich later
-    - action='link_zotero' + lit_id: resolve Zotero item key
-    - action='enrich_doi' + lit_id: CrossRef enrichment
-    - action='process_paper' + lit_id + annotations: reading-notes pipeline
-
-    For LIST reads use `rka_query(scope='literature')`. The verb
-    accepts `add_to_library=True` on search modes to auto-create
-    library rows for results; pair with `import_top_n=N` to cap the
-    slice of results that get imported.
-
-    Args:
-        project_id: REQUIRED. Project ID (prj_...).
-        title: Paper title (default add mode).
-        bibtex: Raw BibTeX (bulk import mode).
-        search_query: Free-text query for S2/arXiv modes.
-        search_source: 'semantic_scholar' or 'arxiv'.
-        doi: DOI identifier.
-        authors: Author list.
-        year_min: Minimum publication year. On search modes
-            (semantic_scholar / arxiv), filters results to year>=year_min.
-            On default-add mode, populates the paper's publication year
-            directly (a single-paper year is the floor of its own year
-            set). Legacy alias: `year` — deprecated, removal v2.8.
-        venue, abstract, url, tags, related_decisions: optional metadata.
-        status: Reading lifecycle for the new entry. Default 'to_read'.
-        action: Explicit mode discriminator; overrides kwarg-presence inference.
-        lit_id: Existing literature ID — required by enrich_doi /
-            link_zotero / process_paper.
-        zotero_key, pdf_path: Optional adapter kwargs.
-        annotations: Reading-notes list for process_paper mode.
-        summary: Overall paper summary for process_paper mode.
-        add_to_library: On search modes, auto-add results to RKA.
-        import_top_n: On search modes with add_to_library=True, import
-            only the first N results. None = import all returned.
-            Ignored when add_to_library=False.
-        limit: Search result cap (default 10).
-        year: DEPRECATED — alias of `year_min`. Setting both raises
-            `conflicting_args`. Will be removed in v2.8.
-    """
-    return await _dispatch_record_literature(
-        project_id=project_id,
-        title=title,
-        bibtex=bibtex,
-        search_query=search_query,
-        search_source=search_source,
-        doi=doi,
-        authors=authors,
-        year_min=year_min,
-        venue=venue,
-        status=status,
-        abstract=abstract,
-        url=url,
-        tags=tags,
-        related_decisions=related_decisions,
-        action=action,
-        lit_id=lit_id,
-        manuscript_id=None,
-        zotero_key=zotero_key,
-        pdf_path=pdf_path,
-        annotations=annotations,
-        summary=summary,
-        add_to_library=add_to_library,
-        import_top_n=import_top_n,
-        limit=limit,
-        year=year,
-    )
-
-
-@tool(tier=_TIER_ALWAYS_ON, category="verb")
-async def rka_mission(
-    action: Annotated[
-        MissionActionLit,
-        Field(description="Mission lifecycle action."),
-    ],
-    *,
-    project_id: str,
-    mission_id: str | None = None,
-    rq_id: str | None = None,
-    objective: str | None = None,
-    phase: str | None = None,
-    tasks: list[dict] | None = None,
-    context: str | None = None,
-    acceptance_criteria: str | None = None,
-    scope_boundaries: str | None = None,
-    checkpoint_triggers: str | None = None,
-    depends_on: str | None = None,
-    parent_mission_id: str | None = None,
-    motivated_by_decision: str | None = None,
-    provenance: dict | None = None,
-    tags: list[str] | None = None,
-    status: MissionStatusLiteral | None = None,
-    summary: str | None = None,
-    content: str | None = None,
-    findings: str | list[str] = "",
-    anomalies: str | list[str] = "",
-    questions: str | list[str] = "",
-    codebase_state: str = "",
-    recommended_next: str = "",
-    conclusion: str | None = None,
-    evidence_cluster_ids: list[str] | None = None,
-) -> str:
-    """[EXECUTOR][BRAIN] Mission verb — action-discriminated.
-
-    Actions: create | update | update_status | submit_report |
-    get_report | advance_rq.
-
-    Provenance: `create` REQUIRES motivated_by_decision (top-level)
-    OR provenance={"motivated_by_decision": "dec_..."} (Graft A
-    surface). Preserves the decision -> mission causality chain.
-
-    For body edits use 'update'; for lifecycle transitions use
-    'update_status'. RQ lifecycle (`advance_rq`) is reserved for
-    decisions of kind=research_question.
-
-    Args:
-        action: PRIMARY discriminator.
-        project_id: REQUIRED.
-        mission_id: REQUIRED for update / update_status / submit_report
-            / get_report (optional).
-        rq_id: REQUIRED for advance_rq.
-        objective: Mission body — required for create.
-        phase: Research phase.
-        tasks: MissionTask list [{description, status}].
-        context, acceptance_criteria, scope_boundaries,
-            checkpoint_triggers, depends_on, parent_mission_id: optional
-            create / update fields.
-        motivated_by_decision: Linked dec_... — provenance entry on create.
-        provenance: Graft A nested form — {motivated_by_decision: dec_...}.
-        tags: Tag list.
-        status: Lifecycle status — for update_status.
-        summary, content: Submit-report body. (content is the v2.6.1 alias.)
-        findings, anomalies, questions, codebase_state, recommended_next:
-            optional structured report sections.
-        conclusion, evidence_cluster_ids: advance_rq payload.
-    """
-    return await _dispatch_mission(
-        action,
-        project_id=project_id,
-        mission_id=mission_id,
-        rq_id=rq_id,
-        objective=objective,
-        phase=phase,
-        tasks=tasks,
-        context=context,
-        acceptance_criteria=acceptance_criteria,
-        scope_boundaries=scope_boundaries,
-        checkpoint_triggers=checkpoint_triggers,
-        depends_on=depends_on,
-        parent_mission_id=parent_mission_id,
-        motivated_by_decision=motivated_by_decision,
-        provenance=provenance,
-        tags=tags,
-        status=status,
-        summary=summary,
-        content=content,
-        findings=findings,
-        anomalies=anomalies,
-        questions=questions,
-        codebase_state=codebase_state,
-        recommended_next=recommended_next,
-        conclusion=conclusion,
-        evidence_cluster_ids=evidence_cluster_ids,
-    )
-
-
-@tool(tier=_TIER_ALWAYS_ON, category="verb")
-async def rka_checkpoint(
-    action: Annotated[
-        CheckpointActionLit,
-        Field(description="Checkpoint / gate / decision-ratification action."),
-    ],
-    *,
-    project_id: str,
-    id: str | None = None,
-    mission_id: str | None = None,
-    decision_id: str | None = None,
-    gate_id: str | None = None,
-    type: CheckpointTypeLiteral | None = None,
-    description: str | None = None,
-    content: str | None = None,
-    task_reference: str | None = None,
-    context: str | None = None,
-    options: list[dict] | None = None,
-    recommendation: str | None = None,
-    blocking: bool = True,
-    resolution: str | None = None,
-    resolved_by: str | None = None,
-    rationale: str | None = None,
-    create_decision: bool = False,
-    gate_type: str | None = None,
-    deliverables: list[str] | None = None,
-    pass_criteria: list[str] | None = None,
-    assumptions_to_verify: list[str] | None = None,
-    verdict: str | None = None,
-    notes: str | None = None,
-    assumption_status: dict[str, str] | None = None,
-    confirmation_brief: str | None = None,
-    pi_preference: str | None = None,
-    selected_option_id: str | None = None,
-    override_rationale: str | None = None,
-    outcome: str | None = None,
-    outcome_details: str | None = None,
-    lessons: str | None = None,
-    recorded_by: str = "pi",
-) -> str:
-    """[BRAIN][PI] Checkpoint + gate + decision-ratification verb.
-
-    Actions: submit | resolve | create_gate | evaluate_gate |
-    present_decision | pi_select | record_outcome.
-
-    `present_decision` is the TWO-TAP autonomy-licensing surface
-    (PI ratification gate for privileged writes); `pi_select`
-    records the PI's answer. `record_outcome` closes the
-    calibration loop — write the real-world result of a decision
-    once known.
-
-    Pass `decision_id` (or `id`) on present_decision / pi_select /
-    record_outcome. Pass `mission_id` on submit / create_gate.
-    Pass `gate_id` on evaluate_gate. Pass `id` on resolve.
-
-    Args:
-        action: PRIMARY discriminator.
-        project_id: REQUIRED.
-        id: Checkpoint ID (resolve target).
-        mission_id: For submit / create_gate.
-        decision_id: For present_decision / pi_select / record_outcome.
-        gate_id: For evaluate_gate.
-        type: Checkpoint type for submit.
-        description, content: Submit body (content is v2.6.1 alias).
-        task_reference, context, options, recommendation, blocking: optional submit.
-        resolution, resolved_by, rationale, create_decision: resolve payload.
-        gate_type, deliverables, pass_criteria, assumptions_to_verify:
-            create_gate payload.
-        verdict, notes, assumption_status: evaluate_gate payload.
-        confirmation_brief, options, pi_preference: present_decision payload.
-        selected_option_id, override_rationale: pi_select payload.
-        outcome, outcome_details, lessons, recorded_by: record_outcome payload.
-    """
-    return await _dispatch_checkpoint(
-        action,
-        project_id=project_id,
-        id=id,
-        mission_id=mission_id,
-        decision_id=decision_id,
-        gate_id=gate_id,
-        type=type,
-        description=description,
-        content=content,
-        task_reference=task_reference,
-        context=context,
-        options=options,
-        recommendation=recommendation,
-        blocking=blocking,
-        resolution=resolution,
-        resolved_by=resolved_by,
-        rationale=rationale,
-        create_decision=create_decision,
-        gate_type=gate_type,
-        deliverables=deliverables,
-        pass_criteria=pass_criteria,
-        assumptions_to_verify=assumptions_to_verify,
-        verdict=verdict,
-        notes=notes,
-        assumption_status=assumption_status,
-        confirmation_brief=confirmation_brief,
-        pi_preference=pi_preference,
-        selected_option_id=selected_option_id,
-        override_rationale=override_rationale,
-        outcome=outcome,
-        outcome_details=outcome_details,
-        lessons=lessons,
-        recorded_by=recorded_by,
-    )
-
-
-@tool(tier=_TIER_ALWAYS_ON, category="verb")
-async def rka_review(
-    target: Annotated[
-        ReviewTargetLit,
-        Field(description="Review / update / maintenance target."),
-    ],
-    *,
-    project_id: str,
-    payload: dict | None = None,
-) -> str:
-    """[BRAIN] Review + update + maintenance verb. Targets cover:
-
-    Entity updates: note_update, decision_update, literature_update,
-        status_update.
-    Bulk: bulk_update, batch_import.
-    Hooks: hook_add, hook_enable, hook_disable, hook_delete.
-    Notifications: brain_notifications_clear.
-    Claims/Clusters: extract_claims, cluster, claims, cluster_create,
-        cluster_assign, cluster_split, cluster_merge.
-    Maintenance: contradiction, flag_stale, eviction_sweep.
-    Workspace: bootstrap_workspace.
-    Manuscript: manuscript_register.
-    Decision lifecycle: supersede_decision (also addressable via
-        rka_record_decision with supersedes_decision_id).
-
-    Pass per-target args as `payload={...}`. Each target validates
-    required payload keys and returns a structured error if missing.
-
-    Args:
-        target: PRIMARY discriminator. See list above.
-        project_id: REQUIRED.
-        payload: Per-target arg bag. Schema varies by target;
-            consult the legacy tool of the same name for the shape
-            (e.g. target='cluster' -> rka_review_cluster's signature).
-    """
-    return await _dispatch_review(target, project_id=project_id, payload=payload)
-
-
 # ============================================================
 # v2.7.0a3 — rka_describe (schema-lookup verb)
 # ============================================================
@@ -10104,7 +8173,7 @@ from rka.mcp.operations_schema import (  # noqa: E402
 )
 
 
-@tool(tier=_TIER_ALWAYS_ON, category="dispatch", always_load=True)
+@tool(category="dispatch", startup=True)
 async def rka_describe(operation: str = "", include_preview: bool = False) -> str:
     """[ANY] LOOKUP the parameter shape and examples for any rka operation.
 
@@ -10157,7 +8226,7 @@ async def rka_describe(operation: str = "", include_preview: bool = False) -> st
 # unlike these pure reads, its project_id can enter the session hook path.
 
 
-@tool(tier=_TIER_ALWAYS_ON, category="skills", annotations=_SKILL_READ_ANNOTATIONS)
+@tool(category="skills", startup=True, annotations=_SKILL_READ_ANNOTATIONS)
 async def rka_list_skills() -> str:
     """List packaged RKA skill guides available through the MCP connector.
 
@@ -10187,7 +8256,7 @@ async def rka_list_skills() -> str:
     return json.dumps({"skills": skills}, indent=2)
 
 
-@tool(tier=_TIER_ALWAYS_ON, category="skills", annotations=_SKILL_READ_ANNOTATIONS)
+@tool(category="skills", startup=True, annotations=_SKILL_READ_ANNOTATIONS)
 async def rka_read_skill(
     name: SkillNameLiteral,
     reference: str | None = None,
@@ -10196,8 +8265,8 @@ async def rka_read_skill(
 
     This is the tool-oriented equivalent of the MCP prompt entries
     `brain_skill`, `executor_skill`, and `pi_skill`. It is visible on the
-    initial tools/list, without rka_load_tools or a client refresh. It only
-    reads packaged files; no project data, hooks, or external services.
+    initial tools/list. It only reads packaged files; no project data, hooks,
+    or external services.
 
     Args:
         name: Skill package to read: brain, executor, pi, or mcp-credentials.
@@ -10225,7 +8294,7 @@ async def rka_read_skill(
     return _live_prompt_banner(banner_role) + f"# Source: rka/skills/{rel}\n\n{text}"
 
 
-@tool(tier=_SKILL_TOOL_TIER, category="skills")
+@tool(category="skills", startup=_SKILL_TOOLS_ALWAYS_ON)
 async def rka_start_session(
     role: SkillNameLiteral = "pi",
     project_id: str | None = None,
@@ -10300,12 +8369,8 @@ before using `rka_query` or `rka_execute`.
 #     orchestrator side + the per-op `_err("missing_field", ...)`
 #     guards on the dispatcher side.
 
-# Build the Execute operation Literal from the canonical tuple in
-# verb_dispatch. This keeps a single source of truth.
-ExecuteOpLit = _Literal[tuple(_EXECUTE_OPERATIONS)]  # type: ignore[valid-type]
 
-
-@tool(tier=_TIER_ALWAYS_ON, category="dispatch", always_load=True)
+@tool(category="dispatch", startup=True)
 async def rka_execute(
     args: _ExecuteArgsUnion,
     ctx: _MCPContext = None,  # type: ignore[assignment]
@@ -10371,47 +8436,6 @@ async def rka_execute(
         return _timeout_error(exc)
 
 
-# Legacy untyped rka_execute body preserved as a fallback callable for
-# ``RKA_LEGACY_TOOLS=1`` opt-in.
-async def _rka_execute_legacy_impl(
-    operation: Annotated[
-        ExecuteOpLit,
-        Field(description=("Write/lifecycle operation discriminator (legacy surface).")),
-    ],
-    *,
-    project_id: str | None = None,
-    source: SourceLiteral | None = None,
-    confidence: ConfidenceLiteral | float | None = None,
-    importance: ImportanceLiteral | None = None,
-    verbatim_input: str | None = _OMITTED_VERBATIM,  # type: ignore[assignment]
-    provenance: dict | None = None,
-    tags: list[str] | None = None,
-    phase: str | None = None,
-    **kw,
-) -> str:
-    """Legacy untyped rka_execute body — preserved for RKA_LEGACY_TOOLS=1
-    callers and a small number of unit tests that probe the **kw
-    signature shape directly. The canonical v2.7.0 surface is the typed
-    ``rka_execute(args: ExecuteArgsUnion)`` above.
-
-    Omitted common fields stay omitted until dispatch chooses the operation's
-    defaults; injecting creation defaults here would overwrite existing notes.
-    Preserve absent versus explicit-null original text for attribution corrections.
-    """
-    return await _dispatch_execute(
-        operation,
-        project_id=project_id,
-        source=source,
-        confidence=confidence,
-        importance=importance,
-        verbatim_input=verbatim_input,
-        provenance=provenance,
-        tags=tags,
-        phase=phase,
-        **kw,
-    )
-
-
 # ============================================================
 # MCP Prompts — skill files and orientation guides
 # ============================================================
@@ -10468,17 +8492,16 @@ support; the Skill is authoritative.
 
 Always begin a session by loading context:
 
-0. **Tool surface (v2.7.0+ typed dispatch).** RKA ships 3 always-on dispatch
-   tools — `rka_query` (reads), `rka_execute` (writes/lifecycle), and
-   `rka_describe` (schema lookup) — plus 2 escape hatches (`rka_load_tools`
-   for legacy compat and `rka_help` for one legacy tool's documentation).
-   No activation step is required: every supported Core operation is reachable
+0. **Tool surface (typed dispatch).** RKA ships 3 dispatch tools —
+   `rka_query` (reads), `rka_execute` (writes/lifecycle), and
+   `rka_describe` (schema lookup) — plus 2 package-only skill reads
+   (`rka_list_skills`, `rka_read_skill`). No activation step is required: every supported Core operation is reachable
    from `rka_query` / `rka_execute` on the first call. To browse the live operation
    index and counts, call `rka_describe("")`; for one operation's full schema call
    `rka_describe("record_decision")`. Per-branch enum + required-field
    enforcement at the FastMCP schema layer guarantees values like
    `confidence` are rejected before the call is sent.
-1. **Pin the project at the start of every conversation.** v2.6+: every project-scoped operation requires `project_id` as a kwarg on every call — there is no "active project" session state. Call `rka_query(args={"operation": "list_projects"})` to discover available project_ids, ask the PI which project this conversation is about (or recall it from the conversation pin), and pass `project_id="prj_…"` to every subsequent `rka_query` / `rka_execute` call. If you omit `project_id`, the tool errors immediately with a clear message — that's by design (it replaces the pre-v2.6 silent-fallback-to-`proj_default` failure mode). Keep the project_id in your working memory; do not assume default fallback. `rka_set_project` is a deprecated no-op since v2.6.
+1. **Pin the project at the start of every conversation.** v2.6+: every project-scoped operation requires `project_id` as a kwarg on every call — there is no "active project" session state. Call `rka_query(args={"operation": "list_projects"})` to discover available project_ids, ask the PI which project this conversation is about (or recall it from the conversation pin), and pass `project_id="prj_…"` to every subsequent `rka_query` / `rka_execute` call. If you omit `project_id`, the tool errors immediately with a clear message — that's by design (it replaces the pre-v2.6 silent-fallback-to-`proj_default` failure mode). Keep the project_id in your working memory; do not assume default fallback. There is no call that selects a project for later calls.
 2. `rka_query(args={"operation": "context", "project_id": "prj_..."})` — full project state (phase, open missions, recent notes, decisions)
 3. `rka_query(args={"operation": "pending_maintenance", "project_id": "prj_..."})` — check for provenance gaps
 4. `rka_query(args={"operation": "checkpoints", "project_id": "prj_...", "filters": {"status": "open"}})` — check for unresolved Executor blockers
@@ -10509,7 +8532,7 @@ fields and enums are enforced at the inputSchema layer.
 - `rka_execute(args={"operation": "record_note", "project_id": "prj_...", "content": "...", "type": "note", "source": "brain"})` — observations, analyses, insights
 - `rka_execute(args={"operation": "record_note", "project_id": "prj_...", "content": "...", "type": "directive"})` — instructions to the Executor
 - `rka_execute(args={"operation": "record_decision", "project_id": "prj_...", "question": "...", "phase": "...", "decided_by": "brain", "options": [...], "chosen": "...", "rationale": "...", "related_journal": ["jrn_..."]})` — record all non-trivial choices
-- `rka_execute(args={"operation": "record_literature", "project_id": "prj_...", "title": "...", "doi": "..."})` — add a paper; `rka_execute(args={"operation": "enrich_doi", "project_id": "prj_...", "lit_id": "lit_..."})` fills in its metadata. External search is a deferred tool: `rka_load_tools(["rka_search_semantic_scholar", "rka_search_arxiv"])`
+- `rka_execute(args={"operation": "record_literature", "project_id": "prj_...", "title": "...", "doi": "..."})` — add a paper; `rka_execute(args={"operation": "enrich_doi", "project_id": "prj_...", "lit_id": "lit_..."})` fills in its metadata. To find papers, `rka_execute(args={"operation": "search_semantic_scholar", "project_id": "prj_...", "query": "..."})` or `"search_arxiv"`; add `"add_to_library": true` (optionally `"import_top_n": N`) to record the results.
 
 ### PI Input Attribution (Critical)
 When recording PI input, ALWAYS set `source="pi"` and `verbatim_input` to the PI's exact words.
@@ -10577,7 +8600,7 @@ Before closing a conversation:
 ## Key Principles
 
 - **One decision at a time**: record decisions as you make them, not in bulk at the end
-- **Tag consistently**: use the project's established tags (check `rka_get_context` for existing tags)
+- **Tag consistently**: use the project's established tags (the `context` read shows existing tags)
 - **Confidence levels**: use `hypothesis` → `tested` → `verified` as evidence accumulates
 - **Importance**: mark only genuinely critical items as `critical`; keep `high` for important-but-not-urgent
 """
@@ -10615,19 +8638,15 @@ Skill is authoritative.
 
 ## Session Start Protocol
 
-0. **Tool surface (v2.7.0+ typed dispatch).** RKA ships 3 always-on dispatch
-   tools — `rka_query` (reads), `rka_execute` (writes/lifecycle), and
-   `rka_describe` (schema lookup) — plus 2 escape hatches (`rka_load_tools`
-   for legacy compat and `rka_help` for one legacy tool's documentation).
-   No activation step is required: every supported Core operation is reachable
+0. **Tool surface (typed dispatch).** RKA ships 3 dispatch tools —
+   `rka_query` (reads), `rka_execute` (writes/lifecycle), and
+   `rka_describe` (schema lookup) — plus 2 package-only skill reads
+   (`rka_list_skills`, `rka_read_skill`). No activation step is required: every supported Core operation is reachable
    from `rka_query` / `rka_execute` on the first call. Call `rka_describe("")` for
    the operations index; `rka_describe("<op_name>")` for full per-operation
    schema. Per-branch enum + required-field enforcement at the FastMCP schema
-   layer rejects illegal values before the call is sent. If you're running
-   inside the orchestrator daemon's SDK subprocess, `RKA_LEGACY_TOOLS=1` is
-   set and the v2.7.0a2 per-tool surface is also available (preserves
-   parent-side TWO-TAP gate granularity at `pi_decision_select`).
-1. **Pin the project at the start of every conversation.** v2.6+: every project-scoped operation requires `project_id` as a kwarg on every call — there is no "active project" session state in the MCP server. Call `rka_query(args={"operation": "list_projects"})` to discover available project_ids, confirm which project the PI is asking you to work on, and pass `project_id="prj_…"` to every subsequent `rka_query` / `rka_execute` call. Omitting `project_id` fails fast with a clear error — this replaces the pre-v2.6 silent-fallback-to-`proj_default` failure mode. The discipline: keep the project_id in your working memory for the whole conversation; pass it on every call. `rka_set_project` is a deprecated no-op since v2.6.
+   layer rejects illegal values before the call is sent.
+1. **Pin the project at the start of every conversation.** v2.6+: every project-scoped operation requires `project_id` as a kwarg on every call — there is no "active project" session state in the MCP server. Call `rka_query(args={"operation": "list_projects"})` to discover available project_ids, confirm which project the PI is asking you to work on, and pass `project_id="prj_…"` to every subsequent `rka_query` / `rka_execute` call. Omitting `project_id` fails fast with a clear error — this replaces the pre-v2.6 silent-fallback-to-`proj_default` failure mode. The discipline: keep the project_id in your working memory for the whole conversation; pass it on every call. There is no call that selects a project for later calls.
 2. `rka_query(args={"operation": "context", "project_id": "prj_..."})` — load current project state
 3. `rka_query(args={"operation": "mission", "project_id": "prj_..."})` — finds the active or most recent pending mission automatically
 4. If a pending mission is found, call `rka_execute(args={"operation": "update_mission_status", "project_id": "prj_...", "mission_id": "mis_...", "status": "active"})` to claim it
@@ -10662,7 +8681,7 @@ inputSchema layer.
 
 ### Literature (when relevant)
 - `rka_execute(args={"operation": "record_literature", "project_id": "prj_...", "title": "..."})` or `rka_execute(args={"operation": "enrich_doi", "project_id": "prj_...", "doi": "..."})` — if you encounter a paper worth tracking
-- `rka_load_tools(["rka_search_semantic_scholar"])`, then `rka_search_semantic_scholar(query="...", project_id="prj_...")` — background literature search
+- `rka_execute(args={"operation": "search_semantic_scholar", "project_id": "prj_...", "query": "..."})` or `"search_arxiv"` — background literature search; nothing is recorded unless you pass `"add_to_library": true`
 
 ---
 

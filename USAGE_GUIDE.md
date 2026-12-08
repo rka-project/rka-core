@@ -2,25 +2,23 @@
 
 This guide walks PIs (researchers) through the full setup and research workflow, from a fresh laptop to producing research outputs with Brain (strategy) and Executor (implementation) actors.
 
-> **Tool surface.** The rka MCP server ships a **discriminated-union dispatch architecture** plus two package-only skill reads — 7 always-on tools at startup:
+> **Tool surface.** The rka MCP server ships a **discriminated-union dispatch architecture** plus two package-only skill reads — 5 tools at startup:
 >
 > | Tool | Purpose |
 > |---|---|
 > | `rka_query` | Dispatcher for the Core read operations (`status`, `list_projects`, `search`, `research_map`, `changes_since`, …). Call with `args={"operation": "…", ...}`. |
 > | `rka_execute` | Dispatcher for typed write/lifecycle operations (`record_note`, `record_decision`, `create_mission`, `submit_report`, `submit_checkpoint`, …). Call with `args={"operation": "…", ...}`. |
 > | `rka_describe` | Introspect operation schemas. `rka_describe("")` returns the operation index (<250 tokens); `rka_describe("record_decision")` returns the full typed schema with required fields, enums, and provenance constraints. |
+> | `rka_list_skills` | List packaged role guides; available at startup. |
+> | `rka_read_skill` | Read a packaged guide or reference directly; no backend request or project hook. |
 >
 > The frozen Writer, shelved Agentic and Core-legacy operations are not exposed by the default MCP profile; start the MCP server with `RKA_COMPAT_OPERATIONS=1` to call them (see `docs/PUBLIC_CONTRACT.md`).
-> | `rka_load_tools` | Escape hatch — surface deferred legacy tools (the v2.6.x 91-tool surface and the v2.7.0a2 verb surface live at `tier=deferred`). |
-> | `rka_help` | Escape hatch — list available operations or describe a single one (alias for `rka_describe`). |
-> | `rka_list_skills` | List packaged role guides; available at startup without dynamic loading. |
-> | `rka_read_skill` | Read a packaged guide or reference directly; no backend request or project hook. |
 >
 > **Call shape.** The real dispatch tools take a single `args` object — e.g. `rka_query(args={"operation": "status", "project_id": "prj_…"})`. The worked examples below elide the `args={…}` wrapper for readability (`rka_query(operation="status", …)`); what matters is that the operation name and parameter names are correct.
 >
 > Every operation is backed by a typed Pydantic model. FastMCP renders the catalog as `oneOf` branches with per-branch enum, required-field, and cross-field enforcement. Invalid values such as `confidence='confirmed'`, or a `submit_checkpoint` call with neither canonical `description` nor legacy `content`, are rejected at the inputSchema layer before dispatch. See `docs/v2.6.x-v2.7.0-tool-surface-arc.md` for the historical design narrative and use `rka_describe("")` as the current authority.
 >
-> `RKA_LEGACY_TOOLS=1` restores the historical compatibility surface; legacy tools otherwise stay at `tier=deferred`. Ordinary PI sessions should leave this compatibility switch unset.
+> Core 3.1 removed the legacy tool surface (`rka_load_tools`, `rka_help`, the v2.7.0a2 verbs and `RKA_LEGACY_TOOLS`; ADR 0019). There is nothing to load beyond these five tools.
 
 > ### ⚠️ This guide requires the **Claude Desktop** native app — **NOT** the [claude.ai](https://claude.ai) website.
 >
@@ -330,7 +328,7 @@ Two Phase O onboarding steps are deliberately retained on Desktop because they e
 | Slash commands (`/orchestrator-*`, `/rka-*`) | Native | Renders as prompts only |
 | Drag-and-drop PDF/DOCX ingest | CLI-first; less ergonomic | Native chat-app file ingest — path of least resistance for Phase O O1 |
 | Native multi-source Deep Research | Not present | Built-in — Phase O O2 was designed around it |
-| Orchestrator daemon compatibility | Daemon subprocess uses `RKA_LEGACY_TOOLS=1` (`claude-agent-sdk` is Code-equivalent) | Cockpit drives daemon over MCP; daemon does not run inside Desktop |
+| Orchestrator daemon compatibility | Daemon subprocess used `RKA_LEGACY_TOOLS=1` before Core 3.1; the switch was removed (ADR 0019) and the shelved daemon was not ported (`claude-agent-sdk` is Code-equivalent) | Cockpit drives daemon over MCP; daemon does not run inside Desktop |
 
 ### Workflow-by-workflow recommendation
 
@@ -740,7 +738,7 @@ The LLM calls `rka_execute(operation="create_project", name="IoT Broker Scalabil
 
 > "We're now working on the IoT Broker Scalability project (prj_01ABC...)"
 
-There is no "switch" command in v2.6+ — `rka_set_project` was a deprecated no-op as of v2.6 and is `tier=deferred` on the v2.7.0 dispatch surface. Project scoping is per-call: every `rka_query` / `rka_execute` operation takes `project_id` as a kwarg and the LLM threads it from conversation memory. If the LLM omits `project_id`, the dispatcher rejects the call at the inputSchema layer — replacing the pre-v2.6 silent-write-to-`proj_default` failure mode with a hard error.
+There is no "switch" command: the old set-project tool was a no-op from v2.6 and was removed in Core 3.1. Project scoping is per-call: every `rka_query` / `rka_execute` operation takes `project_id` as a kwarg and the LLM threads it from conversation memory. If the LLM omits `project_id`, the dispatcher rejects the call at the inputSchema layer — replacing the pre-v2.6 silent-write-to-`proj_default` failure mode with a hard error.
 
 ---
 
@@ -1041,7 +1039,7 @@ The PI's Claude Desktop session has **three superimposed capability layers** whe
 | Layer | Tools | Purpose |
 |---|---|---|
 | **Orchestrator (agentic)** | `orchestrator_run_start`, `orchestrator_onboard_start`, `orchestrator_inbox`, `orchestrator_accept`, ... | Drive structured LangGraph workflows |
-| **RKA core (main)** | `rka_query` / `rka_execute` dispatchers — literature operations include `record_literature`, `enrich_doi`, `import_bibtex`, `ingest_document`, `link_literature_to_zotero`, …; arXiv / Semantic Scholar search are deferred tools (`rka_search_arxiv`, `rka_search_semantic_scholar`) loaded on demand via `rka_load_tools` | Ad-hoc literature work, journal entries, claims |
+| **RKA core (main)** | `rka_query` / `rka_execute` dispatchers — literature operations include `record_literature`, `enrich_doi`, `import_bibtex`, `ingest_document`, `link_literature_to_zotero`, …; arXiv / Semantic Scholar search are the `search_arxiv` / `search_semantic_scholar` operations | Ad-hoc literature work, journal entries, claims |
 | **Claude Desktop native** | Web search, Deep Research (Max tier), Projects, Artifacts | Open-ended exploration |
 
 Practical pattern: use Claude Desktop's Deep Research for broad exploration. When you find a paper worth keeping, call `rka_execute(operation="record_literature", doi="...", project_id="prj_…")` to land it in the RKA project's knowledge base, then `rka_execute(operation="enrich_doi", lit_id="lit_…", project_id="prj_…")` to fill in metadata from the DOI. When the exploration coalesces into a defined mission, `orchestrator_run_start` invokes the structured workflow — the Brain reads everything you ad-hoc-ingested as context.

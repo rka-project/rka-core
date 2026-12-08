@@ -15,7 +15,7 @@ from rka.mcp.dispatch_profile import active_union, compat_operations_enabled, hi
 from rka.mcp.operation_args import ExecuteArgsUnion, QueryArgsUnion
 from rka.mcp.operations_schema import OPERATIONS_SCHEMA, operation_contract_disposition
 
-# Compact JSON bytes of tools/list for the seven startup tools. Raise the
+# Compact JSON bytes of tools/list for the startup tools (five since 3.1). Raise the
 # ceiling only with a measured reason; every byte here is paid at the start of
 # every session.
 #
@@ -25,6 +25,10 @@ from rka.mcp.operations_schema import OPERATIONS_SCHEMA, operation_contract_disp
 #   152,600  + record_execution_audit / execution_audits (#220)
 #   153,396  + portfolio_overview (#221)
 #   154,893  + claim_verification_pack (#222)
+#   154,747  measured on the seven startup tools before #182
+#   151,976  - rka_load_tools and rka_help (#182, ADR 0019)
+#   154,533  + search_semantic_scholar / search_arxiv (ADR 0019 correction)
+#   154,486  record_literature points search callers to the new operations
 #
 # 160,000 is the ceiling. A change that needs more should remove something
 # first.
@@ -50,8 +54,6 @@ async def startup_tools() -> dict[str, dict]:
         "rka_query",
         "rka_execute",
         "rka_describe",
-        "rka_load_tools",
-        "rka_help",
         "rka_list_skills",
         "rka_read_skill",
     }
@@ -72,7 +74,7 @@ def advertised(tool: dict) -> set[str]:
 
 async def test_startup_schema_stays_within_budget():
     tools = await startup_tools()
-    assert len(tools) == 7
+    assert len(tools) == 5
     assert compact(list(tools.values())) <= STARTUP_SCHEMA_BUDGET_BYTES
 
 
@@ -182,32 +184,6 @@ def test_describe_tells_a_caller_why_an_operation_is_not_callable():
     payload = json.loads(asyncio.run(dispatch_describe("create_manuscript")))
     assert "RKA_COMPAT_OPERATIONS=1" in payload["default_profile"]
     assert "default_profile" not in json.loads(asyncio.run(dispatch_describe("record_note")))
-
-
-async def test_tools_loaded_on_demand_are_compacted_too():
-    name = "rka_get_status"
-    was_registered = server._TOOL_REGISTRY[name]["registered"]
-    await server.rka_load_tools(names=[name], ctx=server.mcp.get_context())
-    try:
-        schema = server.mcp._tool_manager.get_tool(name).parameters
-        assert "title" not in json.dumps(schema) or all(
-            not isinstance(value, str) for value in _title_values(schema)
-        )
-    finally:
-        if not was_registered:
-            server.mcp._tool_manager.remove_tool(name)
-            server._TOOL_REGISTRY[name]["registered"] = False
-
-
-def _title_values(node):
-    if isinstance(node, dict):
-        for key, value in node.items():
-            if key == "title":
-                yield value
-            yield from _title_values(value)
-    elif isinstance(node, list):
-        for item in node:
-            yield from _title_values(item)
 
 
 @pytest.mark.parametrize("prompt", ["brain_orientation", "executor_orientation"])

@@ -235,7 +235,13 @@ class TestATimeoutSaysSomething:
 
         monkeypatch.setattr(server, target, _boom)
         fn = getattr(server, verb)
-        out = json.loads(await fn(types.SimpleNamespace(operation="status", project_id="prj_x")))
+        # Since #256 the timeout is raised as a tool error (isError=true)
+        # carrying the same JSON body, not returned as a result.
+        from tests.test_mcp.tool_errors import tool_error_body
+
+        out = await tool_error_body(
+            fn(types.SimpleNamespace(operation="status", project_id="prj_x"))
+        )
         assert out["error"] == "api_timeout"
 
     def test_health_never_answers_unhealthy_without_a_reason(self):

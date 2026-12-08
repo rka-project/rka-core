@@ -1230,7 +1230,7 @@ class ResearcherToolsService(BaseService):
             "count": len(superseded_source),
             "ids": [r["id"] for r in superseded_source],
             "description": "Claims whose source journal entry was superseded",
-            "fix_action": "rka_flag_stale(claim_id, reason='Source entry superseded')",
+            "fix_action": "rka_execute(operation='flag_stale', entity_id=claim_id, reason='Source entry superseded')",
         }
 
         # 3. Claims older than threshold with no recent cluster activity

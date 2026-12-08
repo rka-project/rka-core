@@ -704,7 +704,7 @@ docker volume rm rka_rka-data
 docker compose up -d
 ```
 
-**Prevention:** export periodically via `rka_export` from any session, or `docker compose cp rka-server:/data/rka.db ./rka.db.bak`.
+**Prevention:** export a knowledge pack periodically (`GET /api/projects/export`, or the dashboard export), or `docker compose cp rka-server:/data/rka.db ./rka.db.bak`.
 
 ### 7.7 — `TypeError: rka_X() missing 1 required keyword-only argument: 'project_id'`
 
@@ -737,7 +737,7 @@ Explicitly out of scope for this doc:
 - **The agentic orchestrator daemon** (LangGraph Brain ⇄ Executor ⇄ PI loop with parked interrupts, the second MCP binary `rka-orchestrator-mcp`, Phase-A/B/D credential bootstrap, the `~/Research/{slug}/` workspace bind mount). See the "Agentic Branch + Orchestrator Package" section in [CLAUDE.md](CLAUDE.md).
 - **Production hardening** (TLS termination, reverse proxy, auth layer in front of FastAPI, log shipping, monitoring). The main-branch stack is designed for single-user localhost.
 - **Multi-host setups** (separate DB host, distributed workers, K8s). RKA is a single-node SQLite app by design.
-- **Backup / DR strategy.** Use `rka_export` for knowledge-pack exports, or `docker compose cp rka-server:/data/rka.db ./backup.db` for raw SQLite snapshots. No automated backup ships out of the box.
+- **Backup / DR strategy.** Use `GET /api/projects/export` (or the dashboard export) for knowledge-pack exports, or `docker compose cp rka-server:/data/rka.db ./backup.db` for raw SQLite snapshots. No automated backup ships out of the box.
 - **Embedding backend tuning** (FastEmbed vs OpenAI-compatible HTTP vs Ollama). Documented separately in `docs/embedding_backends.md`. Default FastEmbed works for the smoke tests above.
 - **Skill authoring** (writing new MCP-prompt-surfaced skills under `rka/skills/`). Use the `skill-creator` skill in Claude.
 

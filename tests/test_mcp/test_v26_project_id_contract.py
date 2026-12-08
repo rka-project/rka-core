@@ -94,16 +94,8 @@ _UNSCOPED_TOOLS_ALLOWLIST: frozenset[str] = frozenset(
         "rka_portfolio_overview",
         # Project-creation tool — no project_id YET (creates one).
         "rka_create_project",
-        # Deprecated no-op in v2.6+ — preserved for backwards-compat error message.
-        "rka_set_project",
         # Global changelog read — not project-scoped at the REST layer.
         "rka_get_changelog",
-        # v2.7.0-alpha — unscoped meta verb. Dispatches between scoped and
-        # unscoped actions internally: list_projects/create_project/set_project/
-        # reset/health/help are unscoped; digest/export/generate_claude_md
-        # explicitly check + require project_id at the per-action handler. The
-        # function signature reflects this with `project_id: str | None = None`.
-        "rka_session",
         # v2.7.0a3 — rka_query dispatches between scoped (most reads) and
         # unscoped (list_projects, health) operations. The signature is
         # `project_id: str | None = None` and the body raises a structured

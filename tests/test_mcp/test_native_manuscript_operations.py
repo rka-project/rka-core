@@ -12,6 +12,7 @@ from rka.mcp import server
 from rka.mcp.operation_args import ExecuteArgsUnion, QueryArgsUnion
 from rka.mcp.operations_schema import OPERATIONS_SCHEMA
 from rka.mcp.verb_dispatch import EXECUTE_OPERATIONS, _QUERY_DISPATCH
+from tests.test_mcp.tool_errors import tool_error_body
 
 
 QUERY_OPERATIONS = {
@@ -191,7 +192,9 @@ async def test_typed_spine_direct_mutation_is_deprecated_without_network(request
         },
     }
     parsed = TypeAdapter(ExecuteArgsUnion).validate_python(payload)
-    result = json.loads(await server._dispatch_execute_typed(parsed))
+    # Since #256 a handler-level failure is raised as a tool error
+    # (isError=true) carrying the same JSON body.
+    result = await tool_error_body(server._dispatch_execute_typed(parsed))
 
     assert result["error"] == "deprecated_operation"
     assert result["replacement_operations"] == [
@@ -284,18 +287,24 @@ def test_typed_outline_proposal_requires_ai_provenance(origin: str | None) -> No
         ),
     ],
 )
-async def test_legacy_change_queries_default_to_100(
+async def test_typed_change_queries_default_to_100(
     requests: list[dict[str, Any]],
     operation: str,
     extra: dict[str, Any],
     expected_path: str,
 ) -> None:
-    await server._rka_query_legacy_impl(
-        operation=operation,
-        project_id="prj_test",
-        **extra,
+    # Ran through the untyped _rka_query_legacy_impl before Core 3.1
+    # (ADR 0019); the typed dispatch must apply the same default.
+    from rka.mcp.verb_dispatch import dispatch_query_typed
+
+    await dispatch_query_typed(
+        TypeAdapter(QueryArgsUnion).validate_python(
+            {"operation": operation, "project_id": "prj_test", **extra}
+        )
     )
-    assert requests[-1] == {
+    # The handler wrapper also fires the session-start hook afterwards.
+    reads = [r for r in requests if r["path"] != "/api/hooks/fire"]
+    assert reads[-1] == {
         "method": "GET",
         "path": expected_path,
         "params": {

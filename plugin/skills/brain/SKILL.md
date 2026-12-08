@@ -14,21 +14,18 @@ Your counterparts: the **Executor** (`skills/executor/SKILL.md`) handles impleme
 
 ## Tool Surface
 
-The rka MCP server ships a **discriminated-union dispatch surface**. Its core tools are always-on; other capabilities are reached through them:
+The rka MCP server ships a **discriminated-union dispatch surface**. Its five tools are always-on; every capability is reached through them:
 
 | Always-on tool | Purpose |
 |---|---|
 | `rka_query(args)` | Typed read operations (status, context, journal, research map, planning, experiments, native manuscript records, reports, search, etc.) |
 | `rka_execute(args)` | Typed write and lifecycle operations (notes, decisions, missions, experiments, native manuscript records, checkpoints, maintenance, etc.) |
 | `rka_describe(operation)` | Authoritative schema lookup + worked example; `rka_describe('')` returns the compact operation index |
-| `rka_load_tools(names)` | Escape hatch — brings deferred legacy tools online when you specifically need backwards-compat access |
-| `rka_help(name)` | Documentation for one legacy TOOL by name, for use with `rka_load_tools`. Not an alias of `rka_describe`, which documents typed operations |
 | `rka_list_skills()` | Read the packaged skill inventory (available at startup) |
 | `rka_read_skill(name, reference=None)` | Read packaged guidance directly; no backend request or project hook |
 
-These two skill reads do not require `rka_load_tools`. Other deferred tools
-depend on client support for dynamic inventory refresh; write permissions
-and the typed read/write dispatch are unchanged.
+These five tools are the whole startup surface. Every supported operation is
+reached through `rka_query` / `rka_execute`; there are no other tools to load.
 
 `args` is a **typed Pydantic model** discriminated by `operation`. FastMCP renders the live models as `inputSchema.oneOf` with per-branch enum constraints + required-field arrays. **The schema layer rejects wrong enum values, missing required fields, and missing provenance BEFORE the call is dispatched** — the historical `confidence='confirmed'` hallucination class is structurally impossible at the inputSchema level. Do not rely on a documented operation count; inspect the live index and describe unfamiliar operations.
 
@@ -63,7 +60,7 @@ rka_describe(operation="record_decision")  # signature + example + enums
 rka_describe(operation="")                 # compact index of current operations
 ```
 
-When a workflow below references a legacy tool name like `rka_add_decision`, treat it as a synonym for `rka_execute(args={"operation": "record_decision", ...})`. The mapping is in `rka_describe('')`. The typed-arg surface obviates `rka_load_tools` for normal work; only use it for explicit legacy access.
+When a workflow below references a legacy tool name like `rka_add_decision`, treat it as a synonym for `rka_execute(args={"operation": "record_decision", ...})`. The mapping is in `rka_describe('')`. Legacy tool names are not callable; they are shorthand only.
 
 ## Supplementary references (load on demand)
 
@@ -428,7 +425,7 @@ falsified. Call it *before* planning work, not after it fails.
 12. **DON'T** create missions without the structured handoff format — INTENT / BACKGROUND / CONSTRAINTS / ASSUMPTIONS / VERIFICATION in the context field.
 13. **DON'T** skip reviewing the Executor's Backbrief — approve their plan before they begin significant work.
 14. **DON'T** ignore escalation triggers from the Executor — they indicate potential misalignment or invalidated assumptions that need immediate attention.
-15. **DON'T** upgrade RKA without exporting first — use the dashboard export or `GET /api/projects/export` (or explicitly load legacy `rka_export`), inspect the pack, then run `rka_query(args={"operation": "integrity", "project_id": <pinned>})` after import to verify no data was lost.
+15. **DON'T** upgrade RKA without exporting first — use the dashboard export or `GET /api/projects/export`, inspect the pack, then run `rka_query(args={"operation": "integrity", "project_id": <pinned>})` after import to verify no data was lost.
 16. **DON'T** treat `verified=true`, a high numeric confidence, or a strong
     cluster as scientific support — only an explicit current
     `evidence_status` assessment can make a claim eligible for downstream use.

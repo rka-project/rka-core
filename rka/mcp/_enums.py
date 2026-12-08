@@ -157,6 +157,13 @@ LitStatusLit = Literal[
     "excluded",
 ]
 
+# arXiv API ``sortBy`` values accepted by ``search_arxiv``.
+ArxivSortLit = Literal[
+    "relevance",
+    "lastUpdatedDate",
+    "submittedDate",
+]
+
 
 # ---------------------------------------------------------------------------
 # Missions (rka_mission)
