@@ -21,6 +21,9 @@ All notable changes to RKA are documented here. Format loosely follows
 
 ### Fixed
 
+- **The live skill banner names the running version.** `rka_read_skill` and the
+  MCP skill prompts said `(server v2.7.0.3)` on line 1 whatever version was
+  running; the banner now reads `rka.__version__`.
 - **Literature DOIs match in any spelling (#269).** `10.1000/ABC`,
   `10.1000/abc`, `https://doi.org/10.1000/abc` and `doi:10.1000/abc` were
   four records in one project, because the per-project unique index compared

@@ -17,6 +17,8 @@ from typing import get_args
 import pytest
 
 import rka.mcp.server as server
+from rka import __version__
+from rka.mcp.prompts import brain_skill
 from tests.test_mcp.tool_errors import tool_error_body, tool_error_body_sync  # noqa: F401
 from tests.test_mcp.shared_patch import patch_shared
 
@@ -101,6 +103,13 @@ async def test_read_skill_returns_markdown_for_pi_role() -> None:
     text = await server.rka_read_skill("pi")
     assert "# Source: rka/skills/pi/SKILL.md" in text
     assert "# PI Skill" in text
+
+
+async def test_skill_banner_names_the_running_version() -> None:
+    for text in (await server.rka_read_skill("brain"), brain_skill()):
+        banner = text.splitlines()[0]
+        assert f"(server v{__version__})" in banner
+        assert "2.7.0.3" not in banner
 
 
 async def test_read_skill_rejects_path_traversal() -> None:
