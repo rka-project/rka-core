@@ -462,7 +462,9 @@ export default function KnowledgeGraph() {
             onNodesChange={onNodesChange} onEdgesChange={onEdgesChange}
             onNodeClick={handleNodeClick}
             nodeTypes={nodeTypes}
-            fitView fitViewOptions={{ padding: 0.15 }}
+            // @xyflow/react 13 reads a bare number as pixels. v12 read 0.15 as
+            // (1 - 1/1.15) / 2, about 6.5% of the pane on each side.
+            fitView fitViewOptions={{ padding: "6.5%" }}
             minZoom={0.08} maxZoom={2}
           >
             <Background gap={20} size={1} />
