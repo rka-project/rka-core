@@ -32,6 +32,8 @@ async def rka_get_pending_maintenance(*, project_id: str, limit: int = 50, offse
     (f) decisions without justified_by links
     (g) missions without motivated_by_decision
     (h) unassigned evidence clusters
+    (i) literature entries whose DOI collides with another entry's in a
+        different spelling (kept apart when DOIs were normalised, #269)
 
     Each category includes entity IDs, counts, and suggested fix actions.
     Use at session start to identify maintenance work before proceeding.
@@ -95,6 +97,16 @@ async def rka_get_pending_maintenance(*, project_id: str, limit: int = 50, offse
         lines.append(f"  IDs: {', '.join(ids) or '(none on this page)'}")
         for candidate in cat.get("candidates", []):
             lines.append(f"  Dependency: {candidate['id']} → {candidate['decision_id']}")
+        for collision in cat.get("collisions", []):
+            holder = collision.get("held_by")
+            lines.append(
+                f"  DOI {collision['doi']!r}: {collision['id']} → "
+                + (
+                    f"held by {holder} as {collision.get('held_by_doi')!r}"
+                    if holder
+                    else "no holder"
+                )
+            )
         if cat.get("has_more"):
             lines.append(
                 f"  More: pending_maintenance(project_id='{project_id}', limit={limit}, offset={cat['next_offset']})"

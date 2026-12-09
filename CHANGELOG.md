@@ -5,6 +5,58 @@ All notable changes to RKA are documented here. Format loosely follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **Literature DOIs match in any spelling (#269).** `10.1000/ABC`,
+  `10.1000/abc`, `https://doi.org/10.1000/abc` and `doi:10.1000/abc` were
+  four records in one project, because the per-project unique index compared
+  DOIs byte for byte. One shared normaliser (`rka/infra/doi.py`) now defines
+  a DOI's comparison form: surrounding whitespace removed, ASCII letters
+  lower-cased, and a `https://doi.org/`, `http://doi.org/`,
+  `https://dx.doi.org/` or `http://dx.doi.org/` prefix (also without the
+  scheme) or a `doi:` label removed, in any letter case. Non-ASCII letters,
+  percent-escapes and trailing punctuation are left as they are. Every
+  literature writer and DOI lookup uses it: REST create/update, MCP
+  `record_literature` / `update_literature` and the search imports, BibTeX
+  and batch import (including the BibTeX duplicate preflight), knowledge-pack
+  import, CrossRef enrichment and Zotero DOI matching. A variant of a DOI
+  another entry in the project holds gets the same answer #263 gives an exact
+  duplicate: `409 literature_doi_conflict` with `existing_id` (a tool error
+  over MCP, a per-entry error or skip in imports); `doi` in the body is the
+  DOI as submitted and `detail` names the stored spelling. The stored `doi`
+  keeps the spelling it was given. A DOI that is empty once normalised (`""`,
+  `doi:`, `https://doi.org/`) no longer conflicts with another such value. The
+  REST and MCP contract snapshots are unchanged: no field or operation is
+  added. The private normaliser in the frozen Writer surface
+  (`manuscript_native._normalized_reference_doi`) is unchanged.
+
+### Upgrade
+
+- **Migration 064** adds `literature.doi_normalized` and moves the unique
+  index from `(project_id, doi)` to `(project_id, doi_normalized)`
+  (`idx_literature_project_doi_normalized`). Records that already share a DOI
+  in different spellings within a project are kept: nothing is merged,
+  deleted or rewritten, and the migration never blocks. The oldest record of
+  each group (`created_at`, then `id`) receives the normalised DOI; the others
+  keep `doi_normalized` NULL. The backfill does not add entries to the
+  `change_events` ledger. Find the kept records per project with pending
+  maintenance (`GET /api/maintenance`, or `rka_query` operation
+  `pending_maintenance`), category `literature_doi_collisions`, which names the
+  holder of each (`held_by`); across all projects, with
+  `SELECT project_id, id, doi FROM literature WHERE doi IS NOT NULL AND
+  doi_normalized IS NULL` (this also lists DOIs such as `doi:` that normalise
+  to nothing). Core does not merge them; the fix action asks for a PI
+  decision. They stay editable: resending an entry's stored DOI unchanged is
+  never a conflict, and makes it the holder once no other entry holds the DOI.
+  A new spelling of a kept record's DOI is refused like any other variant.
+- Knowledge packs keep format 8. Export includes `doi_normalized`; import
+  recomputes it rather than trusting the pack and keeps every record of a
+  collided group, so a project with such records round-trips. A pack that
+  repeats one stored spelling is still refused.
+- The historical-upgrade acceptance adds a 3.1.0 baseline whose synthetic
+  fixture holds four spellings of one DOI; it checks the holder rule, that no
+  historical value changes, and that pending maintenance lists the other three.
+
 ## [3.1.0] — 2026-12-08 (one MCP tool surface, execution provenance)
 
 See [release notes, upgrade and rollback](docs/RELEASE_3_1.md). Breaking for

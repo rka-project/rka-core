@@ -2948,9 +2948,11 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
         ],
         "notes": (
             "At least one of `title` or `doi` is required. A DOI already in "
-            "the project (exact match) is a tool error "
+            "the project, in any spelling (letter case, `https://doi.org/`, "
+            "`dx.doi.org` or `doi:` prefix), is a tool error "
             "`literature_doi_conflict` with `existing_id` and `doi`; update "
-            "that entry with `update_literature` instead."
+            "that entry with `update_literature` instead. The DOI is stored "
+            "as given."
         ),
     },
     "search_semantic_scholar": {
@@ -3102,8 +3104,9 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
         ],
         "related_operations": ["record_literature", "process_paper"],
         "notes": (
-            "Changing `doi` to one another entry in the project holds (exact "
-            "match) is a tool error `literature_doi_conflict` with "
+            "Changing `doi` to one another entry in the project holds, in "
+            "any spelling (letter case, `https://doi.org/`, `dx.doi.org` or "
+            "`doi:` prefix), is a tool error `literature_doi_conflict` with "
             "`existing_id` and `doi`; nothing is changed."
         ),
     },

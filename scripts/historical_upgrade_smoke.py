@@ -33,11 +33,15 @@ BASELINES = {
     # Tag v3.0.1, the previous release. v3.0.0 has the same migration set
     # (through 059), so it would exercise no additional upgrade step.
     "3.0.1": "cd260223de27b0e4890ae666272a88bcd1ffd7b1",
+    # Tag v3.1.0 (migrations through 063). Its fixture holds literature whose
+    # DOIs differ only in spelling, which migration 064 keeps apart (#269).
+    "3.1.0": "8538cc130c379c102b12211e89692074c2647308",
 }
 FIXTURE_HASHES = {
     "2.8.1": "0536a12277478af44ff5f8efc660eaf6f8c008458649f6e89353f9a7f8060927",
     "2.9.0": "de066793548e0c8dbfb232b1dbbf422eaea3ae03a2eaf93ca4e23d19efcd3910",
     "3.0.1": "c929017eb5d4214bb3cc6c8e3de42da376d0f3fabf25378cc2567bc254923063",
+    "3.1.0": "2641b9944ecfa5436146ea03c6144571a0cbd0fc64992a5c46d9b4c56329ddcc",
 }
 # Baselines whose fixture also seeds the records later migrations reshape:
 # a mission with an accepted report and a pending one (062 adds execution
@@ -46,7 +50,18 @@ FIXTURE_HASHES = {
 # reviewed, so their hashes do not move.
 EXTRA_TABLES = {
     "3.0.1": ("missions", "embedding_index_state"),
+    "3.1.0": ("literature",),
 }
+# Literature seeded by the 3.1.0 fixture, in creation order: four spellings
+# of one DOI, which 3.1.0 stored as four records, one other DOI and none.
+SEEDED_DOIS = (
+    "10.1000/Synthetic-Amber",
+    "https://doi.org/10.1000/synthetic-amber",
+    "doi:10.1000/SYNTHETIC-AMBER",
+    "  http://dx.doi.org/10.1000/synthetic-amber ",
+    "10.1000/synthetic-solo",
+    None,
+)
 # Columns added after a baseline; every historical row must read NULL there.
 ADDED_COLUMNS = {
     "missions": (
@@ -263,6 +278,15 @@ async def seed(path, extras=()):
                 ),
                 actor="brain",
             )
+        if "literature" in extras:
+            from rka.models.literature import LiteratureCreate
+            from rka.services.literature import LiteratureService
+
+            literature = LiteratureService(db, project_id=PROJECT)
+            for index, doi in enumerate(SEEDED_DOIS):
+                await literature.create(
+                    LiteratureCreate(title=f"Synthetic amber paper {index}", doi=doi, added_by="pi")
+                )
         if "embedding_index_state" in extras:
             # A failed generation with an error message: every column of the
             # singleton is non-default, so the 060 copy is checked in full.
@@ -359,6 +383,40 @@ async def fresh(path):
         await db.close()
 
 
+def verify_normalized_dois(path, before, after):
+    """Migration 064: every record kept, one holder per DOI, the rest reported."""
+    from rka.infra.doi import normalize_doi
+    from rka.services.maintenance import MaintenanceService
+
+    assert [row["doi"] for row in before] == list(SEEDED_DOIS), "fixture lacks the DOI variants"
+    holders = {}
+    for row in sorted(after, key=lambda row: (row["created_at"], row["id"])):
+        normalized = normalize_doi(row["doi"])
+        expected = normalized if normalized is not None and normalized not in holders else None
+        if expected is not None:
+            holders[normalized] = row["id"]
+        assert row["doi_normalized"] == expected, (row["id"], row["doi"], row["doi_normalized"])
+    expected_collisions = sorted(
+        row["id"] for row in after if row["doi"] is not None and row["doi_normalized"] is None
+    )
+    assert len(expected_collisions) == 3
+
+    async def reported():
+        from rka.infra.database import Database
+
+        db = Database(str(path))
+        await db.connect()
+        try:
+            manifest = await MaintenanceService(db, project_id=PROJECT).get_pending_maintenance()
+        finally:
+            await db.close()
+        return manifest["categories"]["literature_doi_collisions"]["collisions"]
+
+    collisions = asyncio.run(reported())
+    assert sorted(item["id"] for item in collisions) == expected_collisions
+    assert {item["held_by"] for item in collisions} == {holders[normalize_doi(SEEDED_DOIS[0])]}
+
+
 def historical_process(source, version, command, path, env):
     subprocess.run(
         [
@@ -443,6 +501,8 @@ def verify(root, report_dir):
                 assert after["embedding_index_state"] == before["embedding_index_state"]
             if "missions" in extras:
                 assert any(row["report"] for row in before["missions"])
+            if "literature" in extras:
+                verify_normalized_dois(target, before["literature"], after["literature"])
             assert before["vectors"] == after["vectors"]
             for old, row in zip(before["metadata"], after["metadata"], strict=True):
                 assert {key: row[key] for key in old} == old

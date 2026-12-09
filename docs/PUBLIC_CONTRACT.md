@@ -215,8 +215,14 @@ another entry in the project already holds, and `PUT /api/literature/{lit_id}`
 changing `doi` to such a DOI, answer `409` with a `LiteratureDoiConflict`
 body: `error` (`literature_doi_conflict`), `detail` (a sentence), and
 `existing_id` and `doi`, so a client can open or update the existing entry
-without parsing `detail`. Nothing is written. The match is exact: DOIs are
-not normalised, so case or `https://doi.org/` prefix variants are distinct.
+without parsing `detail`. Nothing is written. Since #269 DOIs match in any
+spelling: surrounding whitespace, ASCII letter case and a `https://doi.org/`,
+`http://doi.org/`, `https://dx.doi.org/`, `http://dx.doi.org/` (or the same
+host without a scheme) or `doi:` prefix are ignored. `doi` in the body is the
+DOI as submitted; the entry keeps the spelling it was stored with. Entries
+that already shared a DOI in different spellings before the upgrade are kept
+and listed by pending maintenance as `literature_doi_collisions`; Core does
+not merge or delete them.
 The same DOI in another project, and any number of entries without a DOI, are
 accepted. Both stable operations gained the declared `409` additively in 3.1;
 before, the same request answered an undeclared `500`, so no client could

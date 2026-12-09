@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any, BinaryIO
 
 from rka import __version__
+from rka.infra.doi import normalize_doi
 from rka.infra.ids import generate_id
 from rka.models.knowledge_pack import KnowledgePackImportResult
 from rka.models.planning import validate_planning_payload
@@ -1161,6 +1162,7 @@ class KnowledgePackService(BaseService):
 
             await self._assert_target_project_available(target_project_id, target_project_name)
             self._assert_no_duplicate_pack_dois(source_tables)
+            source_tables = self._with_normalized_pack_dois(source_tables)
             self._validate_portable_child_links(
                 source_tables,
                 project_id=str(source_project["id"]),
@@ -1674,11 +1676,56 @@ class KnowledgePackService(BaseService):
             )
 
     def _assert_no_duplicate_pack_dois(self, tables: dict[str, list[dict[str, Any]]]) -> None:
+        """Refuse a pack holding one DOI spelling twice.
+
+        No Core database can hold the same stored spelling twice in a project,
+        so such a pack was not exported by Core. Different spellings of one
+        DOI can come from a real project (records that collided before
+        migration 064) and are imported intact by
+        ``_with_normalized_pack_dois``.
+        """
         dois = [str(row["doi"]).strip() for row in tables.get("literature", []) if row.get("doi")]
         duplicate_dois = sorted(doi for doi, count in Counter(dois).items() if count > 1)
         if duplicate_dois:
             sample = ", ".join(duplicate_dois[:5])
             raise ValueError(f"Knowledge pack contains duplicate literature DOI(s): {sample}")
+
+    @staticmethod
+    def _with_normalized_pack_dois(
+        tables: dict[str, list[dict[str, Any]]],
+    ) -> dict[str, list[dict[str, Any]]]:
+        """Recompute ``literature.doi_normalized`` for an imported pack (#269).
+
+        The pack's own value is untrusted (and absent from packs made before
+        migration 064), so every row gets ``normalize_doi(doi)`` again, and
+        one row per normalised DOI keeps it, as migration 064 assigns it: the
+        row the pack marks as holder if exactly one does, otherwise the
+        oldest (``created_at``, then ``id``). The other rows of the group are
+        imported unchanged with no normalised DOI and are reported by pending
+        maintenance as ``literature_doi_collisions``; none is dropped.
+        """
+        rows = tables.get("literature")
+        if not rows:
+            return tables
+        prepared = [dict(row) for row in rows]
+        groups: dict[str, list[tuple[dict[str, Any], Any]]] = {}
+        for row in prepared:
+            claimed = row.get("doi_normalized")
+            row["doi_normalized"] = None
+            normalized = normalize_doi(row.get("doi"))
+            if normalized is not None:
+                groups.setdefault(normalized, []).append((row, claimed))
+        for normalized, members in groups.items():
+            claimants = [row for row, claimed in members if claimed == normalized]
+            if len(claimants) == 1:
+                holder = claimants[0]
+            else:
+                holder = min(
+                    (row for row, _claimed in members),
+                    key=lambda row: (str(row.get("created_at") or ""), str(row.get("id") or "")),
+                )
+            holder["doi_normalized"] = normalized
+        return {**tables, "literature": prepared}
 
     @staticmethod
     def _validate_portable_child_links(
