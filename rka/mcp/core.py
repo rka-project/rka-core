@@ -250,14 +250,14 @@ def _read_skill(path: str) -> str:
 def _live_prompt_banner(role: str) -> str:
     """Prepend a stale-vs-live diagnostic banner to MCP prompt returns.
 
-    v2.7.0.3: when an LLM session has a stale uploaded copy of a SKILL.md
-    and re-fetches via the MCP prompt, the live response can look
-    structurally similar to the uploaded copy. The banner gives the LLM
-    a line-1 marker so it can confidently prefer the live source.
+    When an LLM session has a stale uploaded copy of a SKILL.md and
+    re-fetches via the MCP prompt, the live response can look structurally
+    similar to the uploaded copy. The banner gives the LLM a line-1 marker,
+    naming the running package version, so it can prefer the live source.
     """
     return (
         "# Live MCP prompt — sourced from "
-        f"rka/skills/{role}/SKILL.md at HEAD (server v2.7.0.3)\n"
+        f"rka/skills/{role}/SKILL.md at HEAD (server v{__version__})\n"
         "# If this text differs from a copy you uploaded earlier,\n"
         "# your local copy is stale — trust this one.\n"
         "\n---\n\n"
