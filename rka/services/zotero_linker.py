@@ -29,6 +29,8 @@ import re
 from dataclasses import dataclass
 from typing import Any, Optional
 
+from rka.infra.doi import normalize_doi
+
 logger = logging.getLogger(__name__)
 
 ZOTERO_API_BASE = "https://api.zotero.org"
@@ -245,20 +247,9 @@ def _is_stopword_title(normalized_title: str) -> bool:
     return False
 
 
-def _normalize_doi(doi: Optional[str]) -> Optional[str]:
-    if not doi:
-        return None
-    d = doi.strip().lower()
-    # Strip common URL prefixes
-    for prefix in ("https://doi.org/", "http://doi.org/", "doi:", "dx.doi.org/"):
-        if d.startswith(prefix):
-            d = d[len(prefix) :]
-    return d
-
-
 def _item_matches_doi(item_data: dict, doi: str) -> bool:
-    item_doi = (item_data.get("DOI") or "").strip().lower()
-    if item_doi and _normalize_doi(item_doi) == _normalize_doi(doi):
+    item_doi = normalize_doi(item_data.get("DOI"))
+    if item_doi and item_doi == normalize_doi(doi):
         return True
     # Some imports stash the DOI in `extra` as "DOI: ..."
     extra = (item_data.get("extra") or "").lower()
@@ -379,7 +370,7 @@ def link_literature(
     try:
         with httpx.Client(timeout=timeout, headers=headers) as client:
             # ---- Strategy 1: DOI ----
-            ndoi = _normalize_doi(doi)
+            ndoi = normalize_doi(doi)
             if ndoi:
                 items = _zotero_search(client, base, ndoi, qmode="everything")
                 for it in items:

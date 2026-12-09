@@ -146,3 +146,64 @@ async def test_a_409_without_a_usable_existing_id_takes_the_ordinary_error_path(
     status, reason = await _add_search_result("proj_default", {"title": "T", "doi": "10.1000/x"})
     assert status == "failed"
     assert reason.startswith("HTTP 409")
+
+
+@pytest.mark.asyncio
+async def test_a_spelling_variant_of_a_held_doi_is_the_same_tool_error(api, db):
+    # #269: the MCP path reaches the same normalised comparison as REST.
+    existing_id = _created_id(await _record(title="First", doi="10.1000/MCP-Case"))
+    body = error_body(await _record(title="Second", doi="https://doi.org/10.1000/mcp-case"))
+    assert body["error"] == "literature_doi_conflict"
+    assert body["existing_id"] == existing_id
+    assert body["doi"] == "https://doi.org/10.1000/mcp-case"
+    mover = _created_id(await _record(title="Mover", doi="10.1000/own"))
+    body = error_body(
+        await execute(operation="update_literature", id=mover, doi="doi:10.1000/MCP-CASE")
+    )
+    assert body["existing_id"] == existing_id
+    rows = await db.fetchall("SELECT id, doi FROM literature ORDER BY created_at, id")
+    assert {row["id"]: row["doi"] for row in rows} == {
+        existing_id: "10.1000/MCP-Case",
+        mover: "10.1000/own",
+    }
+
+
+@pytest.mark.asyncio
+async def test_a_search_import_of_a_variant_reads_as_already_present(api):
+    from rka.mcp.handlers.academic_search import _add_search_result
+
+    status, lit_id = await _add_search_result(
+        "proj_default", {"title": "Searched", "doi": "10.1000/Variant", "added_by": "import"}
+    )
+    assert status == "added"
+    variant = {
+        "title": "Searched",
+        "doi": "https://dx.doi.org/10.1000/variant",
+        "added_by": "import",
+    }
+    assert await _add_search_result("proj_default", variant) == ("present", lit_id)
+
+
+@pytest.mark.asyncio
+async def test_pending_maintenance_lists_records_kept_apart_by_migration_064(api, db):
+    # As migration 064 leaves records that already collided: one holder, the
+    # other kept with no normalised DOI.
+    holder = _created_id(await _record(title="Holder", doi="10.1000/Kept"))
+    await db.execute(
+        """INSERT INTO literature (id, title, doi, project_id)
+           VALUES ('lit_kept_apart', 'Legacy copy', 'https://doi.org/10.1000/kept', 'proj_default')"""
+    )
+    await db.commit()
+    result = await call_tool(
+        server.mcp,
+        "rka_query",
+        {"args": {"operation": "pending_maintenance", "project_id": "proj_default"}},
+    )
+    text = text_of(result)
+    assert not result.is_error, text
+    assert "lit_kept_apart" in text
+    assert f"held by {holder} as '10.1000/Kept'" in text
+    assert "PI decision" in text
+    # The kept record still blocks a further copy, naming the holder.
+    body = error_body(await _record(title="Third", doi="doi:10.1000/KEPT"))
+    assert body["existing_id"] == holder

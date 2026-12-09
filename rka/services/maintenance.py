@@ -12,6 +12,13 @@ from rka.services.base import BaseService
 
 logger = logging.getLogger(__name__)
 
+# A literature entry with a DOI but no normalised DOI: the DOI collided with
+# another entry's when migration 064 or a pack import assigned them (#269).
+# ``rka_normalize_doi`` is the shared normaliser, registered per connection.
+_UNASSIGNED_DOI_SQL = (
+    "l.doi_normalized IS NULL AND l.doi IS NOT NULL AND rka_normalize_doi(l.doi) IS NOT NULL"
+)
+
 
 class MaintenanceService(BaseService):
     """Detects provenance gaps, orphaned entities, and missing enrichments via SQL queries.
@@ -161,6 +168,13 @@ class MaintenanceService(BaseService):
             [pid],
         )
 
+        await _count(
+            "literature_doi_collisions",
+            f"""SELECT COUNT(*) AS c FROM literature l
+               WHERE l.project_id = ? AND {_UNASSIGNED_DOI_SQL}""",
+            [pid],
+        )
+
         from rka.services.lifecycle import DirectiveDependencyService
 
         counts["directive_dependency_gaps"] = (
@@ -192,6 +206,7 @@ class MaintenanceService(BaseService):
         unassigned_clusters = await self._unassigned_clusters(pid, **page)
         stale_claims = await self._stale_claims(pid, **page)
         stale_clusters = await self._stale_clusters(pid, **page)
+        literature_doi_collisions = await self._literature_doi_collisions(pid, **page)
 
         from rka.services.lifecycle import DirectiveDependencyService
 
@@ -211,6 +226,7 @@ class MaintenanceService(BaseService):
             "unassigned_clusters": unassigned_clusters,
             "stale_claims": stale_claims,
             "stale_clusters": stale_clusters,
+            "literature_doi_collisions": literature_doi_collisions,
         }
 
         counts = await self._get_backlog_counts()
@@ -535,6 +551,43 @@ class MaintenanceService(BaseService):
             "ids": [r["id"] for r in rows],
             "description": "Clusters with stale evidence needing re-synthesis",
             "fix_action": "Brain re-reviews cluster with fresh evidence",
+            "fix_calls_per_item": 1,
+        }
+
+    async def _literature_doi_collisions(
+        self, pid: str, *, limit: int = 50, offset: int = 0
+    ) -> dict:
+        # Records that already shared a DOI in another spelling when migration
+        # 064 ran, or in an imported pack (#269). They were kept intact, but
+        # only one record per DOI can hold the normalised value; these are the
+        # others. ``held_by`` is the record holding it now (None if that
+        # record has since been removed or given another DOI).
+        rows = await self.db.fetchall(
+            f"""SELECT l.id, l.doi, rka_normalize_doi(l.doi) AS doi_normalized,
+                      h.id AS held_by, h.doi AS held_by_doi
+               FROM literature l
+               LEFT JOIN literature h
+                 ON h.project_id = l.project_id
+                AND h.doi_normalized = rka_normalize_doi(l.doi)
+               WHERE l.project_id = ? AND {_UNASSIGNED_DOI_SQL}
+               ORDER BY rka_normalize_doi(l.doi), l.created_at, l.id LIMIT ? OFFSET ?""",
+            [pid, limit, offset],
+        )
+        return {
+            "count": len(rows),
+            "ids": [r["id"] for r in rows],
+            "collisions": [dict(r) for r in rows],
+            "description": (
+                "Literature entries sharing a DOI with another entry in a different "
+                "spelling (case or doi.org/doi: prefix), kept apart when DOIs were normalised"
+            ),
+            "fix_action": (
+                "Report to the PI; change neither record without a PI decision. Different "
+                "papers: correct the wrong DOI with rka_execute(operation='update_literature', "
+                "id=..., doi=...). The same paper: the PI chooses which record to keep; Core "
+                "does not merge records. With no held_by, resaving the entry's DOI unchanged "
+                "makes it the holder."
+            ),
             "fix_calls_per_item": 1,
         }
 

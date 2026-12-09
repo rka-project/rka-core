@@ -6,6 +6,7 @@ import logging
 import re
 from typing import TYPE_CHECKING
 
+from rka.infra.doi import normalize_doi
 from rka.models.literature import LiteratureCreate
 from rka.models.journal import JournalCaptureMode, JournalEntryCreate
 from rka.services.literature import LiteratureConflictError, LiteratureService
@@ -64,12 +65,9 @@ class AcademicImportService:
 
         for entry in entries:
             try:
-                # Check for duplicate by DOI
+                # Check for duplicate by DOI, in any of its spellings (#269)
                 if skip_duplicates and entry.get("doi"):
-                    existing = await self.lit.db.fetchone(
-                        "SELECT id FROM literature WHERE doi = ? AND project_id = ?",
-                        [entry["doi"], self.lit.project_id],
-                    )
+                    existing = await self.lit.find_doi_holder(entry["doi"])
                     if existing:
                         results["skipped"].append(
                             {
@@ -255,14 +253,16 @@ class AcademicImportService:
         Requires: habanero package (pip install habanero).
         """
         lit = await self.lit.get(lit_id)
-        if not lit or not lit.doi:
+        doi = normalize_doi(lit.doi) if lit else None
+        if not lit or not doi:
             return {"error": "Literature entry not found or has no DOI"}
 
         try:
             from habanero import Crossref
 
             cr = Crossref()
-            result = cr.works(ids=lit.doi)
+            # The bare DOI: CrossRef does not take a resolver URL or label.
+            result = cr.works(ids=doi)
             msg = result.get("message", {})
 
             # Extract metadata

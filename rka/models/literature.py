@@ -114,7 +114,8 @@ class LiteratureDoiConflict(BaseModel):
 
     ``detail`` is a sentence, as in every other error body; ``existing_id``
     and ``doi`` let a client open or update the existing entry without
-    parsing it. DOIs match exactly (no case or prefix normalisation).
+    parsing it. ``doi`` is the DOI as submitted. DOIs match in any spelling:
+    letter case and a doi.org, dx.doi.org or doi: prefix are ignored.
     """
 
     error: Literal["literature_doi_conflict"]

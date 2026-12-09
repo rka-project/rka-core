@@ -1,7 +1,7 @@
 """A DOI already in the project's library is a 409, never a 500 (#263).
 
-``idx_literature_project_doi`` makes ``(project_id, doi)`` unique for rows
-with a DOI. Before #263 both ``POST /api/literature`` and a ``PUT`` that moved
+``idx_literature_project_doi_normalized`` (migration 064, #269; before it
+``idx_literature_project_doi``) makes a DOI unique per project. Before #263 both ``POST /api/literature`` and a ``PUT`` that moved
 an entry onto a held DOI let the ``IntegrityError`` escape as a bare 500.
 """
 
@@ -88,10 +88,42 @@ class TestCreate:
         assert first.json()["doi"] is None and second.json()["doi"] is None
 
     @pytest.mark.asyncio
-    async def test_dois_match_exactly_without_normalisation(self, client):
-        # #269 tracks normalisation; until then a case variant is a distinct DOI.
-        assert (await _create(client, doi="10.1000/Case")).status_code == 201
-        assert (await _create(client, doi="10.1000/case")).status_code == 201
+    @pytest.mark.parametrize(
+        "variant",
+        [
+            "10.1000/case",
+            "10.1000/CASE",
+            "https://doi.org/10.1000/Case",
+            "http://dx.doi.org/10.1000/case",
+            "DOI: 10.1000/case",
+            "  10.1000/Case\n",
+        ],
+    )
+    async def test_a_spelling_variant_of_a_held_doi_is_409(self, client, variant):
+        # #269: case, whitespace and resolver/label prefixes name the same DOI.
+        first = await _create(client, doi="10.1000/Case")
+        assert first.status_code == 201, first.text
+        assert first.json()["doi"] == "10.1000/Case"  # stored as written
+        second = await _create(client, title="Variant", doi=variant)
+        _assert_doi_conflict(second, existing_id=first.json()["id"], doi=variant)
+        if variant != "10.1000/Case":
+            assert "'10.1000/Case'" in second.json()["detail"]  # the stored spelling
+        listed = (await client.get("/api/literature")).json()
+        assert [row["id"] for row in listed] == [first.json()["id"]]
+
+    @pytest.mark.asyncio
+    async def test_a_doi_that_normalises_to_nothing_conflicts_only_exactly(self, client):
+        # No normalised DOI, so only the exact-spelling index applies, as
+        # before #269: a repeat is a 409, another empty spelling is not.
+        first = await _create(client, doi="https://doi.org/")
+        assert first.status_code == 201, first.text
+        again = await _create(client, doi="https://doi.org/")
+        _assert_doi_conflict(again, existing_id=first.json()["id"], doi="https://doi.org/")
+        for other in ("doi:", "", "DOI:"):
+            assert (await _create(client, doi=other)).status_code == 201
+        blank = await _create(client, doi="")
+        assert blank.status_code == 409
+        assert blank.json()["doi"] == ""
 
     @pytest.mark.asyncio
     async def test_concurrent_creates_give_one_201_and_one_409(self, client):
@@ -131,6 +163,27 @@ class TestUpdate:
         assert after["doi"] == "10.1000/own"
         assert after["title"] == "Mover"
         assert after["tags"] == ["kept"]
+
+    @pytest.mark.asyncio
+    async def test_moving_onto_a_variant_of_a_held_doi_is_409(self, client):
+        holder = (await _create(client, doi="10.1000/held")).json()
+        mover = (await _create(client, title="Mover", doi="10.1000/own")).json()
+        response = await client.put(
+            f"/api/literature/{mover['id']}", json={"doi": "https://doi.org/10.1000/HELD"}
+        )
+        _assert_doi_conflict(response, existing_id=holder["id"], doi="https://doi.org/10.1000/HELD")
+        assert (await client.get(f"/api/literature/{mover['id']}")).json()["doi"] == "10.1000/own"
+
+    @pytest.mark.asyncio
+    async def test_respelling_its_own_doi_is_200(self, client):
+        entry = (await _create(client, doi="10.1000/own")).json()
+        response = await client.put(
+            f"/api/literature/{entry['id']}", json={"doi": "doi:10.1000/OWN"}
+        )
+        assert response.status_code == 200, response.text
+        assert response.json()["doi"] == "doi:10.1000/OWN"
+        again = await _create(client, doi="10.1000/own")
+        _assert_doi_conflict(again, existing_id=entry["id"], doi="10.1000/own")
 
     @pytest.mark.asyncio
     async def test_keeping_its_own_doi_is_200(self, client):
@@ -174,22 +227,27 @@ def test_only_the_doi_index_message_is_a_doi_conflict():
     conn.executescript(
         """CREATE TABLE literature (
                id TEXT PRIMARY KEY, project_id TEXT, doi TEXT,
-               status TEXT CHECK (status IN ('to_read')));
-           CREATE UNIQUE INDEX idx_literature_project_doi
-               ON literature(project_id, doi) WHERE doi IS NOT NULL;
+               status TEXT CHECK (status IN ('to_read')), doi_normalized TEXT);
+           CREATE UNIQUE INDEX idx_literature_project_doi_normalized
+               ON literature(project_id, doi_normalized) WHERE doi_normalized IS NOT NULL;
            CREATE UNIQUE INDEX uq_literature_id_project ON literature(id, project_id);
-           INSERT INTO literature VALUES ('lit_a', 'p', '10.1/x', 'to_read');"""
+           INSERT INTO literature VALUES ('lit_a', 'p', '10.1/X', 'to_read', '10.1/x');"""
+    )
+    conn.execute(
+        """CREATE UNIQUE INDEX idx_literature_project_doi
+           ON literature(project_id, doi) WHERE doi IS NOT NULL"""
     )
     outcomes = {}
     for label, sql in {
-        "doi": "INSERT INTO literature VALUES ('lit_b', 'p', '10.1/x', 'to_read')",
-        "primary_key": "INSERT INTO literature VALUES ('lit_a', 'q', '10.1/y', 'to_read')",
-        "check": "INSERT INTO literature VALUES ('lit_c', 'p', '10.1/z', 'bogus')",
+        "doi": "INSERT INTO literature VALUES ('lit_b', 'p', '10.1/x', 'to_read', '10.1/x')",
+        "exact_doi": "INSERT INTO literature VALUES ('lit_b', 'p', '10.1/X', 'to_read', NULL)",
+        "primary_key": "INSERT INTO literature VALUES ('lit_a', 'q', '10.1/y', 'to_read', NULL)",
+        "check": "INSERT INTO literature VALUES ('lit_c', 'p', '10.1/z', 'bogus', NULL)",
     }.items():
         with pytest.raises(sqlite3.IntegrityError) as caught:
             conn.execute(sql)
         outcomes[label] = literature_module._is_doi_conflict(caught.value)
-    assert outcomes == {"doi": True, "primary_key": False, "check": False}
+    assert outcomes == {"doi": True, "exact_doi": True, "primary_key": False, "check": False}
 
 
 class TestOtherCreators:
@@ -220,6 +278,30 @@ class TestOtherCreators:
         (error,) = again.json()["errors"]
         assert error["code"] == "literature_doi_conflict"
         assert error["existing_id"] == first.json()["imported"][0]["id"]
+
+    @pytest.mark.asyncio
+    async def test_imports_treat_a_spelling_variant_as_the_held_doi(self, client):
+        # #269: the BibTeX preflight and both import paths use the shared
+        # normaliser, so a variant is a skip or a per-entry conflict.
+        held = (await _create(client, doi="10.1000/Imported")).json()
+        bibtex = "@article{k, title={Another title}, doi={https://doi.org/10.1000/imported}}"
+        skipped = (await client.post("/api/import/bibtex", json={"bibtex": bibtex})).json()
+        assert skipped["imported"] == []
+        assert [item["existing_id"] for item in skipped["skipped"]] == [held["id"]]
+        refused = (
+            await client.post(
+                "/api/import/bibtex", json={"bibtex": bibtex, "skip_duplicates": False}
+            )
+        ).json()
+        assert [item["existing_id"] for item in refused["errors"]] == [held["id"]]
+        entry = {"entity_type": "literature", "data": {"title": "B", "doi": "DOI:10.1000/IMPORTED"}}
+        batch = (await client.post("/api/import/batch", json={"entries": [entry]})).json()
+        (error,) = batch["errors"]
+        assert (error["code"], error["existing_id"], error["doi"]) == (
+            "literature_doi_conflict",
+            held["id"],
+            "DOI:10.1000/IMPORTED",
+        )
 
     @pytest.mark.asyncio
     async def test_workspace_pdf_metadata_ingest_sends_no_doi_so_cannot_conflict(self, client):

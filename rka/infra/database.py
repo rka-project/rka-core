@@ -13,6 +13,7 @@ from typing import AsyncIterator
 
 import aiosqlite
 
+from rka.infra.doi import normalize_doi
 from rka.infra.file_lock import release_exclusive, try_acquire_exclusive
 from rka.infra.runtime_lease import RuntimeLease, canonical_path, finish_before_cancellation
 
@@ -89,6 +90,9 @@ class Database:
         await self._conn.execute("PRAGMA journal_mode = WAL")
         await self._conn.execute("PRAGMA foreign_keys = ON")
         await self._conn.execute("PRAGMA busy_timeout = 5000")
+        # Migration 064 and the literature maintenance report compare DOIs in
+        # SQL with the exact function the services use (#269).
+        await self._conn.create_function("rka_normalize_doi", 1, normalize_doi, deterministic=True)
         if db_file is not None:
             for candidate in (db_file, Path(f"{db_file}-wal"), Path(f"{db_file}-shm")):
                 try:

@@ -36,7 +36,10 @@ create takes between the preflight and its own insert is skipped like any
 other duplicate (or, without `skip_duplicates`, is that per-entry error).
 DOI skips and DOI errors carry `existing_id`; DOI errors and the matching
 `batch_import` errors also carry `code: literature_doi_conflict` and `doi`.
-DOIs match exactly, without normalisation.
+DOIs match in any spelling (#269): surrounding whitespace, ASCII letter case
+and a `doi.org/` or `dx.doi.org/` resolver prefix (with or without `http://` or
+`https://`) or `doi:` label are ignored, so `10.1000/ABC` and
+`https://doi.org/10.1000/abc` are one paper. The DOI is stored as written.
 Typed MCP `default_status` now reaches the import service. MCP shows import
 error details as well as counts.
 

@@ -29,6 +29,23 @@ the attestation payload, and reports `excluded_runtime_reference` as a warning.
 An import creates its own completed lexical-index receipt; that is not a
 restored source job or evidence of completed embedding inference.
 
+Literature `doi_normalized` (migration 064, #269) is derived, so import never
+trusts the pack's value: each row gets the shared normaliser's value again, and
+at most one row per normalised DOI keeps it. In a pack exported since 064, that
+is the row the pack marks with the recomputed value (the oldest marked row if a
+forged pack marks several); a group no row marks stays without a holder, as the
+exporting project had it, so the project round-trips exactly. A pack from before
+064 has no `doi_normalized` key, and the oldest row of each group (`created_at`
+as text, then `id`) gets it, as the migration assigns it. Rows that share a DOI
+in different spellings are all imported and appear in pending maintenance as
+`literature_doi_collisions`. A pack that repeats one stored spelling, compared
+exactly as stored, is still refused: the exact unique index means no Core
+project can hold that.
+
+Packs exported since migration 064 cannot be imported by Core 3.1.0 or earlier:
+their literature rows carry `doi_normalized`, which an older Core refuses as an
+unsupported column (as 3.0.1 refuses 3.1.0's mission columns).
+
 Only declared JSON reference positions are re-keyed. Arbitrary labels, comments
 and other string values are not rewritten just because their text resembles an
 entity ID. Existing explicitly reference-bearing prose columns and the frozen

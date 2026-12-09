@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import sqlite3
 
+from rka.infra.doi import normalize_doi
 from rka.infra.ids import generate_id
 from rka.models.literature import Literature, LiteratureCreate, LiteratureUpdate
 from rka.services.base import BaseService, _precise_now
@@ -11,18 +12,28 @@ from rka.services.jobs import JobQueue
 
 
 # SQLite names the columns of the violated unique index, not the index, in
-# the message. ``idx_literature_project_doi`` (migration 006) is the only
-# unique constraint on exactly (project_id, doi); the primary key and
-# ``uq_literature_id_project`` report ``literature.id`` instead.
-_DOI_CONFLICT_MESSAGE = "UNIQUE constraint failed: literature.project_id, literature.doi"
+# the message. Two unique indexes guard DOIs per project:
+# ``idx_literature_project_doi_normalized`` (migration 064) on the normalised
+# DOI, and ``idx_literature_project_doi`` (migration 006) on the exact stored
+# spelling. The primary key and ``uq_literature_id_project`` report
+# ``literature.id`` instead.
+_NORMALIZED_DOI_CONFLICT = (
+    "UNIQUE constraint failed: literature.project_id, literature.doi_normalized"
+)
+_EXACT_DOI_CONFLICT = "UNIQUE constraint failed: literature.project_id, literature.doi"
+
+
+def _doi_conflict_kind(exc: sqlite3.IntegrityError) -> str | None:
+    """``"normalized"`` or ``"exact"`` for a DOI index violation, else None."""
+    errorname = getattr(exc, "sqlite_errorname", None)
+    if errorname is not None and errorname != "SQLITE_CONSTRAINT_UNIQUE":
+        return None
+    return {_NORMALIZED_DOI_CONFLICT: "normalized", _EXACT_DOI_CONFLICT: "exact"}.get(str(exc))
 
 
 def _is_doi_conflict(exc: sqlite3.IntegrityError) -> bool:
-    """True only for a violation of the per-project unique DOI index."""
-    errorname = getattr(exc, "sqlite_errorname", None)
-    if errorname is not None and errorname != "SQLITE_CONSTRAINT_UNIQUE":
-        return False
-    return str(exc) == _DOI_CONFLICT_MESSAGE
+    """True only for a violation of a per-project unique DOI index."""
+    return _doi_conflict_kind(exc) is not None
 
 
 class LiteratureNotFoundError(ValueError):
@@ -32,19 +43,96 @@ class LiteratureNotFoundError(ValueError):
 class LiteratureConflictError(ValueError):
     """Raised when a DOI is already held by another entry in the same project.
 
-    Exact match only: DOIs are not normalised, so case or prefix variants are
-    distinct values (#269).
+    DOIs are compared in their normalised form (``rka.infra.doi``), so a case
+    or prefix variant of a held DOI conflicts too (#269). ``doi`` is the
+    spelling submitted; ``existing_doi`` is the holder's stored spelling.
     """
 
-    def __init__(self, *, doi: str, existing_id: str, project_id: str) -> None:
+    def __init__(
+        self,
+        *,
+        doi: str,
+        existing_id: str,
+        project_id: str,
+        existing_doi: str | None = None,
+    ) -> None:
         self.doi = doi
         self.existing_id = existing_id
         self.project_id = project_id
-        super().__init__(f"DOI {doi!r} is already in this project's library as {existing_id}.")
+        self.existing_doi = existing_doi if existing_doi is not None else doi
+        message = f"DOI {doi!r} is already in this project's library as {existing_id}"
+        if self.existing_doi != doi:
+            message += f" (stored as {self.existing_doi!r})"
+        super().__init__(message + ".")
 
 
 class LiteratureService(BaseService):
     """Manages literature entries."""
+
+    async def find_doi_holder(
+        self,
+        doi: str | None,
+        *,
+        exclude_id: str | None = None,
+        include_unassigned: bool = True,
+    ) -> dict | None:
+        """The entry in this project whose DOI is the same DOI as ``doi``.
+
+        The holder of the normalised DOI comes first. With
+        ``include_unassigned``, an entry kept without a normalised DOI because
+        it already collided when migration 064 ran (or in an imported pack)
+        also counts: it is the same paper, so a new spelling of it must not
+        slip in beside it. Returns ``{"id", "doi"}`` or None.
+        """
+        normalized = normalize_doi(doi)
+        if normalized is None:
+            return None
+        row = await self.db.fetchone(
+            """SELECT id, doi FROM literature
+               WHERE project_id = ? AND doi_normalized = ? AND id IS NOT ?""",
+            [self.project_id, normalized, exclude_id],
+        )
+        if row is None and include_unassigned:
+            row = await self.db.fetchone(
+                """SELECT id, doi FROM literature
+                   WHERE project_id = ? AND doi_normalized IS NULL AND doi IS NOT NULL
+                     AND rka_normalize_doi(doi) = ? AND id IS NOT ?
+                   ORDER BY created_at, id LIMIT 1""",
+                [self.project_id, normalized, exclude_id],
+            )
+        return dict(row) if row is not None else None
+
+    def _conflict(self, doi: str, holder: dict) -> LiteratureConflictError:
+        return LiteratureConflictError(
+            doi=doi,
+            existing_id=holder["id"],
+            existing_doi=holder["doi"],
+            project_id=self.project_id,
+        )
+
+    async def _raise_if_held_by_unassigned(
+        self, doi: str | None, *, exclude_id: str | None = None
+    ) -> None:
+        """Refuse a DOI that an entry without a normalised DOI already has.
+
+        The unique index guards every holder of a normalised DOI. An entry
+        kept without one (it collided when migration 064 ran, or in an
+        imported pack) is outside the index, so it is checked by reading,
+        inside the write transaction, before the write. The holder of the
+        group, if any, is the entry reported.
+        """
+        normalized = normalize_doi(doi)
+        if normalized is None:
+            return
+        unassigned = await self.db.fetchone(
+            """SELECT 1 FROM literature
+               WHERE project_id = ? AND doi_normalized IS NULL AND doi IS NOT NULL
+                 AND rka_normalize_doi(doi) = ? AND id IS NOT ?""",
+            [self.project_id, normalized, exclude_id],
+        )
+        if unassigned is not None:
+            holder = await self.find_doi_holder(doi, exclude_id=exclude_id)
+            raise self._conflict(doi, holder)
 
     async def _raise_if_doi_conflict(
         self,
@@ -60,17 +148,24 @@ class LiteratureService(BaseService):
         violation. Any other integrity error is left for the caller to
         re-raise unchanged.
         """
-        if doi is None or not _is_doi_conflict(exc):
+        kind = _doi_conflict_kind(exc)
+        if doi is None or kind is None:
             return
-        row = await self.db.fetchone(
-            "SELECT id FROM literature WHERE project_id = ? AND doi = ? AND id IS NOT ?",
-            [self.project_id, doi, exclude_id],
-        )
-        if row is None:  # pragma: no cover - the violation names a held DOI
+        if kind == "exact":
+            # The same stored spelling, which may normalise to nothing ("",
+            # "doi:") or belong to an entry kept without a normalised DOI.
+            row = await self.db.fetchone(
+                "SELECT id, doi FROM literature WHERE project_id = ? AND doi = ? AND id IS NOT ?",
+                [self.project_id, doi, exclude_id],
+            )
+            holder = dict(row) if row is not None else None
+        else:
+            holder = await self.find_doi_holder(
+                doi, exclude_id=exclude_id, include_unassigned=False
+            )
+        if holder is None:  # pragma: no cover - the violation names a held DOI
             return
-        raise LiteratureConflictError(
-            doi=doi, existing_id=row["id"], project_id=self.project_id
-        ) from exc
+        raise self._conflict(doi, holder) from exc
 
     def _job_dedupe_key(self, lit_id: str, operation: str) -> str:
         return f"{self.project_id}:literature:{lit_id}:{operation}"
@@ -111,14 +206,16 @@ class LiteratureService(BaseService):
             # The INSERT is the first write of the transaction, so a DOI
             # conflict leaves nothing behind; it is detected here rather than
             # by a preflight read, which a concurrent create could pass too.
+            # Only entries the unique index cannot see are read first.
+            await self._raise_if_held_by_unassigned(data.doi)
             try:
                 await self.db.execute(
                     """INSERT INTO literature
-                       (id, title, authors, year, venue, doi, url, bibtex, pdf_path,
-                        abstract, status, key_findings, methodology_notes, relevance,
-                        relevance_score, related_decisions, added_by, notes,
+                       (id, title, authors, year, venue, doi, doi_normalized, url, bibtex,
+                        pdf_path, abstract, status, key_findings, methodology_notes,
+                        relevance, relevance_score, related_decisions, added_by, notes,
                         zotero_item_key, zotero_match_method, project_id)
-                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                     [
                         lit_id,
                         data.title,
@@ -126,6 +223,7 @@ class LiteratureService(BaseService):
                         data.year,
                         data.venue,
                         data.doi,
+                        normalize_doi(data.doi),
                         data.url,
                         data.bibtex,
                         data.pdf_path,
@@ -251,13 +349,15 @@ class LiteratureService(BaseService):
 
         async with self.db.transaction():
             owned = await self.db.fetchone(
-                "SELECT id FROM literature WHERE id = ? AND project_id = ?",
+                "SELECT id, doi, doi_normalized FROM literature WHERE id = ? AND project_id = ?",
                 [lit_id, self.project_id],
             )
             if owned is None:
                 raise LiteratureNotFoundError(
                     f"literature {lit_id!r} not found in project {self.project_id}"
                 )
+            if "doi" in updates:
+                await self._assign_normalized_doi(updates, owned)
 
             if tags is not None:
                 await self._set_tags("literature", lit_id, tags)
@@ -279,7 +379,8 @@ class LiteratureService(BaseService):
                     values + [self.project_id],
                 )
             except sqlite3.IntegrityError as exc:
-                await self._raise_if_doi_conflict(exc, updates.get("doi"), exclude_id=lit_id)
+                if "doi" in updates:
+                    await self._raise_if_doi_conflict(exc, updates["doi"], exclude_id=lit_id)
                 raise
             if cursor.rowcount != 1:  # pragma: no cover - protected by write lock
                 raise LiteratureNotFoundError(
@@ -325,6 +426,35 @@ class LiteratureService(BaseService):
                 {"fields": list(updates.keys())},
             )
         return await self.get(lit_id)
+
+    async def _assign_normalized_doi(self, updates: dict, current: dict) -> None:
+        """Set ``doi_normalized`` for an update that carries ``doi``.
+
+        Raises ``LiteratureConflictError`` when another entry holds the same
+        DOI. Resending the stored spelling unchanged (as a client saving a
+        whole form does) is never a conflict: it changes nothing, so an entry
+        kept without a normalised DOI by migration 064 stays editable. If that
+        entry's group no longer has a holder, it takes the normalised DOI.
+        """
+        new_doi = updates["doi"]
+        normalized = normalize_doi(new_doi)
+        if new_doi == current["doi"]:
+            if (
+                current["doi_normalized"] is None
+                and normalized is not None
+                and await self.find_doi_holder(
+                    new_doi, exclude_id=current["id"], include_unassigned=False
+                )
+                is None
+            ):
+                updates["doi_normalized"] = normalized
+            return
+        # A held DOI is caught by the unique index on the UPDATE itself. A new
+        # spelling of the entry's own DOI does not join a collision group it
+        # was already part of, so its unassigned siblings are no conflict.
+        if normalized is not None and normalized != normalize_doi(current["doi"]):
+            await self._raise_if_held_by_unassigned(new_doi, exclude_id=current["id"])
+        updates["doi_normalized"] = normalized
 
     async def _row_to_model(self, row: dict) -> Literature:
         tags = await self._get_tags("literature", row["id"])

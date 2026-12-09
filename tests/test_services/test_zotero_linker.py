@@ -468,10 +468,16 @@ def test_extract_arxiv_id_returns_none_when_absent():
     assert ZL._extract_arxiv_id(None, "") is None
 
 
-def test_normalize_doi_strips_prefix():
-    assert ZL._normalize_doi("https://doi.org/10.1234/ABC") == "10.1234/abc"
-    assert ZL._normalize_doi("doi:10.1234/abc") == "10.1234/abc"
-    assert ZL._normalize_doi(None) is None
+def test_item_doi_matches_in_any_spelling():
+    # The linker uses the shared normaliser (#269), including the
+    # http://dx.doi.org/ form its private copy missed.
+    for spelling in (
+        "https://doi.org/10.1234/ABC",
+        "http://dx.doi.org/10.1234/abc",
+        "DOI: 10.1234/abc",
+    ):
+        assert ZL._item_matches_doi({"DOI": spelling}, "10.1234/abc")
+    assert not ZL._item_matches_doi({"DOI": "10.1234/abd"}, "10.1234/abc")
 
 
 def test_title_similarity_jaccard():
