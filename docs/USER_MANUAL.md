@@ -720,9 +720,12 @@ planning context and is never inserted into public source automatically.
 
 > **Default profile.** The dispatch tools expose Core operations only. The
 > manuscript, planning and semantic-patch operations listed in this manual are
-> frozen Writer compatibility, and `session_digest`, `summarize` and
-> `reset_session` are shelved or legacy. They are callable only when the MCP
-> server is started with `RKA_COMPAT_OPERATIONS=1`; see
+> frozen Writer compatibility (as are `reference_validation_status` and
+> `record_verification_attestation`); `summarize`, `generate_summary`,
+> `brain_notifications`, `brain_notifications_clear` and `session_digest` are
+> shelved Agentic, and `reset_session` is Core-legacy. These 49 operations are
+> callable only when the MCP server is started with `RKA_COMPAT_OPERATIONS=1`;
+> `contracts/rka-mcp-v1.json` (`non_stable_inventory`) lists every one. See
 > [`PUBLIC_CONTRACT.md`](PUBLIC_CONTRACT.md).
 
 > **MCP startup surface.** RKA broadcasts 5 tools: 3 dispatch tools (`rka_query`, `rka_execute`, `rka_describe`) and 2 package-only reads (`rka_list_skills`, `rka_read_skill`). Nothing else can be loaded; skill reads do not change write permissions. The tables below list the **operation names** — reads go through `rka_query(args={"operation": ...})` and writes/lifecycle operations through `rka_execute(args={"operation": ...})`. The pre-v2.7 per-tool names (`rka_add_note`, `rka_get_status`, `rka_trace_provenance`, …) were removed as loadable tools in Core 3.1 (ADR 0019); [Removed per-operation tool names](#removed-per-operation-tool-names-core-31) maps each to its typed operation. The discipline (`source="pi"` + `verbatim_input`, `related_journal=[...]` on decisions, `motivated_by_decision=...` on missions, `project_id` on every call) is unchanged. See `rka_describe(operation="<name>")` for per-operation signatures, or `rka_describe(operation="")` for the live operation index and counts. There is no set-project call — pin `project_id` at conversation start and thread it on every operation. The LLM-backed `rka_ask` / `rka_generate_summary` features were removed in v2.4.0 and are no longer part of the surface.
@@ -1038,6 +1041,12 @@ Removed with no typed operation of their own:
 | `rka_review` | v2.7.0a2 verb; its targets are the review and maintenance operations above. |
 | `rka_session` | v2.7.0a2 verb; its actions are `list_projects`, `create_project`, `reset_session`, `session_digest` and `health`. |
 | `rka_set_project` | No-op since v2.6; pass `project_id` on every call. |
+
+No longer loadable by default:
+
+| Tool name | What changed |
+|---|---|
+| `rka_start_session` | Startup tool only when the MCP server is started with `RKA_SKILL_TOOLS=1`; not needed to read skills (`rka_list_skills`, `rka_read_skill`). |
 
 <!-- removed-tool-map:end -->
 

@@ -111,3 +111,38 @@ async def test_a_search_import_reads_the_real_409_as_already_present(api):
     status, lit_id = await _add_search_result("proj_default", body)
     assert status == "added"
     assert await _add_search_result("proj_default", body) == ("present", lit_id)
+
+
+@pytest.mark.parametrize("existing_id", [None, "", 7], ids=["absent", "empty", "not-a-string"])
+@pytest.mark.asyncio
+async def test_a_409_without_a_usable_existing_id_takes_the_ordinary_error_path(
+    monkeypatch, existing_id
+):
+    # The literature handlers and the search import read the 409 the same way:
+    # without a holder to name there is no conflict advice, and no id='None'.
+    body = {"error": "literature_doi_conflict", "detail": "DOI held", "doi": "10.1000/x"}
+    if existing_id is not None:
+        body["existing_id"] = existing_id
+
+    def client(project_id=None):
+        return httpx.AsyncClient(
+            transport=httpx.MockTransport(lambda request: httpx.Response(409, json=body)),
+            base_url="http://isolated.test",
+        )
+
+    patch_shared(monkeypatch, "_client", client)
+    for result in (
+        await _record(title="Second", doi="10.1000/x"),
+        await execute(operation="update_literature", id="lit_any", doi="10.1000/x"),
+    ):
+        assert result.is_error
+        text = text_of(result)
+        assert "409" in text
+        assert "update_literature', id=" not in text
+        assert '"existing_id"' not in text
+
+    from rka.mcp.handlers.academic_search import _add_search_result
+
+    status, reason = await _add_search_result("proj_default", {"title": "T", "doi": "10.1000/x"})
+    assert status == "failed"
+    assert reason.startswith("HTTP 409")

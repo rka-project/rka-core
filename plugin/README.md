@@ -88,7 +88,7 @@ For natural-language equivalents, the `rka:rka-pi` skill teaches Claude Code to 
 
 | Plugin version | Compatible RKA versions | Wrapper compatibility glob |
 |---|---|---|
-| 2.0.0 (this branch) | 3.0.0 or newer | minimum `3.0.0` |
+| 2.1.0 (this branch) | 3.0.0 or newer | minimum `3.0.0` |
 
 If an explicit `integration.json.backend_version` is below the minimum, the wrapper exits with a clear error message. A missing metadata file does not block startup; the wrapper resolves the installed binary directly.
 
