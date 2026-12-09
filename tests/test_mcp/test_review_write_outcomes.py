@@ -35,6 +35,10 @@ def _server_tree() -> ast.Module:
     return ast.Module(body=body, type_ignores=[])
 
 
+async def _no_session_start(_project_id: str | None) -> None:
+    return None
+
+
 def backend(monkeypatch, *, fail=(), queue=(), queue_status=200, timeout_on=None):
     """Synthetic REST backend. ``fail`` maps a path to a status code."""
     import rka.mcp.server as server
@@ -67,6 +71,11 @@ def backend(monkeypatch, *, fail=(), queue=(), queue_status=200, timeout_on=None
         ),
     )
     patch_shared(monkeypatch, "_record_entity", lambda *args, **kwargs: None)
+    # The session_start hook fires on the first call for a project in each MCP
+    # process. These tests count the review writes exactly; whether the hook
+    # request appeared among them depended on which tests ran first. The hook
+    # is covered in tests/test_mcp/test_session_start_hook.py.
+    patch_shared(monkeypatch, "_maybe_fire_session_start", _no_session_start)
     return server, requests
 
 
@@ -88,7 +97,7 @@ async def test_documented_example_is_callable(monkeypatch):
     call.pop("operation")
     call.pop("project_id")
     result = await rpc(server, "resolve_contradiction", **call)
-    assert not result.isError, result
+    assert not result.is_error, result
     assert "clm_01OLD...: marked stale" in text_of(result)
     assert "Resolved review item rvq_1" in text_of(result)
     assert ("PUT", "/api/claims/clm_01OLD...", {"stale": True}) in requests
@@ -107,7 +116,7 @@ async def test_unknown_claim_action_is_rejected_before_any_request(monkeypatch, 
         resolution="synthetic",
         claim_actions=actions,
     )
-    assert result.isError
+    assert result.is_error
     assert requests == []
 
 
@@ -121,7 +130,7 @@ async def test_handler_mapping_shape_still_works(monkeypatch):
         resolution="synthetic",
         claim_actions={"clm_a": "reject", "clm_b": "keep", "clm_c": "reframe"},
     )
-    assert not result.isError, result
+    assert not result.is_error, result
     text = text_of(result)
     assert "clm_a: marked stale" in text and "clm_b: kept" in text
     assert "clm_c: flagged for re-extraction" in text
@@ -184,7 +193,7 @@ async def test_matching_review_item_beyond_the_first_page_is_resolved(monkeypatc
     queue.append({"id": "rvq_target", "item_id": "ecl_x"})
     server, requests = backend(monkeypatch, queue=queue)
     result = await rpc(server, "resolve_contradiction", cluster_id="ecl_x", resolution="synthetic")
-    assert not result.isError, result
+    assert not result.is_error, result
     assert writes(requests) == [("PUT", "/api/review-queue/rvq_target")]
 
 
@@ -247,7 +256,7 @@ async def test_review_cluster_success_text_is_unchanged(monkeypatch):
         synthesis="synthetic",
         resolve_queue_items=["rvq_ok"],
     )
-    assert not result.isError, result
+    assert not result.is_error, result
     assert text_of(result) == "Cluster ecl_x updated: confidence=moderate, synthesized_by=brain"
 
 
@@ -274,7 +283,7 @@ async def test_review_claims_failure_is_an_error_with_per_claim_outcomes(monkeyp
 async def test_review_claims_success_text_is_unchanged(monkeypatch):
     server, requests = backend(monkeypatch)
     result = await rpc(server, "review_claims", claim_ids=["clm_a", "clm_b"], action="reject")
-    assert not result.isError, result
+    assert not result.is_error, result
     assert text_of(result) == "clm_a: rejectd\nclm_b: rejectd"
     assert requests[0][2] == {"stale": True, "verified": False}
 
@@ -282,7 +291,7 @@ async def test_review_claims_success_text_is_unchanged(monkeypatch):
 async def test_adjust_without_an_override_is_rejected_before_any_request(monkeypatch):
     server, requests = backend(monkeypatch)
     result = await rpc(server, "review_claims", claim_ids=["clm_a"], action="adjust")
-    assert result.isError
+    assert result.is_error
     assert requests == []
 
 
@@ -291,7 +300,7 @@ async def test_handler_unknown_review_action_is_an_error(monkeypatch):
     result = await rpc(
         server, "review_claims", surface="handler", claim_ids=["clm_a"], action="bless"
     )
-    assert result.isError
+    assert result.is_error
     assert requests == []
 
 

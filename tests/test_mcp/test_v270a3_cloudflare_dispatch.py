@@ -412,7 +412,7 @@ def test_execute_enum_promotion() -> None:
     tools = _listed()
     t = tools.get("rka_execute")
     assert t is not None, "rka_execute not in FastMCP tools/list"
-    params = t.inputSchema
+    params = t.input_schema
     args_prop = params.get("properties", {}).get("args", {})
     disc = args_prop.get("discriminator", {})
     mapping = disc.get("mapping", {})

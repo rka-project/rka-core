@@ -97,6 +97,10 @@ class _CaptureClient:
         return _Response()
 
 
+async def _no_session_start(_project_id: str | None) -> None:
+    return None
+
+
 @pytest.fixture
 def requests(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
     captured: list[dict[str, Any]] = []
@@ -105,6 +109,11 @@ def requests(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
         "_client",
         lambda _project_id=None: _CaptureClient(captured),
     )
+    # These tests assert the exact requests a handler makes. The session_start
+    # hook fires on the first call for a project in each MCP process; it is
+    # covered in tests/test_mcp/test_session_start_hook.py and would otherwise
+    # appear here or not depending on which tests ran first.
+    patch_shared(monkeypatch, "_maybe_fire_session_start", _no_session_start)
     return captured
 
 

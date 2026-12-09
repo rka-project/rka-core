@@ -12,7 +12,7 @@ import pytest_asyncio
 from rka import __version__
 from rka.api.app import create_app
 from rka.config import RKAConfig
-from mcp.server.fastmcp.exceptions import ToolError
+from mcp.server.mcpserver.exceptions import ToolError
 
 from rka.mcp.operation_args import QueryCapabilitiesArgs
 from tests.test_mcp.shared_patch import patch_shared
@@ -260,4 +260,4 @@ async def test_unreachable_backend_returns_recovery_hint(monkeypatch: pytest.Mon
 def test_mcp_initialize_identifies_the_rka_connector_version():
     import rka.mcp.server as mcp_server
 
-    assert mcp_server.mcp._mcp_server.version == __version__
+    assert mcp_server.mcp.version == __version__

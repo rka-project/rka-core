@@ -1,4 +1,6 @@
 import { useState } from "react"
+import { toast } from "sonner"
+import { ApiError } from "@/api/client"
 import { Card, CardContent } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -320,7 +322,20 @@ function AddLiteratureDialog() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!form.title.trim()) return
-    await createLit.mutateAsync(form)
+    try {
+      await createLit.mutateAsync(form)
+    } catch (error) {
+      // A DOI already in the project answers 409; its detail names the
+      // existing entry. Keep the dialog open so the input can be corrected.
+      toast.error(
+        error instanceof ApiError
+          ? error.detail
+          : error instanceof Error
+            ? error.message
+            : "Could not add the paper",
+      )
+      return
+    }
     setOpen(false)
     setForm({ title: "", added_by: "web_ui" })
   }
