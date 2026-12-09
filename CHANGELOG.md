@@ -5,6 +5,20 @@ All notable changes to RKA are documented here. Format loosely follows
 
 ## [Unreleased]
 
+### Changed
+
+- **The Core test gate runs in parallel (#272).** The `dev` extra adds
+  `pytest-xdist` (`uv.lock` adds `pytest-xdist` 3.8.0 and `execnet` 2.1.2).
+  CI runs `pytest -m "not writer and not agentic" -n 4`; locally use `-n auto`,
+  or no `-n` to run serially and debug one test. Parallel and serial runs
+  collect the same 4,385 tests. Seven MCP tests (four Core, three frozen
+  Writer) asserted the exact requests a handler made but passed only when an
+  earlier test in the same process had already fired the session_start hook
+  for their project; they failed when run alone. `tests/conftest.py` now
+  resets the process-wide MCP session before and after every test, those tests
+  stub the hook, and `tests/test_mcp/test_session_start_hook.py` covers the
+  hook itself.
+
 ## [3.1.0] — 2026-12-08 (one MCP tool surface, execution provenance)
 
 See [release notes, upgrade and rollback](docs/RELEASE_3_1.md). Breaking for

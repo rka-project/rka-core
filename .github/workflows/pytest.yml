@@ -96,10 +96,14 @@ jobs:
       - name: Verify the public REST and MCP contract snapshots
         run: python scripts/update_contract_snapshots.py
 
+      # pytest-xdist runs one worker per vCPU (ubuntu-latest has 4). The count
+      # is fixed: `-n auto` counts physical cores through psutil, which can be
+      # half the vCPUs on an SMT runner. Every test is order-independent and
+      # collects the same set as a serial run; no test needs a serial step.
       - name: Run Core pytest profile
         run: >-
           python -m pytest -q --tb=short --strict-markers
-          -m "not writer and not agentic"
+          -m "not writer and not agentic" -n 4
 
       - name: Smoke-test Core startup surfaces
         run: python scripts/core_startup_smoke.py --require-web --require-vec
