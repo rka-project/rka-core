@@ -112,10 +112,18 @@ class TestCreate:
         assert [row["id"] for row in listed] == [first.json()["id"]]
 
     @pytest.mark.asyncio
-    async def test_a_doi_that_normalises_to_nothing_never_conflicts(self, client):
-        for _ in range(2):
-            response = await _create(client, doi="https://doi.org/")
-            assert response.status_code == 201, response.text
+    async def test_a_doi_that_normalises_to_nothing_conflicts_only_exactly(self, client):
+        # No normalised DOI, so only the exact-spelling index applies, as
+        # before #269: a repeat is a 409, another empty spelling is not.
+        first = await _create(client, doi="https://doi.org/")
+        assert first.status_code == 201, first.text
+        again = await _create(client, doi="https://doi.org/")
+        _assert_doi_conflict(again, existing_id=first.json()["id"], doi="https://doi.org/")
+        for other in ("doi:", "", "DOI:"):
+            assert (await _create(client, doi=other)).status_code == 201
+        blank = await _create(client, doi="")
+        assert blank.status_code == 409
+        assert blank.json()["doi"] == ""
 
     @pytest.mark.asyncio
     async def test_concurrent_creates_give_one_201_and_one_409(self, client):
@@ -225,16 +233,21 @@ def test_only_the_doi_index_message_is_a_doi_conflict():
            CREATE UNIQUE INDEX uq_literature_id_project ON literature(id, project_id);
            INSERT INTO literature VALUES ('lit_a', 'p', '10.1/X', 'to_read', '10.1/x');"""
     )
+    conn.execute(
+        """CREATE UNIQUE INDEX idx_literature_project_doi
+           ON literature(project_id, doi) WHERE doi IS NOT NULL"""
+    )
     outcomes = {}
     for label, sql in {
         "doi": "INSERT INTO literature VALUES ('lit_b', 'p', '10.1/x', 'to_read', '10.1/x')",
+        "exact_doi": "INSERT INTO literature VALUES ('lit_b', 'p', '10.1/X', 'to_read', NULL)",
         "primary_key": "INSERT INTO literature VALUES ('lit_a', 'q', '10.1/y', 'to_read', NULL)",
         "check": "INSERT INTO literature VALUES ('lit_c', 'p', '10.1/z', 'bogus', NULL)",
     }.items():
         with pytest.raises(sqlite3.IntegrityError) as caught:
             conn.execute(sql)
         outcomes[label] = literature_module._is_doi_conflict(caught.value)
-    assert outcomes == {"doi": True, "primary_key": False, "check": False}
+    assert outcomes == {"doi": True, "exact_doi": True, "primary_key": False, "check": False}
 
 
 class TestOtherCreators:

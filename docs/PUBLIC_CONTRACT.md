@@ -219,7 +219,9 @@ without parsing `detail`. Nothing is written. Since #269 DOIs match in any
 spelling: surrounding whitespace, ASCII letter case and a `https://doi.org/`,
 `http://doi.org/`, `https://dx.doi.org/`, `http://dx.doi.org/` (or the same
 host without a scheme) or `doi:` prefix are ignored. `doi` in the body is the
-DOI as submitted; the entry keeps the spelling it was stored with. Entries
+DOI as submitted; the entry keeps the spelling it was stored with. A DOI
+that is empty once normalised (`""`, `doi:`) conflicts only with the same
+stored spelling. Entries
 that already shared a DOI in different spellings before the upgrade are kept
 and listed by pending maintenance as `literature_doi_collisions`; Core does
 not merge or delete them.

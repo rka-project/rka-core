@@ -3,15 +3,17 @@
 -- DOIs are case-insensitive and arrive bare, as resolver URLs or labelled
 -- "doi:". literature.doi keeps the spelling it was given (display, BibTeX);
 -- literature.doi_normalized holds rka_normalize_doi(doi) — the Python
--- normaliser in rka/infra/doi.py, registered on every connection — and the
--- per-project unique index moves from doi to doi_normalized.
+-- normaliser in rka/infra/doi.py, registered on every connection — and a
+-- per-project unique index on doi_normalized joins the exact one on doi.
 --
 -- Records that already collide after normalisation are kept intact: no row
 -- is merged, deleted or rewritten. The oldest record of each collision group
--- (created_at, then id) receives the normalised value; the others keep a
--- NULL doi_normalized, which lets the unique index be created. They are
--- reported by pending maintenance as literature_doi_collisions
--- (GET /api/maintenance, rka_query operation pending_maintenance).
+-- receives the normalised value; the others keep a NULL doi_normalized,
+-- which lets the unique index be created. "Oldest" orders created_at as
+-- stored text, then id: rows written with and without fractional seconds in
+-- the same second sort by text, not by instant. The others are reported by
+-- pending maintenance as literature_doi_collisions (GET /api/maintenance,
+-- rka_query operation pending_maintenance).
 
 ALTER TABLE literature ADD COLUMN doi_normalized TEXT;
 
@@ -46,8 +48,16 @@ BEGIN
     );
 END;
 
-DROP INDEX IF EXISTS idx_literature_project_doi;
-
+-- idx_literature_project_doi (migration 006, exact spelling) stays: existing
+-- data satisfies it, and it still refuses an exact duplicate from a writer
+-- that bypasses the services (the sqlite3 shell, an older runtime) and so
+-- does not fill doi_normalized.
 CREATE UNIQUE INDEX IF NOT EXISTS idx_literature_project_doi_normalized
     ON literature(project_id, doi_normalized)
     WHERE doi_normalized IS NOT NULL;
+
+-- The records kept without a normalised DOI, which the services check by
+-- reading before a write and pending maintenance lists.
+CREATE INDEX IF NOT EXISTS idx_literature_unassigned_doi
+    ON literature(project_id, doi)
+    WHERE doi_normalized IS NULL AND doi IS NOT NULL;

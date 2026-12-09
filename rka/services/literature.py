@@ -12,18 +12,28 @@ from rka.services.jobs import JobQueue
 
 
 # SQLite names the columns of the violated unique index, not the index, in
-# the message. ``idx_literature_project_doi_normalized`` (migration 064) is
-# the only unique constraint on exactly (project_id, doi_normalized); the
-# primary key and ``uq_literature_id_project`` report ``literature.id``.
-_DOI_CONFLICT_MESSAGE = "UNIQUE constraint failed: literature.project_id, literature.doi_normalized"
+# the message. Two unique indexes guard DOIs per project:
+# ``idx_literature_project_doi_normalized`` (migration 064) on the normalised
+# DOI, and ``idx_literature_project_doi`` (migration 006) on the exact stored
+# spelling. The primary key and ``uq_literature_id_project`` report
+# ``literature.id`` instead.
+_NORMALIZED_DOI_CONFLICT = (
+    "UNIQUE constraint failed: literature.project_id, literature.doi_normalized"
+)
+_EXACT_DOI_CONFLICT = "UNIQUE constraint failed: literature.project_id, literature.doi"
+
+
+def _doi_conflict_kind(exc: sqlite3.IntegrityError) -> str | None:
+    """``"normalized"`` or ``"exact"`` for a DOI index violation, else None."""
+    errorname = getattr(exc, "sqlite_errorname", None)
+    if errorname is not None and errorname != "SQLITE_CONSTRAINT_UNIQUE":
+        return None
+    return {_NORMALIZED_DOI_CONFLICT: "normalized", _EXACT_DOI_CONFLICT: "exact"}.get(str(exc))
 
 
 def _is_doi_conflict(exc: sqlite3.IntegrityError) -> bool:
-    """True only for a violation of the per-project unique DOI index."""
-    errorname = getattr(exc, "sqlite_errorname", None)
-    if errorname is not None and errorname != "SQLITE_CONSTRAINT_UNIQUE":
-        return False
-    return str(exc) == _DOI_CONFLICT_MESSAGE
+    """True only for a violation of a per-project unique DOI index."""
+    return _doi_conflict_kind(exc) is not None
 
 
 class LiteratureNotFoundError(ValueError):
@@ -138,9 +148,21 @@ class LiteratureService(BaseService):
         violation. Any other integrity error is left for the caller to
         re-raise unchanged.
         """
-        if doi is None or not _is_doi_conflict(exc):
+        kind = _doi_conflict_kind(exc)
+        if doi is None or kind is None:
             return
-        holder = await self.find_doi_holder(doi, exclude_id=exclude_id, include_unassigned=False)
+        if kind == "exact":
+            # The same stored spelling, which may normalise to nothing ("",
+            # "doi:") or belong to an entry kept without a normalised DOI.
+            row = await self.db.fetchone(
+                "SELECT id, doi FROM literature WHERE project_id = ? AND doi = ? AND id IS NOT ?",
+                [self.project_id, doi, exclude_id],
+            )
+            holder = dict(row) if row is not None else None
+        else:
+            holder = await self.find_doi_holder(
+                doi, exclude_id=exclude_id, include_unassigned=False
+            )
         if holder is None:  # pragma: no cover - the violation names a held DOI
             return
         raise self._conflict(doi, holder) from exc
@@ -357,7 +379,7 @@ class LiteratureService(BaseService):
                     values + [self.project_id],
                 )
             except sqlite3.IntegrityError as exc:
-                if "doi_normalized" in updates:
+                if "doi" in updates:
                     await self._raise_if_doi_conflict(exc, updates["doi"], exclude_id=lit_id)
                 raise
             if cursor.rowcount != 1:  # pragma: no cover - protected by write lock

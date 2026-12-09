@@ -13,7 +13,7 @@ from pathlib import Path
 import pytest
 
 from rka.infra.database import Database
-from rka.models.literature import LiteratureCreate
+from rka.models.literature import LiteratureCreate, LiteratureUpdate
 from rka.models.project import ProjectCreate
 from rka.services.knowledge_pack import KnowledgePackService
 from rka.services.literature import LiteratureConflictError, LiteratureService
@@ -140,8 +140,9 @@ async def test_a_pack_without_normalised_dois_gets_them_oldest_first(tmp_path: P
 
 @pytest.mark.asyncio
 async def test_a_pack_cannot_choose_its_own_normalised_dois(tmp_path: Path):
-    # Untrusted values are recomputed: a wrong value is replaced, and two
-    # rows both claiming the group fall back to the oldest.
+    # Untrusted values are recomputed: a value that is not the row's own
+    # normalised DOI marks nothing, and of two rows marking one group only the
+    # oldest keeps it.
     pack_path = tmp_path / "forged.rka-pack.zip"
     _write_synthetic_pack(
         pack_path,
@@ -168,9 +169,65 @@ async def test_a_pack_cannot_choose_its_own_normalised_dois(tmp_path: Path):
         await _import(db, pack_path, "proj_forged")
         rows = await _by_title(db, "proj_forged")
         assert {title: row["doi_normalized"] for title, row in rows.items()} == {
-            "Wrong": "10.1000/x",
+            "Wrong": None,
             "Second": None,
             "First": "10.1000/z",
+        }
+    finally:
+        await db.close()
+
+
+@pytest.mark.asyncio
+async def test_a_group_without_a_holder_round_trips_without_one(tmp_path: Path):
+    # A project reaches this state when a group's holder changes its DOI or
+    # is removed: the kept records stay unassigned until one is resaved.
+    db = await _make_db(tmp_path / "holderless.db")
+    try:
+        await ProjectService(db).create_project(
+            ProjectCreate(id="proj_src", name="Source"), actor="system"
+        )
+        service = LiteratureService(db, project_id="proj_src")
+        holder = await service.create(LiteratureCreate(title="Holder", doi="10.1000/abc"))
+        await db.execute(
+            """INSERT INTO literature (id, title, doi, project_id, created_at, updated_at)
+               VALUES ('lit_kept', 'Kept', '10.1000/ABC', 'proj_src',
+                       '2020-01-01T00:00:00Z', '2020-01-01T00:00:00Z')"""
+        )
+        await db.commit()
+        await service.update(holder.id, LiteratureUpdate(doi="10.2/other"))
+        source = await _by_title(db, "proj_src")
+        assert source["Kept"]["doi_normalized"] is None
+
+        pack_path, _ = await KnowledgePackService(db, project_id="proj_src").export_pack()
+        await _import(db, Path(pack_path), "proj_clone")
+        assert await _by_title(db, "proj_clone") == source
+    finally:
+        await db.close()
+
+
+@pytest.mark.asyncio
+async def test_spellings_differing_only_in_whitespace_are_two_stored_values(tmp_path: Path):
+    # The exact index compares stored values, so a project can hold both;
+    # its pack must import. They are one DOI once normalised.
+    pack_path = tmp_path / "spaces.rka-pack.zip"
+    _write_synthetic_pack(
+        pack_path,
+        source_project_id="proj_pack_src",
+        source_project_name="Spaces pack",
+        tables={
+            "literature": [
+                _lit("1", "Bare", "10.1/x", "2026-01-01T00:00:00Z"),
+                _lit("2", "Padded", "10.1/x ", "2026-01-02T00:00:00Z"),
+            ]
+        },
+    )
+    db = await _make_db(tmp_path / "spaces.db")
+    try:
+        await _import(db, pack_path, "proj_spaces")
+        rows = await _by_title(db, "proj_spaces")
+        assert {title: (row["doi"], row["doi_normalized"]) for title, row in rows.items()} == {
+            "Bare": ("10.1/x", "10.1/x"),
+            "Padded": ("10.1/x ", None),
         }
     finally:
         await db.close()

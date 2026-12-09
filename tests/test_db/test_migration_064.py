@@ -9,6 +9,7 @@ pending maintenance as ``literature_doi_collisions``.
 from __future__ import annotations
 
 import shutil
+import sqlite3
 from pathlib import Path
 
 import pytest
@@ -113,8 +114,15 @@ async def test_the_unique_index_moves_to_the_normalised_doi(upgraded):
             "SELECT name, sql FROM sqlite_master WHERE type = 'index' AND tbl_name = 'literature'"
         )
     }
-    assert "idx_literature_project_doi" not in indexes
+    # The exact-spelling index stays for writers that bypass the services.
+    assert "UNIQUE" in indexes["idx_literature_project_doi"]
     assert "UNIQUE" in indexes["idx_literature_project_doi_normalized"]
+    assert "WHERE doi_normalized IS NULL" in indexes["idx_literature_unassigned_doi"]
+    with pytest.raises(sqlite3.IntegrityError, match=r"literature\.project_id, literature\.doi$"):
+        await db.execute(
+            "INSERT INTO literature (id, title, doi, project_id) "
+            "VALUES ('lit_raw', 'Raw copy', '10.1000/ABC', 'proj_default')"
+        )
     # The suspended change-ledger trigger is back.
     await db.execute("UPDATE literature SET title = 'Renamed' WHERE id = 'lit_solo'")
     await db.commit()
@@ -211,3 +219,22 @@ async def test_writes_against_collided_records(upgraded):
         "categories"
     ]["literature_doi_collisions"]
     assert [(c["id"], c["held_by"]) for c in category["collisions"]] == [("lit_a1", "lit_a3")]
+
+
+@pytest.mark.asyncio
+async def test_the_unassigned_record_checks_use_the_partial_index(upgraded):
+    # The read before each write and the maintenance report must not scan
+    # every literature record of the project.
+    db, _rows, _events = upgraded
+    from rka.services.maintenance import _UNASSIGNED_DOI_SQL
+
+    queries = [
+        """SELECT 1 FROM literature
+           WHERE project_id = ? AND doi_normalized IS NULL AND doi IS NOT NULL
+             AND rka_normalize_doi(doi) = ? AND id IS NOT ?""",
+        f"SELECT COUNT(*) FROM literature l WHERE l.project_id = ? AND {_UNASSIGNED_DOI_SQL}",
+    ]
+    for query in queries:
+        params = ["proj_default", "10.1/x", None][: query.count("?")]
+        plan = await db.fetchall(f"EXPLAIN QUERY PLAN {query}", params)
+        assert any("idx_literature_unassigned_doi" in row["detail"] for row in plan), plan

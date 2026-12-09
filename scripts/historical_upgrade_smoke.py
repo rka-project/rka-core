@@ -389,6 +389,17 @@ def verify_normalized_dois(path, before, after):
     from rka.services.maintenance import MaintenanceService
 
     assert [row["doi"] for row in before] == list(SEEDED_DOIS), "fixture lacks the DOI variants"
+    with connect(path) as db:
+        indexes = {
+            row["name"]: row["sql"]
+            for row in db.execute(
+                "SELECT name, sql FROM sqlite_master WHERE type = 'index' AND tbl_name = 'literature'"
+            )
+        }
+    # The exact-spelling index stays beside the normalised one.
+    for name in ("idx_literature_project_doi", "idx_literature_project_doi_normalized"):
+        assert "UNIQUE" in (indexes.get(name) or ""), f"upgraded literature lacks {name}"
+    assert "idx_literature_unassigned_doi" in indexes
     holders = {}
     for row in sorted(after, key=lambda row: (row["created_at"], row["id"])):
         normalized = normalize_doi(row["doi"])

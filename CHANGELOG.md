@@ -25,20 +25,25 @@ All notable changes to RKA are documented here. Format loosely follows
   over MCP, a per-entry error or skip in imports); `doi` in the body is the
   DOI as submitted and `detail` names the stored spelling. The stored `doi`
   keeps the spelling it was given. A DOI that is empty once normalised (`""`,
-  `doi:`, `https://doi.org/`) no longer conflicts with another such value. The
-  REST and MCP contract snapshots are unchanged: no field or operation is
-  added. The private normaliser in the frozen Writer surface
+  `doi:`, `https://doi.org/`) behaves as before: it conflicts only with the
+  same stored spelling. The REST and MCP contract snapshots are unchanged: no
+  field or operation is added. The private normaliser in the frozen Writer surface
   (`manuscript_native._normalized_reference_doi`) is unchanged.
 
 ### Upgrade
 
-- **Migration 064** adds `literature.doi_normalized` and moves the unique
-  index from `(project_id, doi)` to `(project_id, doi_normalized)`
-  (`idx_literature_project_doi_normalized`). Records that already share a DOI
+- **Migration 064** adds `literature.doi_normalized`, a unique index on
+  `(project_id, doi_normalized)` (`idx_literature_project_doi_normalized`) and
+  a partial index on the records kept without one
+  (`idx_literature_unassigned_doi`). The exact unique index on
+  `(project_id, doi)` (`idx_literature_project_doi`) stays, so a writer that
+  bypasses the services (the sqlite3 shell, an older runtime) still cannot add
+  an exact duplicate; a 409 reports either. Records that already share a DOI
   in different spellings within a project are kept: nothing is merged,
   deleted or rewritten, and the migration never blocks. The oldest record of
   each group (`created_at`, then `id`) receives the normalised DOI; the others
-  keep `doi_normalized` NULL. The backfill does not add entries to the
+  keep `doi_normalized` NULL. "Oldest" orders `created_at` as stored text. The
+  backfill does not add entries to the
   `change_events` ledger. Find the kept records per project with pending
   maintenance (`GET /api/maintenance`, or `rka_query` operation
   `pending_maintenance`), category `literature_doi_collisions`, which names the
@@ -50,9 +55,23 @@ All notable changes to RKA are documented here. Format loosely follows
   never a conflict, and makes it the holder once no other entry holds the DOI.
   A new spelling of a kept record's DOI is refused like any other variant.
 - Knowledge packs keep format 8. Export includes `doi_normalized`; import
-  recomputes it rather than trusting the pack and keeps every record of a
-  collided group, so a project with such records round-trips. A pack that
-  repeats one stored spelling is still refused.
+  recomputes it rather than trusting the pack, keeps every record of a
+  collided group and keeps the pack's holder, or the lack of one, so a project
+  with such records round-trips exactly. Packs from before 064 (no
+  `doi_normalized`) get the oldest record of each group as holder, as the
+  migration does. A pack that repeats one stored spelling is still refused;
+  spellings are now compared exactly as stored (`10.1/x` and `10.1/x ` are two
+  values, as the unique index sees them), where they were compared after
+  trimming whitespace.
+
+### Compatibility
+
+- **Packs exported by this version cannot be imported by Core 3.1.0 or
+  earlier.** Their literature rows carry the new `doi_normalized` column,
+  which older Cores refuse as an unsupported column. This follows the
+  precedent of 3.1.0's new mission columns, which 3.0.1 refuses in the same
+  way. Packs from older Cores still import here. To move a project to an older
+  Core, export it from that Core's own database backup.
 - The historical-upgrade acceptance adds a 3.1.0 baseline whose synthetic
   fixture holds four spellings of one DOI; it checks the holder rule, that no
   historical value changes, and that pending maintenance lists the other three.

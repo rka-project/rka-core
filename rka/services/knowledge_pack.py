@@ -1676,16 +1676,20 @@ class KnowledgePackService(BaseService):
             )
 
     def _assert_no_duplicate_pack_dois(self, tables: dict[str, list[dict[str, Any]]]) -> None:
-        """Refuse a pack holding one DOI spelling twice.
+        """Refuse a pack holding one stored DOI spelling twice.
 
-        No Core database can hold the same stored spelling twice in a project,
-        so such a pack was not exported by Core. Different spellings of one
-        DOI can come from a real project (records that collided before
-        migration 064) and are imported intact by
+        The unique index on ``(project_id, doi)`` means no Core project holds
+        the same stored value twice, so such a pack was not exported by Core.
+        Values are compared exactly as stored, as that index compares them:
+        ``10.1/x`` and ``10.1/x `` are two values a project can hold. Different
+        spellings of one DOI can come from a real project (records that
+        collided before migration 064) and are imported intact by
         ``_with_normalized_pack_dois``.
         """
-        dois = [str(row["doi"]).strip() for row in tables.get("literature", []) if row.get("doi")]
-        duplicate_dois = sorted(doi for doi, count in Counter(dois).items() if count > 1)
+        dois = [row["doi"] for row in tables.get("literature", []) if row.get("doi") is not None]
+        duplicate_dois = sorted(
+            repr(doi) for doi, count in Counter(map(str, dois)).items() if count > 1
+        )
         if duplicate_dois:
             sample = ", ".join(duplicate_dois[:5])
             raise ValueError(f"Knowledge pack contains duplicate literature DOI(s): {sample}")
@@ -1696,17 +1700,27 @@ class KnowledgePackService(BaseService):
     ) -> dict[str, list[dict[str, Any]]]:
         """Recompute ``literature.doi_normalized`` for an imported pack (#269).
 
-        The pack's own value is untrusted (and absent from packs made before
-        migration 064), so every row gets ``normalize_doi(doi)`` again, and
-        one row per normalised DOI keeps it, as migration 064 assigns it: the
-        row the pack marks as holder if exactly one does, otherwise the
-        oldest (``created_at``, then ``id``). The other rows of the group are
-        imported unchanged with no normalised DOI and are reported by pending
-        maintenance as ``literature_doi_collisions``; none is dropped.
+        The pack's own value is untrusted, so every row gets
+        ``normalize_doi(doi)`` again and at most one row per normalised DOI
+        keeps it:
+
+        - A pack exported since migration 064 carries ``doi_normalized``. The
+          row it marks with the recomputed value keeps it (the oldest marked
+          row, if a forged pack marks several). A group no row marks stays
+          without a holder, as the exporting project had it (its holder had
+          changed its DOI or been removed), so the project round-trips.
+        - A pack from before 064 has no ``doi_normalized`` key in any
+          literature row; the oldest row of each group (``created_at`` as
+          text, then ``id``) gets it, as migration 064 assigns it.
+
+        The other rows of a group are imported unchanged with no normalised
+        DOI and are reported by pending maintenance as
+        ``literature_doi_collisions``; none is dropped.
         """
         rows = tables.get("literature")
         if not rows:
             return tables
+        exported_after_064 = any("doi_normalized" in row for row in rows)
         prepared = [dict(row) for row in rows]
         groups: dict[str, list[tuple[dict[str, Any], Any]]] = {}
         for row in prepared:
@@ -1715,15 +1729,21 @@ class KnowledgePackService(BaseService):
             normalized = normalize_doi(row.get("doi"))
             if normalized is not None:
                 groups.setdefault(normalized, []).append((row, claimed))
+
+        def oldest(candidates: list[dict[str, Any]]) -> dict[str, Any]:
+            return min(
+                candidates,
+                key=lambda row: (str(row.get("created_at") or ""), str(row.get("id") or "")),
+            )
+
         for normalized, members in groups.items():
-            claimants = [row for row, claimed in members if claimed == normalized]
-            if len(claimants) == 1:
-                holder = claimants[0]
+            if exported_after_064:
+                claimants = [row for row, claimed in members if claimed == normalized]
+                if not claimants:
+                    continue
+                holder = oldest(claimants)
             else:
-                holder = min(
-                    (row for row, _claimed in members),
-                    key=lambda row: (str(row.get("created_at") or ""), str(row.get("id") or "")),
-                )
+                holder = oldest([row for row, _claimed in members])
             holder["doi_normalized"] = normalized
         return {**tables, "literature": prepared}
 
