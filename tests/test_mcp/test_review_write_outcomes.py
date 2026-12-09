@@ -35,6 +35,10 @@ def _server_tree() -> ast.Module:
     return ast.Module(body=body, type_ignores=[])
 
 
+async def _no_session_start(_project_id: str | None) -> None:
+    return None
+
+
 def backend(monkeypatch, *, fail=(), queue=(), queue_status=200, timeout_on=None):
     """Synthetic REST backend. ``fail`` maps a path to a status code."""
     import rka.mcp.server as server
@@ -67,6 +71,11 @@ def backend(monkeypatch, *, fail=(), queue=(), queue_status=200, timeout_on=None
         ),
     )
     patch_shared(monkeypatch, "_record_entity", lambda *args, **kwargs: None)
+    # The session_start hook fires on the first call for a project in each MCP
+    # process. These tests count the review writes exactly; whether the hook
+    # request appeared among them depended on which tests ran first. The hook
+    # is covered in tests/test_mcp/test_session_start_hook.py.
+    patch_shared(monkeypatch, "_maybe_fire_session_start", _no_session_start)
     return server, requests
 
 

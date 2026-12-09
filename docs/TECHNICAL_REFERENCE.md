@@ -179,7 +179,7 @@ Run the independently selectable Core profile from a development environment:
 ```bash
 python -m pip install -e ".[embeddings,academic,workspace,dev]"
 python -m pytest -q --tb=short --strict-markers \
-  -m "not writer and not agentic"
+  -m "not writer and not agentic" -n auto
 ```
 
 The exact dependency, ownership, full-compatibility, and startup-smoke commands

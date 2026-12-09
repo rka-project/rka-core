@@ -24,7 +24,7 @@ When working here you are modifying the tool itself, not using it for research.
 - **MCP prompts**: defined in `rka/mcp/prompts.py` via `@mcp.prompt()`, registered when `server.py` imports it
 - **Patching MCP helpers in tests**: a shared helper such as `_client` is bound separately in `core.py`, `server.py` and each handler module; patch it with `tests/test_mcp/shared_patch.py::patch_shared`, not `monkeypatch.setattr(server, ...)`, which no longer reaches the handlers
 - **API routes**: thin adapters only — no business logic, always delegate to service layer
-- **Tests**: Core is `python -m pytest --strict-markers -m "not writer and not agentic"`; see [`docs/CORE_PROFILE.md`](docs/CORE_PROFILE.md)
+- **Tests**: Core is `python -m pytest --strict-markers -m "not writer and not agentic" -n auto` (pytest-xdist, one worker per core; CI uses `-n 4`). Without `-n` it runs serially: do that to debug one test (`pytest path::test_name`, `--pdb`). Tests must be order-independent; no test is marked serial. See [`docs/CORE_PROFILE.md`](docs/CORE_PROFILE.md)
 - **MCP tool surface**: 3 dispatch tools (`rka_query` / `rka_execute` / `rka_describe`) + 2 package-only skill reads (`rka_list_skills` / `rka_read_skill`) = 5 startup tools, and nothing else is loadable. Skill reads do not contact the backend or fire project hooks; their read-only annotations do not grant permissions. Typed operation schemas retain per-branch enums and required fields. Use `rka_describe("")` for the live operation index. The handlers behind the dispatch are internal functions registered in `_TOOL_REGISTRY` by the `@tool()` decorator in `rka/mcp/core.py` and live in `rka/mcp/handlers/` (`startup=True` publishes one on tools/list; the startup tools are in `server.py`). `rka_load_tools`, `rka_help`, the v2.7.0a2 verb tools and `RKA_LEGACY_TOOLS` were removed in 3.1 ([ADR 0019](docs/adr/0019-retire-the-legacy-mcp-tool-surface-in-3.1.md)). The default `rka_query` / `rka_execute` unions advertise Core-owned operations only; frozen Writer, shelved Agentic and Core-legacy branches need `RKA_COMPAT_OPERATIONS=1` (read at import, see `rka/mcp/dispatch_profile.py`). The startup schema has a byte budget enforced by `tests/test_mcp/test_dispatch_profile.py`. `RKA_SKILL_TOOLS=1` adds only the optional `rka_start_session` helper to the normal startup surface (6 tools); it is not needed to read skills and does not enable remote MCP. Core 3.0.0 disables HTTP/SSE MCP and old OAuth/tunnel entry points; see [`docs/REMOTE_ACCESS.md`](docs/REMOTE_ACCESS.md). Normal local clients leave both compatibility flags unset. The historical architecture is in [`docs/v2.6.x-v2.7.0-tool-surface-arc.md`](docs/v2.6.x-v2.7.0-tool-surface-arc.md).
 - **Credential management**: use `rka cred` subcommands (`init` / `set` / `get` / `env` / `propagate` / `check`) — vault lives at `~/.config/rka/creds.env` (XDG-compliant, mode 0600). Never commit creds to any repo or `.env` tracked by git. Full reference: [`docs/CRED_VAULT.md`](docs/CRED_VAULT.md).
 
@@ -53,9 +53,10 @@ docker compose logs -f rka
 # Rebuild after code changes
 docker compose up -d --build
 
-# Run the Core test gate from a development environment
+# Run the Core test gate from a development environment, in parallel
+# (pytest-xdist; drop `-n auto` to run serially, e.g. to debug one test)
 python -m pytest -q --tb=short --strict-markers \
-  -m "not writer and not agentic"
+  -m "not writer and not agentic" -n auto
 
 # Verify migrations, REST, MCP, worker, sqlite-vec, and built dashboard
 python scripts/core_startup_smoke.py --require-web --require-vec
