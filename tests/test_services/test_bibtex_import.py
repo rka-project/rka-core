@@ -84,6 +84,38 @@ async def test_bibtex_file_and_single_line_duplicates(importer, tmp_path):
     # constraint: report that one entry failed, without a partial record.
     assert len(repeated["errors"]) == 1, repeated
     assert not repeated["imported"] and not repeated["skipped"]
+    # The error names the entry that holds the DOI (#263).
+    (error,) = repeated["errors"]
+    assert error["code"] == "literature_doi_conflict"
+    assert error["existing_id"] == first["imported"][0]["id"]
+    assert error["doi"] == "10.0000/synthetic"
+    assert duplicate["skipped"][0]["existing_id"] == first["imported"][0]["id"]
+
+
+@pytest.mark.asyncio
+async def test_a_doi_taken_after_the_preflight_is_skipped_not_an_error(importer, db):
+    """The unique index, not the preflight read, decides (#263).
+
+    A concurrent create takes the DOI between this entry's preflight and its
+    insert; with skip_duplicates the entry is skipped like any duplicate.
+    """
+    original_create = importer.lit.create
+    racer_ids: list[str] = []
+
+    async def create_after_a_racer(data, actor=None):
+        if data.doi and not racer_ids:
+            racer = await original_create(LiteratureCreate(title="Racer", doi=data.doi))
+            racer_ids.append(racer.id)
+        return await original_create(data, actor=actor)
+
+    importer.lit.create = create_after_a_racer
+    result = await importer.import_bibtex(BIBTEX)
+    assert not result["errors"] and not result["imported"], result
+    (skipped,) = result["skipped"]
+    assert skipped["existing_id"] == racer_ids[0]
+    assert skipped["code"] == "literature_doi_conflict"
+    assert skipped["reason"] == "Duplicate DOI: 10.0000/synthetic"
+    assert (await db.fetchone("SELECT count(*) AS n FROM literature"))["n"] == 1
 
 
 @pytest.mark.asyncio

@@ -851,6 +851,8 @@ class WorkspaceService:
                 authors = meta.get("authors")
                 year = meta.get("year")
 
+        # No DOI is taken from the PDF, so this create cannot meet the
+        # per-project DOI conflict (LiteratureConflictError, #263).
         data = LiteratureCreate(
             title=title,
             authors=authors,

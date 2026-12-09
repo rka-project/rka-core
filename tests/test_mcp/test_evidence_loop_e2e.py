@@ -20,6 +20,7 @@ import rka.mcp.server as server
 from rka.api.app import create_app
 from rka.config import RKAConfig
 from rka.mcp.operations_schema import OPERATIONS_SCHEMA, operation_maturity
+from tests.test_mcp.protocol_call import call_tool
 from tests.test_mcp.shared_patch import patch_shared
 
 
@@ -58,12 +59,9 @@ EXECUTED: set[str] = set()  # operations that returned successfully, recorded at
 
 
 async def call(tool: str, **args):
-    request = types.CallToolRequest(
-        params=types.CallToolRequestParams(name=tool, arguments={"args": args})
-    )
-    result = (await server.mcp._mcp_server.request_handlers[types.CallToolRequest](request)).root
+    result = await call_tool(server.mcp, tool, {"args": args})
     text = "\n".join(b.text for b in result.content if isinstance(b, types.TextContent))
-    return result.isError, text
+    return result.is_error, text
 
 
 def example(operation: str, project_id: str, which: int = 0, **overrides) -> dict:

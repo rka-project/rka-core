@@ -107,3 +107,17 @@ class Literature(BaseModel):
     zotero_match_method: ZoteroMatchMethod | None = None
     created_at: str | None = None
     updated_at: str | None = None
+
+
+class LiteratureDoiConflict(BaseModel):
+    """409 body: the DOI is already held by another entry in this project.
+
+    ``detail`` is a sentence, as in every other error body; ``existing_id``
+    and ``doi`` let a client open or update the existing entry without
+    parsing it. DOIs match exactly (no case or prefix normalisation).
+    """
+
+    error: Literal["literature_doi_conflict"]
+    detail: str
+    existing_id: str
+    doi: str

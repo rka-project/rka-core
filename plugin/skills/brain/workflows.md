@@ -154,7 +154,7 @@ A criterion is pre-registered only if it was saved before the data existed. If r
 
 ### Retrieval caveat
 
-`journal` with `filters.tags` does not filter through Core 3.0.1 (rka-project/rka-core#170 tracks the fix); it returns the unfiltered listing. Find RWF notes with `search` (tags are matched segment by segment, so `rwf stop pivot` reaches `rwf-stop-pivot`) and read them in full with `entity`.
+`journal` with `filters.tags` returns only entries that carry every listed tag, matched exactly (for example `["rwf-stop-pivot"]`); before Core 3.1.0 the filter was ignored. `search` also finds RWF notes (tags are matched segment by segment, so `rwf stop pivot` reaches `rwf-stop-pivot`). Either way the listing truncates content: read each note in full with `entity`.
 
 ## Interpretation Staging and Claim Promotion
 

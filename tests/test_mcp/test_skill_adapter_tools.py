@@ -112,10 +112,10 @@ async def test_startup_reads_have_readonly_annotations() -> None:
     descriptors = {t.name: t for t in await server.mcp.list_tools()}
     for name in _SKILL_READS:
         t = descriptors[name]
-        assert t.annotations.readOnlyHint is True
-        assert t.annotations.destructiveHint is False
-        assert t.annotations.idempotentHint is True
-        assert t.annotations.openWorldHint is False
+        assert t.annotations.read_only_hint is True
+        assert t.annotations.destructive_hint is False
+        assert t.annotations.idempotent_hint is True
+        assert t.annotations.open_world_hint is False
         assert t.meta["anthropic/alwaysLoad"] is True
 
 

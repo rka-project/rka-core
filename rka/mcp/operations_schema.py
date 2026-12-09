@@ -2946,7 +2946,12 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
             "enrich_doi",
             "link_literature_to_zotero",
         ],
-        "notes": "At least one of `title` or `doi` is required.",
+        "notes": (
+            "At least one of `title` or `doi` is required. A DOI already in "
+            "the project (exact match) is a tool error "
+            "`literature_doi_conflict` with `existing_id` and `doi`; update "
+            "that entry with `update_literature` instead."
+        ),
     },
     "search_semantic_scholar": {
         "operation": "search_semantic_scholar",
@@ -2991,9 +2996,11 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
             "the rate limit. Without `add_to_library` nothing is written. With "
             "it, each listed paper (or the first `import_top_n`) is submitted "
             "as a literature entry with `added_by='import'`; the result says "
-            "`Added k of n` and names every paper not added with the reason "
-            "(a DOI already in the project is rejected), and the call is a "
-            "tool error (`literature_import_failed`) when none was added."
+            "`Added k of n`, shows a paper whose DOI is already in the project "
+            "as `Already in library: <lit id>` (counted apart, not a failure), "
+            "names every paper not added with the reason, and the call is a "
+            "tool error (`literature_import_failed`) when none was added or "
+            "already present."
         ),
     },
     "search_arxiv": {
@@ -3042,7 +3049,8 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
             "paper (or the first `import_top_n`) is submitted as a literature "
             "entry with `added_by='import'`; the result says `Added k of n` "
             "and names every paper not added with the reason, and the call is "
-            "a tool error (`literature_import_failed`) when none was added."
+            "a tool error (`literature_import_failed`) when none was added or "
+            "already present."
         ),
     },
     "update_literature": {
@@ -3093,7 +3101,11 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
             },
         ],
         "related_operations": ["record_literature", "process_paper"],
-        "notes": None,
+        "notes": (
+            "Changing `doi` to one another entry in the project holds (exact "
+            "match) is a tool error `literature_doi_conflict` with "
+            "`existing_id` and `doi`; nothing is changed."
+        ),
     },
     "import_bibtex": {
         "operation": "import_bibtex",

@@ -2,18 +2,75 @@
 
 from __future__ import annotations
 
+import sqlite3
+
 from rka.infra.ids import generate_id
 from rka.models.literature import Literature, LiteratureCreate, LiteratureUpdate
 from rka.services.base import BaseService, _precise_now
 from rka.services.jobs import JobQueue
 
 
+# SQLite names the columns of the violated unique index, not the index, in
+# the message. ``idx_literature_project_doi`` (migration 006) is the only
+# unique constraint on exactly (project_id, doi); the primary key and
+# ``uq_literature_id_project`` report ``literature.id`` instead.
+_DOI_CONFLICT_MESSAGE = "UNIQUE constraint failed: literature.project_id, literature.doi"
+
+
+def _is_doi_conflict(exc: sqlite3.IntegrityError) -> bool:
+    """True only for a violation of the per-project unique DOI index."""
+    errorname = getattr(exc, "sqlite_errorname", None)
+    if errorname is not None and errorname != "SQLITE_CONSTRAINT_UNIQUE":
+        return False
+    return str(exc) == _DOI_CONFLICT_MESSAGE
+
+
 class LiteratureNotFoundError(ValueError):
     """Raised when a literature entry is absent from the active project scope."""
 
 
+class LiteratureConflictError(ValueError):
+    """Raised when a DOI is already held by another entry in the same project.
+
+    Exact match only: DOIs are not normalised, so case or prefix variants are
+    distinct values (#269).
+    """
+
+    def __init__(self, *, doi: str, existing_id: str, project_id: str) -> None:
+        self.doi = doi
+        self.existing_id = existing_id
+        self.project_id = project_id
+        super().__init__(f"DOI {doi!r} is already in this project's library as {existing_id}.")
+
+
 class LiteratureService(BaseService):
     """Manages literature entries."""
+
+    async def _raise_if_doi_conflict(
+        self,
+        exc: sqlite3.IntegrityError,
+        doi: str | None,
+        *,
+        exclude_id: str | None = None,
+    ) -> None:
+        """Turn the DOI unique-index violation into ``LiteratureConflictError``.
+
+        Called from inside the write transaction that attempted the INSERT or
+        UPDATE, so the holder found here is the row that caused the
+        violation. Any other integrity error is left for the caller to
+        re-raise unchanged.
+        """
+        if doi is None or not _is_doi_conflict(exc):
+            return
+        row = await self.db.fetchone(
+            "SELECT id FROM literature WHERE project_id = ? AND doi = ? AND id IS NOT ?",
+            [self.project_id, doi, exclude_id],
+        )
+        if row is None:  # pragma: no cover - the violation names a held DOI
+            return
+        raise LiteratureConflictError(
+            doi=doi, existing_id=row["id"], project_id=self.project_id
+        ) from exc
 
     def _job_dedupe_key(self, lit_id: str, operation: str) -> str:
         return f"{self.project_id}:literature:{lit_id}:{operation}"
@@ -51,37 +108,44 @@ class LiteratureService(BaseService):
         )
 
         async with self.db.transaction():
-            await self.db.execute(
-                """INSERT INTO literature
-                   (id, title, authors, year, venue, doi, url, bibtex, pdf_path,
-                    abstract, status, key_findings, methodology_notes, relevance,
-                    relevance_score, related_decisions, added_by, notes,
-                    zotero_item_key, zotero_match_method, project_id)
-                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-                [
-                    lit_id,
-                    data.title,
-                    self._json_dumps(data.authors),
-                    data.year,
-                    data.venue,
-                    data.doi,
-                    data.url,
-                    data.bibtex,
-                    data.pdf_path,
-                    data.abstract,
-                    data.status,
-                    self._json_dumps(data.key_findings),
-                    data.methodology_notes,
-                    data.relevance,
-                    data.relevance_score,
-                    self._json_dumps(related_decisions),
-                    data.added_by,
-                    data.notes,
-                    data.zotero_item_key,
-                    data.zotero_match_method,
-                    self.project_id,
-                ],
-            )
+            # The INSERT is the first write of the transaction, so a DOI
+            # conflict leaves nothing behind; it is detected here rather than
+            # by a preflight read, which a concurrent create could pass too.
+            try:
+                await self.db.execute(
+                    """INSERT INTO literature
+                       (id, title, authors, year, venue, doi, url, bibtex, pdf_path,
+                        abstract, status, key_findings, methodology_notes, relevance,
+                        relevance_score, related_decisions, added_by, notes,
+                        zotero_item_key, zotero_match_method, project_id)
+                       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                    [
+                        lit_id,
+                        data.title,
+                        self._json_dumps(data.authors),
+                        data.year,
+                        data.venue,
+                        data.doi,
+                        data.url,
+                        data.bibtex,
+                        data.pdf_path,
+                        data.abstract,
+                        data.status,
+                        self._json_dumps(data.key_findings),
+                        data.methodology_notes,
+                        data.relevance,
+                        data.relevance_score,
+                        self._json_dumps(related_decisions),
+                        data.added_by,
+                        data.notes,
+                        data.zotero_item_key,
+                        data.zotero_match_method,
+                        self.project_id,
+                    ],
+                )
+            except sqlite3.IntegrityError as exc:
+                await self._raise_if_doi_conflict(exc, data.doi)
+                raise
 
             if data.tags:
                 await self._set_tags("literature", lit_id, data.tags)
@@ -207,10 +271,16 @@ class LiteratureService(BaseService):
             updates["updated_at"] = _precise_now()
             set_clause = ", ".join(f"{k} = ?" for k in updates)
             values = list(updates.values()) + [lit_id]
-            cursor = await self.db.execute(
-                f"UPDATE literature SET {set_clause} WHERE id = ? AND project_id = ?",
-                values + [self.project_id],
-            )
+            # Tags written above share this transaction: a DOI conflict here
+            # rolls them back with it.
+            try:
+                cursor = await self.db.execute(
+                    f"UPDATE literature SET {set_clause} WHERE id = ? AND project_id = ?",
+                    values + [self.project_id],
+                )
+            except sqlite3.IntegrityError as exc:
+                await self._raise_if_doi_conflict(exc, updates.get("doi"), exclude_id=lit_id)
+                raise
             if cursor.rowcount != 1:  # pragma: no cover - protected by write lock
                 raise LiteratureNotFoundError(
                     f"literature {lit_id!r} not found in project {self.project_id}"

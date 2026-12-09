@@ -22,6 +22,7 @@ from rka.mcp.operations_schema import (
     TEXT_RESULT_OPERATIONS,
     operation_contract_disposition,
 )
+from tests.test_mcp.protocol_call import call_tool
 from tests.test_mcp.test_evidence_loop_e2e import NOTE, OMIT, backend, execute  # noqa: F401
 
 ID = re.compile(
@@ -30,12 +31,9 @@ ID = re.compile(
 
 
 async def raw_call(tool: str, **args) -> tuple[bool, str]:
-    request = types.CallToolRequest(
-        params=types.CallToolRequestParams(name=tool, arguments={"args": args})
-    )
-    result = (await server.mcp._mcp_server.request_handlers[types.CallToolRequest](request)).root
+    result = await call_tool(server.mcp, tool, {"args": args})
     text = "\n".join(b.text for b in result.content if isinstance(b, types.TextContent))
-    return bool(result.isError), text
+    return bool(result.is_error), text
 
 
 def observed_format(text: str) -> str:
@@ -375,13 +373,9 @@ async def test_startup_tools_fail_as_tool_errors():
             "skill_file_unavailable",
         ),
     ):
-        request = types.CallToolRequest(
-            params=types.CallToolRequestParams(name=tool, arguments=args)
-        )
-        handler = server.mcp._mcp_server.request_handlers[types.CallToolRequest]
-        result = (await handler(request)).root
+        result = await call_tool(server.mcp, tool, args)
         text = "\n".join(b.text for b in result.content if isinstance(b, types.TextContent))
-        assert result.isError, f"{tool}: {text}"
+        assert result.is_error, f"{tool}: {text}"
         assert json.loads(text[text.index("{") :])["error"] == code
 
 

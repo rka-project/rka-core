@@ -11,8 +11,10 @@ a workflow. The reviewable baselines are checked into
 The initial `rka-rest/v1` baseline contains 133 stable Core operations. The
 initial `rka-mcp/v1` baseline contained 81 stable typed operations behind five
 transport tools: `rka_query`, `rka_execute`, `rka_describe`, `rka_load_tools`
-and `rka_help`. The package-only skill reads were added to it later, making
-seven.
+and `rka_help`. Those five were the released startup surface through Core
+3.0.1. After 3.0.1, `main` added the package-only skill reads to it (seven
+tools); that state was never released, because Core 3.1 then removed
+`rka_load_tools` and `rka_help`.
 
 Since Core 3.1 the snapshot describes a default stdio profile with five
 transport tools: the three dispatch tools plus the package-only skill reads
@@ -123,11 +125,14 @@ hold for every tool.
   `API error <status>: <detail>` relayed from the backend. To read the code,
   parse from the first `{`. A caller checks `isError`; it never has to look
   for `{"error": ...}` inside a successful result. This covers missing or
-  conflicting arguments found by the dispatcher, an unknown tool, operation,
+  conflicting arguments found by the dispatcher, an unknown operation,
   skill file or id prefix, a rejected decision step, a backend 4xx or 5xx, a
   client timeout (`api_timeout`), and a review or cluster write that did not
   fully apply. `tests/test_mcp/test_result_formats.py` rejects any handler in
-  `rka/mcp` that returns `{"error": ...}` as a result.
+  `rka/mcp` that returns `{"error": ...}` as a result. A call to a tool that
+  does not exist (such as the removed `rka_load_tools`) is also a tool error,
+  but the SDK answers it before any tool runs, with the plain text
+  `Unknown tool: <name>`: no prefix and no JSON body.
 - **Known exception: per-item failures inside one batch.** `import_bibtex`,
   `batch_import`, `bulk_update` and `bootstrap_workspace` report a successful
   result that lists the items that failed, and the two external literature
@@ -146,7 +151,9 @@ hold for every tool.
   gains a `notices` array, and prose gets a final line
   `notices: <json array>`. A JSON array result is returned unchanged, so
   existing callers that parse it keep working; for those the notice is only
-  the MCP log message, which most clients do not show to the model.
+  the MCP log message, which most clients do not show to the model, and
+  which a connection negotiated at protocol 2026-07-28 does not carry. The
+  log message is best effort: failing to send it never fails the call.
 
 ## Project scope
 
@@ -191,7 +198,8 @@ behavior is therefore operation-specific:
 - Journal creation with an explicit `request_id` uses the recovery contract
   below. Omitting/nulling that field retains the existing non-idempotent write.
 - Other create operations, including unkeyed journal entries, decisions,
-  literature, missions, projects, and most other POST requests, are not
+  literature (except that a repeated DOI is refused; see below), missions,
+  projects, and most other POST requests, are not
   covered by a generic idempotency promise. After a timeout or lost response,
   query the relevant public read/change surface and reconcile before deciding
   whether to create again. Blind retry can create a second record.
@@ -199,6 +207,24 @@ behavior is therefore operation-specific:
 These rules describe the current implementation. The architectural goal that
 all retriable writes eventually accept an idempotency key is not yet a public
 Core v1 guarantee.
+
+### Literature DOI conflicts
+
+A DOI is unique within a project. `POST /api/literature` with a DOI that
+another entry in the project already holds, and `PUT /api/literature/{lit_id}`
+changing `doi` to such a DOI, answer `409` with a `LiteratureDoiConflict`
+body: `error` (`literature_doi_conflict`), `detail` (a sentence), and
+`existing_id` and `doi`, so a client can open or update the existing entry
+without parsing `detail`. Nothing is written. The match is exact: DOIs are
+not normalised, so case or `https://doi.org/` prefix variants are distinct.
+The same DOI in another project, and any number of entries without a DOI, are
+accepted. Both stable operations gained the declared `409` additively in 3.1;
+before, the same request answered an undeclared `500`, so no client could
+depend on it. A retried create with a DOI whose first attempt was committed
+now reads as this `409`, naming the entry it created. MCP `record_literature` and
+`update_literature` report it as the tool error `literature_doi_conflict`
+with the same `existing_id` and `doi`; the two literature searches report
+such a paper as already in the library, not as a failure.
 
 ### Journal creation recovery
 
