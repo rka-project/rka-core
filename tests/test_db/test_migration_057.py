@@ -23,8 +23,10 @@ async def test_upgrade_056_preserves_legacy_rows_history_and_is_repeatable(tmp_p
         await db.initialize_schema()
         await db.initialize_phase2_schema()
         for note_id, source_name, original in (
-            ("jrn_unknown", "pi", None), ("jrn_empty", "pi", ""),
-            ("jrn_equal", "pi", "legacy"), ("jrn_corrected", "brain", "原文\r\n"),
+            ("jrn_unknown", "pi", None),
+            ("jrn_empty", "pi", ""),
+            ("jrn_equal", "pi", "legacy"),
+            ("jrn_corrected", "brain", "原文\r\n"),
         ):
             await db.execute(
                 "INSERT INTO journal (id, project_id, type, content, source, confidence, verbatim_input) "
@@ -41,12 +43,15 @@ async def test_upgrade_056_preserves_legacy_rows_history_and_is_repeatable(tmp_p
         )
         await db.execute(
             "UPDATE journal SET source='pi', verbatim_input=?, attribution_revision=1 "
-            "WHERE id='jrn_corrected'", ["Corrected\r\n"],
+            "WHERE id='jrn_corrected'",
+            ["Corrected\r\n"],
         )
         rows_before = await db.fetchall("SELECT * FROM journal ORDER BY id")
         events_before = await db.fetchall("SELECT * FROM journal_attribution_revisions")
         # This test isolates 056 -> 057; later migrations have their own gates.
-        shutil.copy2(source / "057_journal_capture_mode.sql", before / "057_journal_capture_mode.sql")
+        shutil.copy2(
+            source / "057_journal_capture_mode.sql", before / "057_journal_capture_mode.sql"
+        )
         assert await db.run_migrations() == 1
         assert await db.fetchall("SELECT * FROM journal ORDER BY id") == [
             {**row, "capture_mode": "unknown"} for row in rows_before

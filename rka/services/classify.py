@@ -54,22 +54,38 @@ CATEGORY_TARGET: dict[FileCategory, IngestionTarget] = {
 # ---- Default ignore patterns ----
 
 DEFAULT_IGNORES: set[str] = {
-    ".git", ".svn", ".hg",
-    "node_modules", "__pycache__", ".venv", "venv", ".env",
-    ".DS_Store", "Thumbs.db", ".idea", ".vscode",
-    "*.pyc", "*.pyo", "*.egg-info", "dist", "build",
+    ".git",
+    ".svn",
+    ".hg",
+    "node_modules",
+    "__pycache__",
+    ".venv",
+    "venv",
+    ".env",
+    ".DS_Store",
+    "Thumbs.db",
+    ".idea",
+    ".vscode",
+    "*.pyc",
+    "*.pyo",
+    "*.egg-info",
+    "dist",
+    "build",
 }
 
 # ---- Content hint keywords (first 500 chars) ----
 
 MEETING_KEYWORDS = re.compile(
-    r"(meeting\s+notes|minutes|attendees:|agenda:)", re.IGNORECASE,
+    r"(meeting\s+notes|minutes|attendees:|agenda:)",
+    re.IGNORECASE,
 )
 ACTION_KEYWORDS = re.compile(
-    r"(TODO:|Action\s+Items:|Next\s+Steps:)", re.IGNORECASE,
+    r"(TODO:|Action\s+Items:|Next\s+Steps:)",
+    re.IGNORECASE,
 )
 PAPER_SECTIONS = re.compile(
-    r"\b(abstract|introduction|methodology|results|conclusion|references)\b", re.IGNORECASE,
+    r"\b(abstract|introduction|methodology|results|conclusion|references)\b",
+    re.IGNORECASE,
 )
 HEADING_PATTERN = re.compile(r"^#{2,3}\s+.+$", re.MULTILINE)
 CODE_FENCE = re.compile(r"^```", re.MULTILINE)
@@ -165,10 +181,10 @@ def hash_file(path: Path, full_hash_limit: int = 10 * 1024 * 1024) -> str:
     h = hashlib.sha256()
     h.update(f"size:{size}".encode())
     with open(path, "rb") as f:
-        h.update(f.read(CHUNK))            # first 64 KB
+        h.update(f.read(CHUNK))  # first 64 KB
         if size > CHUNK:
             f.seek(max(0, size - CHUNK))
-            h.update(f.read(CHUNK))        # last 64 KB
+            h.update(f.read(CHUNK))  # last 64 KB
     return h.hexdigest()
 
 
@@ -211,7 +227,8 @@ def extract_module_docstring(content: str) -> str | None:
     """Extract the module-level docstring from Python/code files."""
     match = re.match(
         r'^(?:\s*#[^\n]*\n)*\s*(?:"""(.*?)"""|\'\'\'(.*?)\'\'\')',
-        content, re.DOTALL,
+        content,
+        re.DOTALL,
     )
     if match:
         return (match.group(1) or match.group(2) or "").strip()
@@ -224,6 +241,7 @@ def extract_pdf_preview(path: Path, capabilities: ScanCapabilities) -> str | Non
         return None
     try:
         import pymupdf  # noqa: F811
+
         doc = pymupdf.open(str(path))
         if doc.page_count > 0:
             text = doc[0].get_text()
@@ -239,6 +257,7 @@ def extract_pdf_metadata_raw(path: Path) -> dict | None:
     """Extract metadata from PDF using pymupdf."""
     try:
         import pymupdf
+
         doc = pymupdf.open(str(path))
         meta = doc.metadata or {}
         result: dict = {}
@@ -256,7 +275,8 @@ def extract_pdf_metadata_raw(path: Path) -> dict | None:
             first_page = doc[0].get_text()
             abstract_match = re.search(
                 r"(?:abstract|summary)\s*[:\-—]?\s*(.+?)(?=\n\s*\n|\n\s*(?:introduction|keywords|1\.))",
-                first_page, re.IGNORECASE | re.DOTALL,
+                first_page,
+                re.IGNORECASE | re.DOTALL,
             )
             if abstract_match:
                 result["abstract"] = abstract_match.group(1).strip()[:2000]
@@ -271,6 +291,7 @@ def extract_docx_text(path: Path) -> str | None:
     """Extract text from a DOCX file."""
     try:
         from docx import Document
+
         doc = Document(str(path))
         paragraphs = [p.text for p in doc.paragraphs if p.text.strip()]
         return "\n\n".join(paragraphs) if paragraphs else None
@@ -283,6 +304,7 @@ def detect_capabilities(*, has_llm: bool = False) -> ScanCapabilities:
     pymupdf_ok = False
     try:
         import pymupdf  # noqa: F401
+
         pymupdf_ok = True
     except ImportError:
         pass
@@ -290,6 +312,7 @@ def detect_capabilities(*, has_llm: bool = False) -> ScanCapabilities:
     docx_ok = False
     try:
         from docx import Document  # noqa: F401
+
         docx_ok = True
     except ImportError:
         pass

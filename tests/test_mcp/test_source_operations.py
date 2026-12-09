@@ -14,6 +14,7 @@ from pydantic import TypeAdapter, ValidationError
 from rka.mcp import server, verb_dispatch
 from rka.mcp.operation_args import ExecuteArgsUnion, QueryArgsUnion
 from rka.mcp.operations_schema import OPERATIONS_SCHEMA
+from tests.test_mcp.shared_patch import patch_shared
 
 
 def test_source_operations_are_typed_and_described() -> None:
@@ -150,7 +151,7 @@ async def test_mcp_reads_host_file_and_transports_exact_bytes(
                 },
             )
 
-    monkeypatch.setattr(server, "_client", lambda _project_id: FakeClient())
+    patch_shared(monkeypatch, "_client", lambda _project_id: FakeClient())
     result = await server.rka_register_source(
         source_kind="file",
         filepath=str(source_path),

@@ -71,7 +71,9 @@ def _paste(text: str = "exact supplied bytes", **updates) -> RegisterSourceReque
 
 
 @pytest.mark.asyncio
-async def test_registration_is_hash_verified_idempotent_and_noncanonical(db, tmp_path: Path) -> None:
+async def test_registration_is_hash_verified_idempotent_and_noncanonical(
+    db, tmp_path: Path
+) -> None:
     service = SourceService(db, project_id=PROJECT, storage_root=tmp_path / "packs")
     before = {
         table: (await db.fetchone(f"SELECT COUNT(*) AS n FROM {table}"))["n"]
@@ -227,15 +229,11 @@ async def test_file_registration_rejects_unsafe_or_unverified_inputs(db, tmp_pat
 
     with pytest.raises(FileAccessError, match="symlink"):
         await service.register(
-            RegisterSourceRequest(
-                source_kind="file", filepath=str(symlink), registered_by="pi"
-            )
+            RegisterSourceRequest(source_kind="file", filepath=str(symlink), registered_by="pi")
         )
     with pytest.raises(FileAccessError, match="maximum size"):
         await service.register(
-            RegisterSourceRequest(
-                source_kind="file", filepath=str(payload), registered_by="pi"
-            )
+            RegisterSourceRequest(source_kind="file", filepath=str(payload), registered_by="pi")
         )
     with pytest.raises(SourceRegistrationError, match="valid canonical base64"):
         await service.register(
@@ -256,7 +254,12 @@ async def test_file_registration_rejects_unsafe_or_unverified_inputs(db, tmp_pat
             )
         )
 
-    hash_service = SourceService(db, project_id=PROJECT, storage_root=tmp_path / "packs2", file_policy=FileAccessPolicy([tmp_path]))
+    hash_service = SourceService(
+        db,
+        project_id=PROJECT,
+        storage_root=tmp_path / "packs2",
+        file_policy=FileAccessPolicy([tmp_path]),
+    )
     with pytest.raises(SourceRegistrationError, match="expected_content_hash"):
         await hash_service.register(
             RegisterSourceRequest(
@@ -285,7 +288,9 @@ async def test_registration_is_project_scoped(db, tmp_path: Path) -> None:
 
 
 @pytest.mark.asyncio
-async def test_admission_requires_exact_source_revision_target_and_grounding(db, tmp_path: Path) -> None:
+async def test_admission_requires_exact_source_revision_target_and_grounding(
+    db, tmp_path: Path
+) -> None:
     service = SourceService(db, project_id=PROJECT, storage_root=tmp_path / "packs")
     first = await service.register(_paste("first"))
     second = await service.register(_paste("second", provenance={"run": 2}))
@@ -437,10 +442,13 @@ async def test_admission_rejects_damaged_managed_bytes_without_side_effects(
     assert unchanged.review_status == "pending"
     assert unchanged.disposition is None
     assert await db.fetchall("SELECT * FROM source_admissions") == []
-    assert await db.fetchall(
-        "SELECT * FROM interpretation_review_events WHERE candidate_id = ?",
-        [candidate.id],
-    ) == events_before
+    assert (
+        await db.fetchall(
+            "SELECT * FROM interpretation_review_events WHERE candidate_id = ?",
+            [candidate.id],
+        )
+        == events_before
+    )
 
 
 @pytest.mark.asyncio
@@ -449,9 +457,7 @@ async def test_registered_source_and_admission_round_trip_in_pack(db, tmp_path: 
     source = await service.register(_paste("portable exact bytes"))
     candidate = await _candidate(db, source.source.artifact_id)
     target_id = await _target_journal(db, entry_id=generate_id("journal"))
-    admission_reason = (
-        f"Reviewed {source.source.id} via {candidate.id} for {target_id}."
-    )
+    admission_reason = f"Reviewed {source.source.id} via {candidate.id} for {target_id}."
     await service.admit(
         source.source.id,
         SourceAdmissionCreate(
@@ -531,9 +537,7 @@ async def test_integrity_reports_damaged_registered_source_bytes(
 
     issues = await KnowledgePackService(db).check_integrity(PROJECT)
     issue = next(
-        item
-        for item in issues
-        if item["category"] == "registered_source_artifact_invalid"
+        item for item in issues if item["category"] == "registered_source_artifact_invalid"
     )
     assert issue["severity"] == "critical"
     assert source.source.id in issue["ids"]
@@ -570,12 +574,8 @@ async def test_pack_import_rejects_tampered_registered_source_without_side_effec
             }
         manifest = json.loads(entries["manifest.json"])
         manifest["tables"]["registered_sources"][0]["manifest_hash"] = "0" * 64
-        entries["manifest.json"] = json.dumps(
-            manifest, indent=2, sort_keys=True
-        ).encode()
-        with zipfile.ZipFile(
-            tampered_path, "w", compression=zipfile.ZIP_DEFLATED
-        ) as destination:
+        entries["manifest.json"] = json.dumps(manifest, indent=2, sort_keys=True).encode()
+        with zipfile.ZipFile(tampered_path, "w", compression=zipfile.ZIP_DEFLATED) as destination:
             for name, payload in entries.items():
                 destination.writestr(name, payload)
 
@@ -589,14 +589,8 @@ async def test_pack_import_rejects_tampered_registered_source_without_side_effec
     finally:
         Path(pack_path).unlink(missing_ok=True)
 
-    assert await db.fetchone(
-        "SELECT id FROM projects WHERE id = 'prj_tampered_source'"
-    ) is None
-    imported_storage = (
-        Path(db.db_path).resolve().parent
-        / "knowledge-packs"
-        / "prj_tampered_source"
-    )
+    assert await db.fetchone("SELECT id FROM projects WHERE id = 'prj_tampered_source'") is None
+    imported_storage = Path(db.db_path).resolve().parent / "knowledge-packs" / "prj_tampered_source"
     assert not imported_storage.exists()
 
 
@@ -643,10 +637,12 @@ async def test_project_deletion_removes_source_rows_and_managed_bytes(db) -> Non
     await projects.delete_project(project_id, confirm=True)
 
     assert not project_dir.exists()
-    assert await db.fetchall(
-        "SELECT * FROM registered_sources WHERE project_id = ?", [project_id]
-    ) == []
-    assert await db.fetchall(
-        "SELECT * FROM source_admissions WHERE project_id = ?", [project_id]
-    ) == []
+    assert (
+        await db.fetchall("SELECT * FROM registered_sources WHERE project_id = ?", [project_id])
+        == []
+    )
+    assert (
+        await db.fetchall("SELECT * FROM source_admissions WHERE project_id = ?", [project_id])
+        == []
+    )
     assert await db.fetchall("PRAGMA foreign_key_check") == []

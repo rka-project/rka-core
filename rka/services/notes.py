@@ -77,11 +77,23 @@ class NoteService(BaseService):
         # Hash validated intent, including defaults, exact text and actor. Do
         # not trim text or infer equivalence from content alone. Key ordering
         # is canonical; list ordering/null versus [] remain caller intent.
-        request_hash = hashlib.sha256(json.dumps(
-            {"version": "journal-create-v1", "project_id": self.project_id,
-             "actor": actor_val, "payload": data.model_dump(exclude={"request_id"})},
-            ensure_ascii=False, sort_keys=True, separators=(",", ":"),
-        ).encode("utf-8")).hexdigest() if data.request_id is not None else None
+        request_hash = (
+            hashlib.sha256(
+                json.dumps(
+                    {
+                        "version": "journal-create-v1",
+                        "project_id": self.project_id,
+                        "actor": actor_val,
+                        "payload": data.model_dump(exclude={"request_id"}),
+                    },
+                    ensure_ascii=False,
+                    sort_keys=True,
+                    separators=(",", ":"),
+                ).encode("utf-8")
+            ).hexdigest()
+            if data.request_id is not None
+            else None
+        )
         related_decisions = (
             None
             if data.related_decisions is None
@@ -98,7 +110,9 @@ class NoteService(BaseService):
                 previous = await self.write_receipt(data.request_id)
                 if previous is not None:
                     if previous.request_hash != request_hash:
-                        raise JournalWriteConflict("request_id already used with different creation data")
+                        raise JournalWriteConflict(
+                            "request_id already used with different creation data"
+                        )
                     return previous.entry
             await self.db.execute(
                 """INSERT INTO journal
@@ -243,11 +257,20 @@ class NoteService(BaseService):
                        (project_id, request_id, journal_id, hash_version, request_hash,
                         content_sha256, verbatim_input_sha256, actor, entry_json)
                        VALUES (?, ?, ?, 'journal-create-v1', ?, ?, ?, ?, ?)""",
-                    [self.project_id, data.request_id, entry_id, request_hash,
-                     hashlib.sha256(data.content.encode("utf-8")).hexdigest(),
-                     (hashlib.sha256(data.verbatim_input.encode("utf-8")).hexdigest()
-                      if data.verbatim_input is not None else None),
-                     actor_val, result.model_dump_json()],
+                    [
+                        self.project_id,
+                        data.request_id,
+                        entry_id,
+                        request_hash,
+                        hashlib.sha256(data.content.encode("utf-8")).hexdigest(),
+                        (
+                            hashlib.sha256(data.verbatim_input.encode("utf-8")).hexdigest()
+                            if data.verbatim_input is not None
+                            else None
+                        ),
+                        actor_val,
+                        result.model_dump_json(),
+                    ],
                 )
         return result
 
@@ -264,8 +287,10 @@ class NoteService(BaseService):
         )
         if row is None:
             return None
-        return JournalWriteReceipt(**{key: value for key, value in row.items() if key != "entry_json"},
-                                   entry=JournalEntry.model_validate_json(row["entry_json"]))
+        return JournalWriteReceipt(
+            **{key: value for key, value in row.items() if key != "entry_json"},
+            entry=JournalEntry.model_validate_json(row["entry_json"]),
+        )
 
     async def get(self, entry_id: str) -> JournalEntry | None:
         """Get a single journal entry by ID."""
@@ -340,7 +365,11 @@ class NoteService(BaseService):
         return [await self._row_to_model(row) for row in rows]
 
     async def update(
-        self, entry_id: str, data: JournalEntryUpdate, *, actor: str | None = None,
+        self,
+        entry_id: str,
+        data: JournalEntryUpdate,
+        *,
+        actor: str | None = None,
     ) -> JournalEntry:
         """Update a journal entry."""
         # Execution provenance is not asserted authorship (source), nor an
@@ -357,13 +386,9 @@ class NoteService(BaseService):
         replace_related_literature = "related_literature" in dump
         replace_related_mission = "related_mission" in dump
         if replace_related_decisions:
-            dump["related_decisions"] = self._canonical_link_ids(
-                dump["related_decisions"]
-            )
+            dump["related_decisions"] = self._canonical_link_ids(dump["related_decisions"])
         if replace_related_literature:
-            dump["related_literature"] = self._canonical_link_ids(
-                dump["related_literature"]
-            )
+            dump["related_literature"] = self._canonical_link_ids(dump["related_literature"])
 
         updates = {}
         for field, value in dump.items():
@@ -379,8 +404,7 @@ class NoteService(BaseService):
             )
             if owned is None:
                 raise NoteNotFoundError(
-                    f"journal entry {entry_id!r} not found in project "
-                    f"{self.project_id}"
+                    f"journal entry {entry_id!r} not found in project {self.project_id}"
                 )
 
             before = {field: owned.get(field) for field in updates}
@@ -403,8 +427,7 @@ class NoteService(BaseService):
             )
             if cursor.rowcount != 1:  # pragma: no cover - protected by write lock
                 raise NoteNotFoundError(
-                    f"journal entry {entry_id!r} not found in project "
-                    f"{self.project_id}"
+                    f"journal entry {entry_id!r} not found in project {self.project_id}"
                 )
 
             if replace_related_decisions:
@@ -438,8 +461,7 @@ class NoteService(BaseService):
             # Re-sync FTS on content changes; defer embedding to job queue.
             if "content" in updates or "summary" in updates:
                 row = await self.db.fetchone(
-                    "SELECT content, summary FROM journal "
-                    "WHERE id = ? AND project_id = ?",
+                    "SELECT content, summary FROM journal WHERE id = ? AND project_id = ?",
                     [entry_id, self.project_id],
                 )
                 if row:
@@ -456,10 +478,15 @@ class NoteService(BaseService):
                         )
 
             after = {field: updates[field] for field in before if field != "tags"}
-            if any(field in before and before[field] != after[field]
-                   for field in ("content", "status", "confidence", "superseded_by")):
+            if any(
+                field in before and before[field] != after[field]
+                for field in ("content", "status", "confidence", "superseded_by")
+            ):
                 from rka.services.lifecycle import invalidate_entry_dependents
-                await invalidate_entry_dependents(self.db, self.project_id, {entry_id}, updates["updated_at"])
+
+                await invalidate_entry_dependents(
+                    self.db, self.project_id, {entry_id}, updates["updated_at"]
+                )
             if tags is not None:
                 after["tags"] = sorted(await self._get_tags("journal", entry_id))
             fields = list(updates)
@@ -484,7 +511,9 @@ class NoteService(BaseService):
             return result
 
     async def correct_attribution(
-        self, entry_id: str, data: JournalAttributionCorrection,
+        self,
+        entry_id: str,
+        data: JournalAttributionCorrection,
     ) -> JournalAttributionRevision:
         # Revalidate even for internal callers using model_construct/model_copy.
         data = JournalAttributionCorrection.model_validate(data.model_dump())
@@ -503,13 +532,16 @@ class NoteService(BaseService):
             if previous is not None:
                 intent = {
                     "expected_revision": data.expected_revision,
-                    "actor": data.actor, "reason": data.reason,
+                    "actor": data.actor,
+                    "reason": data.reason,
                     "after_source": data.source,
                     "after_verbatim_input": data.verbatim_input,
                     "after_capture_mode": data.capture_mode or previous["before_capture_mode"],
                 }
                 if any(previous[key] != value for key, value in intent.items()):
-                    raise JournalAttributionConflict("request_id already used with different correction data")
+                    raise JournalAttributionConflict(
+                        "request_id already used with different correction data"
+                    )
                 return JournalAttributionRevision.model_validate(previous)
             if current["attribution_revision"] != data.expected_revision:
                 raise JournalAttributionConflict(
@@ -521,10 +553,14 @@ class NoteService(BaseService):
                 validate_capture(capture_mode, data.source, data.verbatim_input)
             except ValueError as exc:
                 raise JournalAttributionError(str(exc)) from exc
-            if (current["source"] == data.source
-                    and current["verbatim_input"] == data.verbatim_input
-                    and current["capture_mode"] == capture_mode):
-                raise JournalAttributionError("attribution correction must change source, original or capture mode")
+            if (
+                current["source"] == data.source
+                and current["verbatim_input"] == data.verbatim_input
+                and current["capture_mode"] == capture_mode
+            ):
+                raise JournalAttributionError(
+                    "attribution correction must change source, original or capture mode"
+                )
             revision = data.expected_revision + 1
             revision_id = generate_id("journal_attribution_revision")
             await self.db.execute(
@@ -534,26 +570,60 @@ class NoteService(BaseService):
                     before_verbatim_input, after_source, after_verbatim_input,
                     before_capture_mode, after_capture_mode)
                    VALUES (?, ?, ?, ?, ?, ?, ?, 'caller_asserted', ?, ?, ?, ?, ?, ?, ?)""",
-                [revision_id, self.project_id, entry_id, revision, data.expected_revision,
-                 data.request_id, data.actor, data.reason, current["source"],
-                 current["verbatim_input"], data.source, data.verbatim_input,
-                 current["capture_mode"], capture_mode],
+                [
+                    revision_id,
+                    self.project_id,
+                    entry_id,
+                    revision,
+                    data.expected_revision,
+                    data.request_id,
+                    data.actor,
+                    data.reason,
+                    current["source"],
+                    current["verbatim_input"],
+                    data.source,
+                    data.verbatim_input,
+                    current["capture_mode"],
+                    capture_mode,
+                ],
             )
             await self.db.execute(
                 """UPDATE journal SET source = ?, verbatim_input = ?,
                           attribution_revision = ?, updated_at = ?, capture_mode = ?
                    WHERE id = ? AND project_id = ?""",
-                [data.source, data.verbatim_input, revision, _now(), capture_mode, entry_id, self.project_id],
+                [
+                    data.source,
+                    data.verbatim_input,
+                    revision,
+                    _now(),
+                    capture_mode,
+                    entry_id,
+                    self.project_id,
+                ],
             )
-            await self.audit("update", "journal", entry_id, data.actor, {
-                "fields": ["source", "verbatim_input", "capture_mode", "attribution_revision"],
-                "before": {"source": current["source"], "verbatim_input": current["verbatim_input"],
-                           "capture_mode": current["capture_mode"]},
-                "after": {"source": data.source, "verbatim_input": data.verbatim_input,
-                          "capture_mode": capture_mode},
-                "actor_basis": "caller_asserted", "reason": data.reason,
-                "attribution_revision": revision, "correction_id": revision_id,
-            })
+            await self.audit(
+                "update",
+                "journal",
+                entry_id,
+                data.actor,
+                {
+                    "fields": ["source", "verbatim_input", "capture_mode", "attribution_revision"],
+                    "before": {
+                        "source": current["source"],
+                        "verbatim_input": current["verbatim_input"],
+                        "capture_mode": current["capture_mode"],
+                    },
+                    "after": {
+                        "source": data.source,
+                        "verbatim_input": data.verbatim_input,
+                        "capture_mode": capture_mode,
+                    },
+                    "actor_basis": "caller_asserted",
+                    "reason": data.reason,
+                    "attribution_revision": revision,
+                    "correction_id": revision_id,
+                },
+            )
             result = await self.db.fetchone(
                 "SELECT * FROM journal_attribution_revisions WHERE id = ? AND project_id = ?",
                 [revision_id, self.project_id],
@@ -561,15 +631,22 @@ class NoteService(BaseService):
             return JournalAttributionRevision.model_validate(result)
 
     async def attribution_history(
-        self, entry_id: str, *, after_revision: int = 0, limit: int = 50,
+        self,
+        entry_id: str,
+        *,
+        after_revision: int = 0,
+        limit: int = 50,
     ) -> list[JournalAttributionRevision]:
         if after_revision < 0 or not 1 <= limit <= 200:
             raise JournalAttributionError("after_revision must be >= 0 and limit must be 1..200")
         async with self.db.transaction(write=False):
-            if await self.db.fetchone(
-                "SELECT id FROM journal WHERE id = ? AND project_id = ?",
-                [entry_id, self.project_id],
-            ) is None:
+            if (
+                await self.db.fetchone(
+                    "SELECT id FROM journal WHERE id = ? AND project_id = ?",
+                    [entry_id, self.project_id],
+                )
+                is None
+            ):
                 raise NoteNotFoundError(f"journal entry {entry_id!r} not found")
             rows = await self.db.fetchall(
                 "SELECT * FROM journal_attribution_revisions "
@@ -663,8 +740,7 @@ class NoteService(BaseService):
             if link_updates:
                 set_clause = ", ".join(f"{k} = ?" for k in link_updates)
                 await self.db.execute(
-                    f"UPDATE journal SET {set_clause} "
-                    "WHERE id = ? AND project_id = ?",
+                    f"UPDATE journal SET {set_clause} WHERE id = ? AND project_id = ?",
                     list(link_updates.values()) + [entry_id, self.project_id],
                 )
 
@@ -702,9 +778,7 @@ class NoteService(BaseService):
                     link_type="produced",
                     source_type="mission",
                     source_ids=(
-                        [final_row["related_mission"]]
-                        if final_row.get("related_mission")
-                        else []
+                        [final_row["related_mission"]] if final_row.get("related_mission") else []
                     ),
                     created_by=source,
                 )
@@ -735,9 +809,14 @@ class NoteService(BaseService):
 
             # Keep the source mutation and its searchable projection in one
             # managed unit. The LLM call above remains outside the transaction.
-            await self._sync_fts("journal", entry_id, {
-                "content": row["content"], "summary": summary,
-            })
+            await self._sync_fts(
+                "journal",
+                entry_id,
+                {
+                    "content": row["content"],
+                    "summary": summary,
+                },
+            )
 
         return {"outcome": "updated", "summary_len": len(summary)}
 

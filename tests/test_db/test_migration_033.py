@@ -9,11 +9,7 @@ import pytest
 
 
 MIGRATION = (
-    Path(__file__).parents[2]
-    / "rka"
-    / "db"
-    / "migrations"
-    / "033_add_native_manuscript_spine.sql"
+    Path(__file__).parents[2] / "rka" / "db" / "migrations" / "033_add_native_manuscript_spine.sql"
 )
 
 
@@ -354,9 +350,7 @@ async def test_ratification_requires_exact_active_pi_decision_and_is_immutable(
                WHERE id = 'mra_valid'"""
         )
     with pytest.raises(sqlite3.IntegrityError, match="immutable"):
-        await db.execute(
-            "DELETE FROM manuscript_claim_ratifications WHERE id = 'mra_valid'"
-        )
+        await db.execute("DELETE FROM manuscript_claim_ratifications WHERE id = 'mra_valid'")
 
 
 @pytest.mark.asyncio

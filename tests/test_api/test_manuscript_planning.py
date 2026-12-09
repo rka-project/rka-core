@@ -297,24 +297,28 @@ async def test_planning_rq_promotion_route_is_guarded_and_auditable(
             "lifecycle": "selected",
             "summary": "A promotion-ready portfolio.",
             "payload": {
-                "research_questions": [{
-                    "local_key": "rq-main",
-                    "question": "When do bounded timing primitives compose?",
-                    "scope": "Two-stage workflows under bounded jitter.",
-                    "rationale": "Composition is the central uncertainty.",
-                    "evidence_entity_ids": [claim_id],
-                    "disposition": "selected",
-                }],
-                "contributions": [{
-                    "local_key": "contribution-main",
-                    "exact_wording": "We characterize bounded timing composition.",
-                    "contribution_type": "theoretical",
-                    "research_question_refs": ["rq-main"],
-                    "allowed_wording": "Characterizes the tested boundary.",
-                    "prohibited_wording": ["Guarantees universal composition."],
-                    "support_ids": [claim_id],
-                    "disposition": "selected",
-                }],
+                "research_questions": [
+                    {
+                        "local_key": "rq-main",
+                        "question": "When do bounded timing primitives compose?",
+                        "scope": "Two-stage workflows under bounded jitter.",
+                        "rationale": "Composition is the central uncertainty.",
+                        "evidence_entity_ids": [claim_id],
+                        "disposition": "selected",
+                    }
+                ],
+                "contributions": [
+                    {
+                        "local_key": "contribution-main",
+                        "exact_wording": "We characterize bounded timing composition.",
+                        "contribution_type": "theoretical",
+                        "research_question_refs": ["rq-main"],
+                        "allowed_wording": "Characterizes the tested boundary.",
+                        "prohibited_wording": ["Guarantees universal composition."],
+                        "support_ids": [claim_id],
+                        "disposition": "selected",
+                    }
+                ],
             },
             "origin": "user",
             "readiness_state": "ready",

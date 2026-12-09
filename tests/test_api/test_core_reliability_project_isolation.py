@@ -22,10 +22,13 @@ async def api_client(tmp_path: Path):
             embeddings_enabled=False,
         )
     )
-    async with app.router.lifespan_context(app), httpx.AsyncClient(
-        transport=httpx.ASGITransport(app=app, raise_app_exceptions=False),
-        base_url="http://testserver",
-    ) as client:
+    async with (
+        app.router.lifespan_context(app),
+        httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app, raise_app_exceptions=False),
+            base_url="http://testserver",
+        ) as client,
+    ):
         yield client
 
 
@@ -65,7 +68,4 @@ async def test_rest_rejects_foreign_provenance_without_partial_write(
         headers={"X-RKA-Project": "proj_default"},
     )
     assert listed.status_code == 200
-    assert all(
-        note["content"] != "REST write that must roll back."
-        for note in listed.json()
-    )
+    assert all(note["content"] != "REST write that must roll back." for note in listed.json())

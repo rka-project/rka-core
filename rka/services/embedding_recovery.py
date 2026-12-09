@@ -23,7 +23,11 @@ from rka.infra.embedding_documents import DOCUMENT_SPECS
 from rka.infra.readonly_sqlite import readonly_sqlite
 from rka.infra.runtime_lease import RuntimeLease, canonical_path
 from rka.infra.sqlite_backup import backup_sqlite_database, fsync_directory, _sha256
-from rka.services.embedding_inspection import _read_config, _inspect_snapshot, plan_embedding_recovery
+from rka.services.embedding_inspection import (
+    _read_config,
+    _inspect_snapshot,
+    plan_embedding_recovery,
+)
 from rka.services.embedding_index import reconcile_embedding_index, get_embedding_index_state
 from rka.services.embedding_jobs import EmbeddingJobs, BACKFILL_JOB_TYPES
 from rka.services.embedding_verification import iter_stored_document_checks
@@ -72,13 +76,18 @@ def _checkpoint(stage):
 
 async def _snapshot(source, identity, lease):
     async with readonly_sqlite(source, maintenance_lease=lease, timeout_seconds=60) as db:
-        return await _inspect_snapshot(db, identity, max_rows=100000, deadline=time.monotonic() + 60)
+        return await _inspect_snapshot(
+            db, identity, max_rows=100000, deadline=time.monotonic() + 60
+        )
 
 
 def _verify(intent, lease, config_path):
-    if (intent.get("version") != 1 or intent.get("database") != str(lease.path)
-            or intent.get("config_path") != str(config_path)
-            or intent.get("mode") not in {"rebuild", "rollback"}):
+    if (
+        intent.get("version") != 1
+        or intent.get("database") != str(lease.path)
+        or intent.get("config_path") != str(config_path)
+        or intent.get("mode") not in {"rebuild", "rollback"}
+    ):
         raise EmbeddingRecoveryError("recovery_identity_mismatch")
     identifier = intent.get("id", "")
     if len(identifier) != 32 or any(c not in "0123456789abcdef" for c in identifier):
@@ -86,11 +95,23 @@ def _verify(intent, lease, config_path):
     folder = lease.directory / identifier
     if folder.is_symlink() or not folder.is_dir():
         raise EmbeddingRecoveryError("recovery_backup_missing")
-    for name, key in (("database.sqlite", "database_sha256"), ("original.json", "original_sha256"), ("target.json", "target_sha256")):
+    for name, key in (
+        ("database.sqlite", "database_sha256"),
+        ("original.json", "original_sha256"),
+        ("target.json", "target_sha256"),
+    ):
         path = folder / name
-        if path.is_symlink() or not path.is_file() or path.stat().st_nlink != 1 or _sha256(path) != intent[key]:
+        if (
+            path.is_symlink()
+            or not path.is_file()
+            or path.stat().st_nlink != 1
+            or _sha256(path) != intent[key]
+        ):
             raise EmbeddingRecoveryError("recovery_backup_verification_failed")
-    if _digest(_read_config(config_path)[0]) not in {intent["original_sha256"], intent["target_sha256"]}:
+    if _digest(_read_config(config_path)[0]) not in {
+        intent["original_sha256"],
+        intent["target_sha256"],
+    }:
         raise EmbeddingRecoveryError("configuration_changed_outside_recovery")
     info = lease.path.stat()
     if [info.st_dev, info.st_ino] != intent["database_identity"]:
@@ -99,17 +120,26 @@ def _verify(intent, lease, config_path):
 
 
 async def _repair_hashes(db, target):
-    async for check in iter_stored_document_checks(db, model_name=target["model_name"], dimensions=target["dimensions"]):
+    async for check in iter_stored_document_checks(
+        db, model_name=target["model_name"], dimensions=target["dimensions"]
+    ):
         if check.status == "verified":
             continue
         spec = DOCUMENT_SPECS[check.entity_type]
         extra = " AND entity_type=?" if spec.vec_table == "vec_artifacts" else ""
-        await db.execute(f"DELETE FROM {spec.vec_table} WHERE id=? AND project_id=?{extra}",
-                         [check.entity_id, check.project_id, *([check.entity_type] if extra else [])])
-        await db.execute("DELETE FROM embedding_metadata WHERE entity_type=? AND entity_id=? AND project_id=?",
-                         [check.entity_type, check.entity_id, check.project_id])
+        await db.execute(
+            f"DELETE FROM {spec.vec_table} WHERE id=? AND project_id=?{extra}",
+            [check.entity_id, check.project_id, *([check.entity_type] if extra else [])],
+        )
+        await db.execute(
+            "DELETE FROM embedding_metadata WHERE entity_type=? AND entity_id=? AND project_id=?",
+            [check.entity_type, check.entity_id, check.project_id],
+        )
         if check.entity_type == "claim":
-            await db.execute("UPDATE claims SET embedding_pending=1 WHERE id=? AND project_id=?", [check.entity_id, check.project_id])
+            await db.execute(
+                "UPDATE claims SET embedding_pending=1 WHERE id=? AND project_id=?",
+                [check.entity_id, check.project_id],
+            )
 
 
 async def _transition(intent, lease, folder):
@@ -127,16 +157,23 @@ async def _transition(intent, lease, folder):
             prior = await db.fetchone("SELECT value FROM kv_store WHERE key=?", [key])
             if prior:
                 state = await get_embedding_index_state(db)
-                if (not state or state.generation != int(prior["value"])
-                        or state.space_signature != target["space_signature"]):
+                if (
+                    not state
+                    or state.generation != int(prior["value"])
+                    or state.space_signature != target["space_signature"]
+                ):
                     raise EmbeddingRecoveryError("generation_changed_outside_recovery")
             else:
                 current = await get_embedding_index_state(db)
                 if (current.generation if current else None) != intent["source_generation"]:
                     raise EmbeddingRecoveryError("generation_changed_outside_recovery")
                 result = await reconcile_embedding_index(
-                    db, space_signature=target["space_signature"], model_name=target["model_name"], dim=target["dimensions"],
-                    allow_legacy_adoption=target["legacy_adoption_safe"], maintenance_lease=lease,
+                    db,
+                    space_signature=target["space_signature"],
+                    model_name=target["model_name"],
+                    dim=target["dimensions"],
+                    allow_legacy_adoption=target["legacy_adoption_safe"],
+                    maintenance_lease=lease,
                     force_rebuild=intent["action"] in {"offline_rebuild", "rebuild_space"},
                 )
                 state = result.state
@@ -145,11 +182,20 @@ async def _transition(intent, lease, folder):
                 if intent["action"] != "none":
                     # Exclusion proves no live owners. Retain prior job history,
                     # but revoke stale same-generation scope/lease before enqueue.
-                    await db.execute("UPDATE jobs SET status='failed', lease_until=NULL, worker_id=NULL, lease_token=NULL, last_error='offline_recovery_replaced_job' WHERE job_type IN (?,?) AND status IN ('pending','running')", list(BACKFILL_JOB_TYPES))
-                    identity = SimpleNamespace(index_generation=state.generation, space_signature=state.space_signature,
-                                               model_name=state.model_name, dim=state.dimensions)
+                    await db.execute(
+                        "UPDATE jobs SET status='failed', lease_until=NULL, worker_id=NULL, lease_token=NULL, last_error='offline_recovery_replaced_job' WHERE job_type IN (?,?) AND status IN ('pending','running')",
+                        list(BACKFILL_JOB_TYPES),
+                    )
+                    identity = SimpleNamespace(
+                        index_generation=state.generation,
+                        space_signature=state.space_signature,
+                        model_name=state.model_name,
+                        dim=state.dimensions,
+                    )
                     await EmbeddingJobs(db).request(identity, check_hashes=True)
-                await db.execute("INSERT INTO kv_store (key, value) VALUES (?,?)", [key, str(state.generation)])
+                await db.execute(
+                    "INSERT INTO kv_store (key, value) VALUES (?,?)", [key, str(state.generation)]
+                )
                 _checkpoint("before_database_commit")
         _checkpoint("after_database_commit")
         return state.generation, target_raw
@@ -160,7 +206,9 @@ async def _transition(intent, lease, folder):
 def _rollback(folder, source):
     # SQLite's backup API restores into the same inode and handles WAL safely.
     # Never rename a DB over live sidecars or delete a user's recovery copy.
-    with closing(sqlite3.connect((folder / "database.sqlite").as_uri() + "?mode=ro", uri=True)) as backup:
+    with closing(
+        sqlite3.connect((folder / "database.sqlite").as_uri() + "?mode=ro", uri=True)
+    ) as backup:
         backup.execute("PRAGMA query_only=ON")
         with closing(sqlite3.connect(source)) as destination:
             backup.backup(destination)
@@ -168,8 +216,14 @@ def _rollback(folder, source):
                 raise EmbeddingRecoveryError("rollback_integrity_failed")
 
 
-async def recover_embedding_index(*, data_dir: Path, db_path: Path | None = None,
-                                  target_config: Path | None = None, operation="rebuild", peers_stopped=False):
+async def recover_embedding_index(
+    *,
+    data_dir: Path,
+    db_path: Path | None = None,
+    target_config: Path | None = None,
+    operation="rebuild",
+    peers_stopped=False,
+):
     """Explicit operator stop is mandatory; never stop/kill services ourselves."""
     if not peers_stopped:
         raise EmbeddingRecoveryError("operator_must_confirm_all_peers_stopped")
@@ -181,12 +235,17 @@ async def recover_embedding_index(*, data_dir: Path, db_path: Path | None = None
         raise EmbeddingRecoveryError("database_missing_initialize_core_first")
     # Lock both namespaces: standalone config saves also participate. Fail-fast
     # acquisition avoids deadlock with normal DB -> config-save entrypoints.
-    with RuntimeLease(config_path, maintenance=True) as config_lease, RuntimeLease(source, maintenance=True) as lease:
+    with (
+        RuntimeLease(config_path, maintenance=True) as config_lease,
+        RuntimeLease(source, maintenance=True) as lease,
+    ):
         if operation == "rebuild":
             if lease.intent_path.exists():
                 raise EmbeddingRecoveryError("unfinished_recovery_use_resume_or_rollback")
             original, identity = _read_config(config_path)
-            target_raw, target = _read_config(target_config) if target_config else (original, identity)
+            target_raw, target = (
+                _read_config(target_config) if target_config else (original, identity)
+            )
             report = await _snapshot(source, identity, lease)
             plan = plan_embedding_recovery(report, target)
             if plan["action"] in {"blocked", "resolve_source_errors"}:
@@ -194,19 +253,33 @@ async def recover_embedding_index(*, data_dir: Path, db_path: Path | None = None
             identifier = uuid.uuid4().hex
             folder = lease.directory / identifier
             folder.mkdir(mode=0o700)
-            result = backup_sqlite_database(source, folder / "database.sqlite", maintenance_lease=lease)
+            result = backup_sqlite_database(
+                source, folder / "database.sqlite", maintenance_lease=lease
+            )
             if result.foreign_key_violations:
                 raise EmbeddingRecoveryError("backup_has_foreign_key_violations")
             _atomic(folder / "original.json", original)
             _atomic(folder / "target.json", target_raw)
-            if _read_config(config_path)[0] != original or (target_config and _read_config(target_config)[0] != target_raw):
+            if _read_config(config_path)[0] != original or (
+                target_config and _read_config(target_config)[0] != target_raw
+            ):
                 raise EmbeddingRecoveryError("config_changed_during_backup")
             info = source.stat()
-            intent = {"version": 1, "id": identifier, "mode": "rebuild", "database": str(source),
-                      "database_identity": [info.st_dev, info.st_ino], "config_path": str(config_path),
-                      "database_sha256": result.sha256, "original_sha256": _digest(original),
-                      "target_sha256": _digest(target_raw), "action": plan["action"],
-                      "source_generation": report["generation"]["generation"] if report["generation"] else None}
+            intent = {
+                "version": 1,
+                "id": identifier,
+                "mode": "rebuild",
+                "database": str(source),
+                "database_identity": [info.st_dev, info.st_ino],
+                "config_path": str(config_path),
+                "database_sha256": result.sha256,
+                "original_sha256": _digest(original),
+                "target_sha256": _digest(target_raw),
+                "action": plan["action"],
+                "source_generation": report["generation"]["generation"]
+                if report["generation"]
+                else None,
+            }
             _json_write(folder / "manifest.json", intent)
             _json_write(lease.intent_path, intent)
             _json_write(config_lease.intent_path, {"database": str(source)})
@@ -228,10 +301,20 @@ async def recover_embedding_index(*, data_dir: Path, db_path: Path | None = None
             generation, target_raw = await _transition(intent, lease, folder)
             _atomic(config_path, target_raw)
             _checkpoint("after_config_publish")
-            result = {"status": "prepared", "generation": generation,
-                      "backfill": "not_needed" if intent["action"] == "none" else "queued",
-                      "next_step": "restart_core_services_for_durable_backfill"}
-        result.update({"version": 1, "scope": "global", "recovery_id": intent["id"], "backup_directory": str(folder)})
+            result = {
+                "status": "prepared",
+                "generation": generation,
+                "backfill": "not_needed" if intent["action"] == "none" else "queued",
+                "next_step": "restart_core_services_for_durable_backfill",
+            }
+        result.update(
+            {
+                "version": 1,
+                "scope": "global",
+                "recovery_id": intent["id"],
+                "backup_directory": str(folder),
+            }
+        )
         _json_write(folder / "result.json", result)
         config_lease.intent_path.unlink()
         fsync_directory(config_lease.directory)

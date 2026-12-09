@@ -9,7 +9,6 @@ from rka.infra.database import Database
 from rka.models.calibration import CalibrationOutcomeCreate
 from rka.services.calibration import (
     CalibrationService,
-    MIN_SAMPLES_FOR_METRICS,
     brier_score,
     ece,
 )
@@ -65,7 +64,7 @@ class TestECE:
         outcomes = [1.0, 0.0, 0.0, 0.0, 1.0, 1.0, 1.0, 1.0, 1.0, 0.0]
         e, breakdown = ece(forecasts, outcomes)
         assert len(breakdown) == 2
-        assert e == pytest.approx(0.4 * 0.2 + 0.6 * (5/6 - 0.75))
+        assert e == pytest.approx(0.4 * 0.2 + 0.6 * (5 / 6 - 0.75))
 
     def test_empty_bins_excluded(self):
         # All 8 forecasts cluster at 0.55 → only one populated bin.
@@ -104,7 +103,9 @@ async def cal_svc_with_decision(db: Database):
     return svc, "dec_cal"
 
 
-async def _seed_recommended_option(db: Database, decision_id: str, opt_id: str, confidence: float) -> None:
+async def _seed_recommended_option(
+    db: Database, decision_id: str, opt_id: str, confidence: float
+) -> None:
     """Insert a decision_options row + flip decisions.recommended_option_id."""
     await db.execute(
         """INSERT INTO decision_options
@@ -138,7 +139,9 @@ class TestRecordAndList:
     async def test_list_for_decision_returns_both_outcomes(self, cal_svc_with_decision):
         svc, dec_id = cal_svc_with_decision
         await svc.record(dec_id, CalibrationOutcomeCreate(outcome="succeeded"))
-        await svc.record(dec_id, CalibrationOutcomeCreate(outcome="failed", outcome_details="reverted"))
+        await svc.record(
+            dec_id, CalibrationOutcomeCreate(outcome="failed", outcome_details="reverted")
+        )
         rows = await svc.list_for_decision(dec_id)
         assert len(rows) == 2
         # Tied recorded_at within sub-millisecond inserts can flip the
@@ -278,8 +281,15 @@ async def _seed_decision_with_options(
                        '["p1","p2","p3"]', '["c1","c2","c3"]', '[]',
                        'moderate', ?, 'moderate', '["u1"]', 'M', 'reversible',
                        ?, ?, ?)""",
-            [opt_id, decision_id, f"opt_{i}", float(spec["confidence"]),
-             i, is_recommended, dominator],
+            [
+                opt_id,
+                decision_id,
+                f"opt_{i}",
+                float(spec["confidence"]),
+                i,
+                is_recommended,
+                dominator,
+            ],
         )
     await db.execute(
         "UPDATE decisions SET recommended_option_id = ? WHERE id = ?",
@@ -289,9 +299,9 @@ async def _seed_decision_with_options(
     return option_ids
 
 
-async def _record_pi_selection(db, decision_id: str,
-                               selected_option_id: str | None,
-                               override_rationale: str | None) -> None:
+async def _record_pi_selection(
+    db, decision_id: str, selected_option_id: str | None, override_rationale: str | None
+) -> None:
     await db.execute(
         """UPDATE decisions
            SET pi_selected_option_id = ?, pi_override_rationale = ?
@@ -306,9 +316,9 @@ class TestOverrideRateMetrics:
     async def test_exact_match_contributes_zero(self, db):
         svc = CalibrationService(db, project_id="proj_default")
         option_ids = await _seed_decision_with_options(
-            db, "dec_exact",
-            [{"confidence": 0.8, "dominated": False},
-             {"confidence": 0.6, "dominated": False}],
+            db,
+            "dec_exact",
+            [{"confidence": 0.8, "dominated": False}, {"confidence": 0.6, "dominated": False}],
             recommended_idx=0,
         )
         await _record_pi_selection(db, "dec_exact", option_ids[0], None)
@@ -322,9 +332,12 @@ class TestOverrideRateMetrics:
     async def test_different_survivor_counts_override_and_near_miss(self, db):
         svc = CalibrationService(db, project_id="proj_default")
         option_ids = await _seed_decision_with_options(
-            db, "dec_alt",
-            [{"confidence": 0.8, "dominated": False},
-             {"confidence": 0.7, "dominated": False}],  # other survivor
+            db,
+            "dec_alt",
+            [
+                {"confidence": 0.8, "dominated": False},
+                {"confidence": 0.7, "dominated": False},
+            ],  # other survivor
             recommended_idx=0,
         )
         await _record_pi_selection(db, "dec_alt", option_ids[1], None)
@@ -338,7 +351,8 @@ class TestOverrideRateMetrics:
     async def test_escape_hatch_defer_counts_override_not_near_miss(self, db):
         svc = CalibrationService(db, project_id="proj_default")
         await _seed_decision_with_options(
-            db, "dec_defer",
+            db,
+            "dec_defer",
             [{"confidence": 0.8, "dominated": False}],
             recommended_idx=0,
         )
@@ -352,10 +366,13 @@ class TestOverrideRateMetrics:
     @pytest.mark.asyncio
     async def test_escape_hatch_all_four_rationale_forms(self, db):
         svc = CalibrationService(db, project_id="proj_default")
-        for idx, rationale in enumerate(["defer", "reframe", "reject_all", "custom:not-a-real-option"]):
+        for idx, rationale in enumerate(
+            ["defer", "reframe", "reject_all", "custom:not-a-real-option"]
+        ):
             dec_id = f"dec_esc_{idx}"
             await _seed_decision_with_options(
-                db, dec_id,
+                db,
+                dec_id,
                 [{"confidence": 0.7, "dominated": False}],
                 recommended_idx=0,
             )
@@ -392,9 +409,12 @@ class TestOverrideRateMetrics:
         somehow selected, it counts in override_rate but NOT near_miss_rate."""
         svc = CalibrationService(db, project_id="proj_default")
         option_ids = await _seed_decision_with_options(
-            db, "dec_dom",
-            [{"confidence": 0.8, "dominated": False},
-             {"confidence": 0.5, "dominated": True}],  # dominated survivor
+            db,
+            "dec_dom",
+            [
+                {"confidence": 0.8, "dominated": False},
+                {"confidence": 0.5, "dominated": True},
+            ],  # dominated survivor
             recommended_idx=0,
         )
         await _record_pi_selection(db, "dec_dom", option_ids[1], None)
@@ -408,7 +428,8 @@ class TestOverrideRateMetrics:
         """Decision has recommended option but PI hasn't selected yet — out of denominator."""
         svc = CalibrationService(db, project_id="proj_default")
         await _seed_decision_with_options(
-            db, "dec_pending",
+            db,
+            "dec_pending",
             [{"confidence": 0.7, "dominated": False}],
             recommended_idx=0,
         )
@@ -424,9 +445,9 @@ class TestOverrideRateMetrics:
         for i in range(2):
             dec_id = f"dec_ex_{i}"
             opts = await _seed_decision_with_options(
-                db, dec_id,
-                [{"confidence": 0.8, "dominated": False},
-                 {"confidence": 0.6, "dominated": False}],
+                db,
+                dec_id,
+                [{"confidence": 0.8, "dominated": False}, {"confidence": 0.6, "dominated": False}],
                 recommended_idx=0,
             )
             await _record_pi_selection(db, dec_id, opts[0], None)
@@ -434,9 +455,9 @@ class TestOverrideRateMetrics:
         for i in range(2):
             dec_id = f"dec_alt_{i}"
             opts = await _seed_decision_with_options(
-                db, dec_id,
-                [{"confidence": 0.8, "dominated": False},
-                 {"confidence": 0.7, "dominated": False}],
+                db,
+                dec_id,
+                [{"confidence": 0.8, "dominated": False}, {"confidence": 0.7, "dominated": False}],
                 recommended_idx=0,
             )
             await _record_pi_selection(db, dec_id, opts[1], None)
@@ -444,7 +465,9 @@ class TestOverrideRateMetrics:
         for idx, rat in enumerate(["defer", "reframe", "reject_all", "custom:foo"]):
             dec_id = f"dec_esc_{idx}"
             await _seed_decision_with_options(
-                db, dec_id, [{"confidence": 0.7, "dominated": False}],
+                db,
+                dec_id,
+                [{"confidence": 0.7, "dominated": False}],
                 recommended_idx=0,
             )
             await _record_pi_selection(db, dec_id, None, rat)
@@ -476,9 +499,9 @@ class TestOverrideRateMetrics:
         """compute_metrics (the public method) exposes the four new fields."""
         svc = CalibrationService(db, project_id="proj_default")
         opts = await _seed_decision_with_options(
-            db, "dec_integrated",
-            [{"confidence": 0.9, "dominated": False},
-             {"confidence": 0.6, "dominated": False}],
+            db,
+            "dec_integrated",
+            [{"confidence": 0.9, "dominated": False}, {"confidence": 0.6, "dominated": False}],
             recommended_idx=0,
         )
         await _record_pi_selection(db, "dec_integrated", opts[1], None)
@@ -495,7 +518,8 @@ class TestOverrideRateMetrics:
         for i in range(5):
             dec_id = f"dec_many_{i}"
             opts = await _seed_decision_with_options(
-                db, dec_id,
+                db,
+                dec_id,
                 [{"confidence": 0.8, "dominated": False}],
                 recommended_idx=0,
             )

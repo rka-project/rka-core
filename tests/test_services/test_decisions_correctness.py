@@ -20,7 +20,6 @@ from __future__ import annotations
 
 import asyncio
 
-import pytest
 import pytest_asyncio
 
 from rka.infra.database import Database
@@ -101,10 +100,12 @@ class TestSupersedeLIKEFalsePositive:
         # Journal entry referencing ONLY decision B (not A). B's ID contains
         # A's ID as a substring; the buggy LIKE pattern would match this
         # entry when superseding A.
-        entry = await note_svc.create(JournalEntryCreate(
-            content="references B only",
-            related_decisions=[dec_b_id],
-        ))
+        entry = await note_svc.create(
+            JournalEntryCreate(
+                content="references B only",
+                related_decisions=[dec_b_id],
+            )
+        )
 
         # Seed a claim derived from the journal entry. Pre-fix, supersede(A)
         # would mark this claim stale via the LIKE false positive.
@@ -145,12 +146,19 @@ class TestSupersedeLIKEFalsePositive:
         dec_svc = DecisionService(project_db, project_id=PROJECT_ID)
         note_svc = NoteService(project_db, project_id=PROJECT_ID)
 
-        old = await dec_svc.create(DecisionCreate(
-            question="old", phase="design", decided_by="executor",
-        ))
-        entry = await note_svc.create(JournalEntryCreate(
-            content="references old", related_decisions=[old.id],
-        ))
+        old = await dec_svc.create(
+            DecisionCreate(
+                question="old",
+                phase="design",
+                decided_by="executor",
+            )
+        )
+        entry = await note_svc.create(
+            JournalEntryCreate(
+                content="references old",
+                related_decisions=[old.id],
+            )
+        )
         await project_db.execute(
             """INSERT INTO claims (id, source_entry_id, claim_type, content, project_id, stale)
                VALUES ('clm_test_match', ?, 'observation', 't', ?, 0)""",
@@ -184,14 +192,19 @@ class TestRecordPISelectionUpdatedAt:
         dec_svc = DecisionService(project_db, project_id=PROJECT_ID)
         opt_svc = DecisionOptionsService(project_db, project_id=PROJECT_ID)
 
-        rec = await dec_svc.create(DecisionCreate(
-            question="t", phase="design", decided_by="executor",
-        ))
+        rec = await dec_svc.create(
+            DecisionCreate(
+                question="t",
+                phase="design",
+                decided_by="executor",
+            )
+        )
         before_updated = (await dec_svc.get(rec.id)).updated_at
         await asyncio.sleep(1.05)
 
         await opt_svc.record_pi_selection(
-            rec.id, selected_option_id=None,
+            rec.id,
+            selected_option_id=None,
             override_rationale="custom: test ratification",
         )
 
@@ -220,14 +233,16 @@ class TestSupersedeScopeVersionUpdatedAt:
     verifies the SQL change happened.
     """
 
-    async def test_supersede_scope_version_update_includes_updated_at(
-        self, project_db: Database
-    ):
+    async def test_supersede_scope_version_update_includes_updated_at(self, project_db: Database):
         dec_svc = DecisionService(project_db, project_id=PROJECT_ID)
 
-        old = await dec_svc.create(DecisionCreate(
-            question="old", phase="design", decided_by="executor",
-        ))
+        old = await dec_svc.create(
+            DecisionCreate(
+                question="old",
+                phase="design",
+                decided_by="executor",
+            )
+        )
         await asyncio.sleep(1.05)
 
         new = await dec_svc.supersede_decision(
@@ -264,9 +279,13 @@ class TestRecommendedOptionUpdatedAt:
         dec_svc = DecisionService(project_db, project_id=PROJECT_ID)
         opt_svc = DecisionOptionsService(project_db, project_id=PROJECT_ID)
 
-        rec = await dec_svc.create(DecisionCreate(
-            question="t", phase="design", decided_by="executor",
-        ))
+        rec = await dec_svc.create(
+            DecisionCreate(
+                question="t",
+                phase="design",
+                decided_by="executor",
+            )
+        )
         opt = await opt_svc.create(rec.id, _option(label="Option X"))
 
         before_updated = (await dec_svc.get(rec.id)).updated_at
@@ -292,9 +311,13 @@ class TestDecisionUpdateRationaleAnchor:
 
     async def test_rationale_persists_and_advances_updated_at(self, project_db: Database):
         dec_svc = DecisionService(project_db, project_id=PROJECT_ID)
-        rec = await dec_svc.create(DecisionCreate(
-            question="anchor test", phase="design", decided_by="executor",
-        ))
+        rec = await dec_svc.create(
+            DecisionCreate(
+                question="anchor test",
+                phase="design",
+                decided_by="executor",
+            )
+        )
         before_updated = (await dec_svc.get(rec.id)).updated_at
         await asyncio.sleep(1.05)
 

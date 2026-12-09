@@ -119,7 +119,10 @@ class OllamaBackend:
         self.resource_limits.plan([text])
 
     async def embed_batch(
-        self, texts: list[str], *, is_query: bool = False  # noqa: ARG002
+        self,
+        texts: list[str],
+        *,
+        is_query: bool = False,  # noqa: ARG002
     ) -> list[list[float]]:
         if not texts:
             return []

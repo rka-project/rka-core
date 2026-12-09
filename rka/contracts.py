@@ -88,12 +88,11 @@ AGENTIC_MCP_OPERATIONS: frozenset[str] = frozenset(
 CORE_LEGACY_MCP_OPERATIONS: frozenset[str] = frozenset({"reset_session"})
 
 
-# The public transport is seven tools by default (including two package-only
+# The public transport is five tools by default (including two package-only
 # skill reads). Typed-operation ownership is
 # classified separately because rka_query/rka_execute multiplex many branches.
+# rka_load_tools and rka_help were removed in Core 3.1 (ADR 0019).
 MCP_TRANSPORT_TOOLS: tuple[str, ...] = (
-    "rka_load_tools",
-    "rka_help",
     "rka_query",
     "rka_describe",
     "rka_execute",

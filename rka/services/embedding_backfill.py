@@ -373,7 +373,9 @@ async def stored_metadata_hashes_match(
     from rka.services.embedding_verification import iter_stored_document_checks
 
     async for check in iter_stored_document_checks(
-        db, model_name=model_name, dimensions=dimensions,
+        db,
+        model_name=model_name,
+        dimensions=dimensions,
     ):
         if check.status != "verified":
             return False
@@ -418,24 +420,35 @@ class _RowErrors:
 class BackfillService:
     """Iterates one or more entity types and (re-)embeds them.
 
-      - `run_backfill(status, progress_callback=None, entity_types=None)`
-        is async. With `entity_types=None` it processes all seven known
-        types in stable order (claim → journal → decision → literature
-        → mission → artifact → figure).
-      - Default `batch_size = 8` (v2.4.1: lowered from 32 so local
-        8B-class embedding backends don't time out on a single batch).
-      - Per-row write failures get logged + the row is left "pending"
-        for a later run.
-      - Per-type embed_batch failures are recorded as the type's error
-        but the loop continues to the next type (v2.5.5: isolated
-        failure). The final state is "failed" if any type errored,
-        "complete" otherwise.
+    - `run_backfill(status, progress_callback=None, entity_types=None)`
+      is async. With `entity_types=None` it processes all seven known
+      types in stable order (claim → journal → decision → literature
+      → mission → artifact → figure).
+    - Default `batch_size = 8` (v2.4.1: lowered from 32 so local
+      8B-class embedding backends don't time out on a single batch).
+    - Per-row write failures get logged + the row is left "pending"
+      for a later run.
+    - Per-type embed_batch failures are recorded as the type's error
+      but the loop continues to the next type (v2.5.5: isolated
+      failure). The final state is "failed" if any type errored,
+      "complete" otherwise.
     """
 
-    def __init__(self, *, db: Any, embeddings: Any, batch_size: int = 8,
-                 project_id: str | None = None, force: bool = False,
-                 check_hashes: bool = False) -> None:
-        if isinstance(batch_size, bool) or not isinstance(batch_size, int) or not 1 <= batch_size <= 128:
+    def __init__(
+        self,
+        *,
+        db: Any,
+        embeddings: Any,
+        batch_size: int = 8,
+        project_id: str | None = None,
+        force: bool = False,
+        check_hashes: bool = False,
+    ) -> None:
+        if (
+            isinstance(batch_size, bool)
+            or not isinstance(batch_size, int)
+            or not 1 <= batch_size <= 128
+        ):
             raise ValueError("batch_size must be an integer between 1 and 128")
         self._db = db
         self._embeddings = embeddings
@@ -448,7 +461,9 @@ class BackfillService:
             # Conservative fetch cap ensures even maximum-sized accepted inputs
             # fit the logical call when an operator tightens resource budgets.
             self._batch_size = min(
-                batch_size, limits.max_batch_inputs, limits.max_call_inputs,
+                batch_size,
+                limits.max_batch_inputs,
+                limits.max_call_inputs,
                 limits.max_batch_bytes // limits.max_input_bytes,
                 limits.max_padding_bytes // limits.max_input_bytes,
                 limits.max_call_bytes // limits.max_input_bytes,
@@ -523,9 +538,7 @@ class BackfillService:
                 await self._backfill_one_type(cfg, status, progress_callback)
             except _BackfillBatchError as exc:
                 type_errors.append(f"{et}: {exc.detail}")
-                logger.warning(
-                    "backfill %s batch failed: %s", et, exc.detail
-                )
+                logger.warning("backfill %s batch failed: %s", et, exc.detail)
 
         # Step 3: terminal state.
         if type_errors:
@@ -534,10 +547,7 @@ class BackfillService:
                 # v2.4 single-type error format: "batch embed failed (...)".
                 status.error = f"batch embed failed: {type_errors[0]}"
             else:
-                status.error = (
-                    "batch embed failed across multiple types: "
-                    + "; ".join(type_errors)
-                )
+                status.error = "batch embed failed across multiple types: " + "; ".join(type_errors)
         else:
             status.state = "complete"
 
@@ -550,7 +560,7 @@ class BackfillService:
                 return cfg.pending_count_sql, [model, dim]
             return cfg.pending_cursor_sql, [model, dim, last_id, self._batch_size]
         # Identifiers are fixed service configs; every request value is bound.
-        sql = f"""SELECT {'COUNT(*) AS n' if last_id is None else 's.*'}
+        sql = f"""SELECT {"COUNT(*) AS n" if last_id is None else "s.*"}
             FROM {cfg.source_table} s
             WHERE (? IS NULL OR s.project_id = ?)
               AND (? OR NOT EXISTS (
@@ -558,7 +568,14 @@ class BackfillService:
                 WHERE m.project_id=s.project_id AND m.entity_type=?
                   AND m.entity_id=s.{cfg.id_column} AND m.model_name=? AND m.dimensions=?
               ))"""
-        params = [self._project_id, self._project_id, self._force or self._check_hashes, cfg.entity_type, model, dim]
+        params = [
+            self._project_id,
+            self._project_id,
+            self._force or self._check_hashes,
+            cfg.entity_type,
+            model,
+            dim,
+        ]
         if last_id is not None:
             sql += f" AND s.{cfg.id_column}>? ORDER BY s.{cfg.id_column} LIMIT ?"
             params.extend([last_id, self._batch_size])
@@ -566,7 +583,9 @@ class BackfillService:
 
     async def _needs_hash_repair(self, cfg, row, text):
         return await self._embeddings.needs_reembed(
-            cfg.entity_type, row[cfg.id_column], text,
+            cfg.entity_type,
+            row[cfg.id_column],
+            text,
             project_id=row.get("project_id") or "proj_default",
         )
 
@@ -574,6 +593,7 @@ class BackfillService:
         # Legacy CLI checked content hashes as well as model/dimension. Keep
         # that behavior without loading the corpus or calling the provider.
         from rka.services.job_execution import assert_job_write
+
         count, last_id = 0, ""
         while True:
             await assert_job_write(self._db)
@@ -622,7 +642,11 @@ class BackfillService:
                     row_errors.record(r.get(cfg.id_column), exc)
                     continue
                 if text:
-                    if self._check_hashes and not self._force and not await self._needs_hash_repair(cfg, r, text):
+                    if (
+                        self._check_hashes
+                        and not self._force
+                        and not await self._needs_hash_repair(cfg, r, text)
+                    ):
                         continue
                     validate = getattr(self._embeddings, "validate_document", None)
                     if validate is not None:
@@ -643,14 +667,12 @@ class BackfillService:
             # loop catches and continues to the next type).
             try:
                 from rka.services.job_execution import assert_job_write
+
                 await assert_job_write(self._db)
-                vectors = await self._embeddings.embed_batch(
-                    [t for _, t in work], is_query=False
-                )
+                vectors = await self._embeddings.embed_batch([t for _, t in work], is_query=False)
             except Exception as exc:  # noqa: BLE001
                 raise _BackfillBatchError(
-                    f"(cursor at {last_id}): "
-                    f"{type(exc).__name__}: {exc!s}"
+                    f"(cursor at {last_id}): {type(exc).__name__}: {exc!s}"
                 ) from exc
             if len(vectors) != len(work):
                 raise _BackfillBatchError(
@@ -687,14 +709,20 @@ class BackfillService:
                     if vec_available:
                         vec_blob = struct.pack(f"{len(vec)}f", *vec)
                         async with self._db.transaction():
-                            from rka.services.job_execution import assert_job_write, EmbeddingSourceChanged
+                            from rka.services.job_execution import (
+                                assert_job_write,
+                                EmbeddingSourceChanged,
+                            )
+
                             await assert_job_write(self._db)
                             current_row = await self._db.fetchone(
                                 f"SELECT * FROM {cfg.source_table} WHERE {cfg.id_column}=? AND project_id IS ?",
                                 [entity_id, row.get("project_id")],
                             )
                             if current_row is None or cfg.compose_text(current_row) != text:
-                                raise EmbeddingSourceChanged("embedding source changed during inference; retry required")
+                                raise EmbeddingSourceChanged(
+                                    "embedding source changed during inference; retry required"
+                                )
                             generation_guard = getattr(
                                 self._embeddings,
                                 "assert_current_generation",
@@ -751,9 +779,7 @@ class BackfillService:
                             # embedding_pending = 0`). It MUST only run when
                             # a vector was actually stored.
                             if cfg.post_embed_sql:
-                                await self._db.execute(
-                                    cfg.post_embed_sql, [entity_id]
-                                )
+                                await self._db.execute(cfg.post_embed_sql, [entity_id])
                         status.processed += 1
                     # else: no vector written (sqlite-vec unavailable). Leave the
                     # entity's pending signal intact and do NOT count it as
@@ -769,9 +795,7 @@ class BackfillService:
             raise _BackfillBatchError(f"vector writes failed: {row_errors.summary()}")
 
 
-async def _emit_progress(
-    cb: ProgressCallback | None, status: JobStatus
-) -> None:
+async def _emit_progress(cb: ProgressCallback | None, status: JobStatus) -> None:
     if cb is None:
         return
     await _maybe_await(cb(status))

@@ -472,9 +472,7 @@ class InterpretationService(BaseService):
     ) -> None:
         """Resolve one observation interpretation as a reviewed claim relation."""
         if row["source_type"] != "experiment_observation":
-            raise ValueError(
-                "classify_evidence requires an experiment_observation source"
-            )
+            raise ValueError("classify_evidence requires an experiment_observation source")
         claim_id = data.target_entity_id or ""
         await self._require_entity("claims", claim_id)
         active = await self.db.fetchone(
@@ -483,9 +481,7 @@ class InterpretationService(BaseService):
             [row["id"], self.project_id],
         )
         if active is not None:
-            raise InterpretationConflictError(
-                "candidate already has a claim evidence relation"
-            )
+            raise InterpretationConflictError("candidate already has a claim evidence relation")
 
         relation_id = generate_id("claim_evidence_relation")
         await self.db.execute(
@@ -661,9 +657,7 @@ class InterpretationService(BaseService):
         """Reject journal offsets that cannot identify a real source span."""
         if data.source_type == "experiment_observation":
             if data.locator_kind != "record" or data.locator_value != "full_record":
-                raise ValueError(
-                    "experiment_observation candidates require record: full_record"
-                )
+                raise ValueError("experiment_observation candidates require record: full_record")
             return
         if data.source_type != "journal" or data.locator_kind != "text_offset":
             return

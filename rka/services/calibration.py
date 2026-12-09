@@ -101,12 +101,14 @@ def ece(
         bin_confidence = sum(forecasts[i] for i in in_bin) / bin_n
         gap = abs(bin_accuracy - bin_confidence)
         ece_sum += (bin_n / n) * gap
-        bin_breakdown.append(CalibrationBin(
-            bin_range=(lo, hi),
-            n=bin_n,
-            accuracy=bin_accuracy,
-            mean_confidence=bin_confidence,
-        ))
+        bin_breakdown.append(
+            CalibrationBin(
+                bin_range=(lo, hi),
+                n=bin_n,
+                accuracy=bin_accuracy,
+                mean_confidence=bin_confidence,
+            )
+        )
     return ece_sum, bin_breakdown
 
 
@@ -130,7 +132,9 @@ class CalibrationService(BaseService):
         )
 
     async def record(
-        self, decision_id: str, data: CalibrationOutcomeCreate,
+        self,
+        decision_id: str,
+        data: CalibrationOutcomeCreate,
     ) -> CalibrationOutcome:
         async with self.db.transaction():
             await self._require_link_entity("decision", decision_id, project_id=self.project_id)
@@ -180,6 +184,7 @@ class CalibrationService(BaseService):
         try:
             metrics = await self.compute_metrics()
             from rka.services.hook_dispatcher import HookDispatcher
+
             await HookDispatcher(self.db).fire(
                 event="post_record_outcome",
                 payload={
@@ -202,8 +207,10 @@ class CalibrationService(BaseService):
             # logger import is inside the try because BaseService doesn't expose one;
             # we never want hook firing to break outcome recording.
             import logging
+
             logging.getLogger(__name__).warning(
-                "post_record_outcome hook fire failed", exc_info=True,
+                "post_record_outcome hook fire failed",
+                exc_info=True,
             )
 
         return result

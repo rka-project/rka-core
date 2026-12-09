@@ -18,7 +18,6 @@ from pathlib import Path
 
 import aiosqlite
 import pytest
-import pytest_asyncio
 
 from rka.infra.database import Database
 
@@ -88,9 +87,7 @@ async def test_migration_023_check_extension_accepts_answers_link_type(db: Datab
         [PROJECT_A],
     )
     await db.commit()
-    row = await db.fetchone(
-        "SELECT link_type FROM entity_links WHERE id = 'lnk_test_answers_ok'"
-    )
+    row = await db.fetchone("SELECT link_type FROM entity_links WHERE id = 'lnk_test_answers_ok'")
     assert row is not None
     assert row["link_type"] == "answers"
 
@@ -142,7 +139,7 @@ async def test_migration_023_backfill_is_idempotent(db: Database):
     # Re-execute just the backfill INSERT step to assert idempotency on the
     # populated data — the CHECK-extension step is one-shot (table-swap)
     # and isn't relevant to backfill idempotency.
-    backfill_sql = migration_sql[migration_sql.index("INSERT OR IGNORE INTO entity_links"):]
+    backfill_sql = migration_sql[migration_sql.index("INSERT OR IGNORE INTO entity_links") :]
     # Strip trailing PRAGMA which we don't need to re-execute.
     backfill_sql = backfill_sql.split("PRAGMA")[0]
     await db._conn.executescript(backfill_sql)
@@ -207,7 +204,7 @@ async def test_migration_023_creates_one_link_per_cluster_with_non_null_fk(
     await db.commit()
 
     migration_sql = _MIGRATION_023_PATH.read_text()
-    backfill_sql = migration_sql[migration_sql.index("INSERT OR IGNORE INTO entity_links"):]
+    backfill_sql = migration_sql[migration_sql.index("INSERT OR IGNORE INTO entity_links") :]
     backfill_sql = backfill_sql.split("PRAGMA")[0]
     await db._conn.executescript(backfill_sql)
     await db.commit()

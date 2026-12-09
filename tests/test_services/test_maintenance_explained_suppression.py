@@ -39,10 +39,10 @@ async def _add_tag(db: Database, entity_type: str, entity_id: str, tag: str) -> 
 @pytest_asyncio.fixture
 async def explained_db(db: Database) -> Database:
     """Build the matrix:
-      mis_unlinked_no_tag       — flagged (the canonical case)
-      mis_unlinked_explained    — NOT flagged (has 'motivated-by-explained' tag)
-      mis_linked_no_tag         — NOT flagged (has motivated_by_decision FK)
-      mis_cancelled_unlinked    — NOT flagged (cancelled)
+    mis_unlinked_no_tag       — flagged (the canonical case)
+    mis_unlinked_explained    — NOT flagged (has 'motivated-by-explained' tag)
+    mis_linked_no_tag         — NOT flagged (has motivated_by_decision FK)
+    mis_cancelled_unlinked    — NOT flagged (cancelled)
     """
     await db.execute(
         "INSERT INTO projects (id, name) VALUES (?, ?)",
@@ -112,8 +112,9 @@ class TestExplainedSuppression:
         # IF it's in the top 3.
         all_top_names = {c["name"] for c in summary["top_categories"]}
         if "missions_without_motivated_by" in all_top_names:
-            top = next(c for c in summary["top_categories"]
-                       if c["name"] == "missions_without_motivated_by")
+            top = next(
+                c for c in summary["top_categories"] if c["name"] == "missions_without_motivated_by"
+            )
             assert top["count"] == full["count"]
         # Otherwise assert nothing — the value is correct in the underlying
         # COUNT query, which the test_summary_total_matches_sum tests in

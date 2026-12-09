@@ -73,8 +73,6 @@ async def test_054_upgrades_populated_database_and_enforces_immutable_scope(
                 "UPDATE registered_sources SET title = 'changed' WHERE id = 'src_migration_054'"
             )
         with pytest.raises(sqlite3.IntegrityError, match="project-authorized"):
-            await database.execute(
-                "DELETE FROM registered_sources WHERE id = 'src_migration_054'"
-            )
+            await database.execute("DELETE FROM registered_sources WHERE id = 'src_migration_054'")
     finally:
         await database.close()

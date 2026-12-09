@@ -122,9 +122,7 @@ async def test_experiment_rest_lifecycle_and_conflict_mapping(tmp_path: Path) ->
             )
             assert locator_response.status_code == 201, locator_response.text
 
-            detail_response = await client.get(
-                f"/api/experiment-observations/{observation['id']}"
-            )
+            detail_response = await client.get(f"/api/experiment-observations/{observation['id']}")
             assert detail_response.status_code == 200
             assert detail_response.json()["locators"][0]["id"].startswith("elc_")
 
@@ -133,8 +131,6 @@ async def test_experiment_rest_lifecycle_and_conflict_mapping(tmp_path: Path) ->
                 params={"direction": "inconclusive"},
             )
             assert filtered_response.status_code == 200
-            assert [item["id"] for item in filtered_response.json()] == [
-                observation["id"]
-            ]
+            assert [item["id"] for item in filtered_response.json()] == [observation["id"]]
     finally:
         await lifespan.__aexit__(None, None, None)

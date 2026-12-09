@@ -75,7 +75,9 @@ def _operation_counts() -> dict[str, int]:
 
 
 def build_core_capabilities(
-    *, embedding_available: bool, embedding_reason: str | None,
+    *,
+    embedding_available: bool,
+    embedding_reason: str | None,
     embedding_index_status: str | None = None,
 ) -> CoreCapabilities:
     """Build the versioned discovery document without touching storage."""
@@ -89,7 +91,8 @@ def build_core_capabilities(
         warning=(
             "Partial semantic coverage: only verified current vectors are searchable; "
             "records without vectors remain keyword-searchable. Backfill still needs attention."
-            if embedding_index_status == "partial" else None
+            if embedding_index_status == "partial"
+            else None
         ),
     )
     available = ["rest", "mcp"]

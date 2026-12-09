@@ -16,7 +16,9 @@ from rka.infra.llm import LLMClient
 
 
 @pytest.mark.asyncio
-async def test_lifespan_does_not_block_on_llm_startup_probe(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+async def test_lifespan_does_not_block_on_llm_startup_probe(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
     # Hold the probe behind an event so the assertion checks behavior instead
     # of scheduler speed. If lifespan awaits the probe, __aenter__ times out;
     # if it schedules the probe in the background, startup completes normally.

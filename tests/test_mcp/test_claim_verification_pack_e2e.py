@@ -22,18 +22,26 @@ async def evidenced_claim(backend) -> dict:
     """A promoted claim with one reviewed (qualifier) observation and a locator."""
     ids = await seed(backend)
     pid = ids["pid"]
-    ids["locator"] = (await execute("add_evidence_locator", pid, observation_id=ids["observation"]))["id"]
+    ids["locator"] = (
+        await execute("add_evidence_locator", pid, observation_id=ids["observation"])
+    )["id"]
     async with backend["client"](pid) as rest:
         note = await rest.post("/api/notes", json={"content": NOTE})
         assert note.status_code == 201, note.text
     ids["note"] = note.json()["id"]
     staged = await execute("create_interpretation_candidate", pid, source_id=ids["note"])
     reviewing = await execute(
-        "triage_interpretation_candidate", pid, id=staged["id"], action="start_review",
-        expected_revision=staged["revision"], grounding_verified=OMIT,
+        "triage_interpretation_candidate",
+        pid,
+        id=staged["id"],
+        action="start_review",
+        expected_revision=staged["revision"],
+        grounding_verified=OMIT,
     )
     promoted = await execute(
-        "triage_interpretation_candidate", pid, id=staged["id"],
+        "triage_interpretation_candidate",
+        pid,
+        id=staged["id"],
         expected_revision=reviewing["revision"],
     )
     ids["claim"] = promoted["active_claim_id"]
@@ -41,13 +49,20 @@ async def evidenced_claim(backend) -> dict:
         "create_interpretation_candidate", pid, which=1, source_id=ids["observation"]
     )
     under_review = await execute(
-        "triage_interpretation_candidate", pid, id=from_observation["id"],
-        action="start_review", expected_revision=from_observation["revision"],
+        "triage_interpretation_candidate",
+        pid,
+        id=from_observation["id"],
+        action="start_review",
+        expected_revision=from_observation["revision"],
         grounding_verified=OMIT,
     )
     await execute(
-        "triage_interpretation_candidate", pid, which=1, id=from_observation["id"],
-        expected_revision=under_review["revision"], target_entity_id=ids["claim"],
+        "triage_interpretation_candidate",
+        pid,
+        which=1,
+        id=from_observation["id"],
+        expected_revision=under_review["revision"],
+        target_entity_id=ids["claim"],
     )
     return ids
 
@@ -80,8 +95,13 @@ async def test_pack_carries_claim_scope_evidence_locator_and_run(backend):
     # Promotion wrote a draft scope; the pack shows it and says it is not ready.
     assert entry["scope"]["readiness"] == "incomplete"
     assert entry["scope"]["contract"]["revision"] == 1
-    assert {"conditions", "prohibited_extensions", "falsifier", "uncertainty",
-            "extension_policy"} <= set(entry["scope"]["contract"])
+    assert {
+        "conditions",
+        "prohibited_extensions",
+        "falsifier",
+        "uncertainty",
+        "extension_policy",
+    } <= set(entry["scope"]["contract"])
 
     [evidence] = entry["evidence"]
     assert evidence["role"] == "qualifier"
@@ -93,11 +113,16 @@ async def test_pack_carries_claim_scope_evidence_locator_and_run(backend):
     assert evidence["run"]["id"] == ids["run"]
     assert evidence["run"]["audit"]["status"] == "unverified"
     assert entry["evidence_summary"] == {
-        "by_role": {"qualifier": 1}, "by_direction": {"inconclusive": 1},
+        "by_role": {"qualifier": 1},
+        "by_direction": {"inconclusive": 1},
     }
 
-    assert {"claim_not_reviewed", "scope_not_ready", "run_not_audited",
-            "run_not_succeeded"} <= codes(entry)
+    assert {
+        "claim_not_reviewed",
+        "scope_not_ready",
+        "run_not_audited",
+        "run_not_succeeded",
+    } <= codes(entry)
     assert "no_reviewed_evidence" not in codes(entry)
     assert "observation_without_locator" not in codes(entry)
     assert result["warning_counts"]["run_not_audited"] == 1
@@ -119,8 +144,12 @@ async def test_audit_warnings_follow_the_latest_audit_of_run_observation_and_mis
 
     await execute("record_execution_audit", pid, target_id=ids["run"])
     await execute(
-        "record_execution_audit", pid, target_type="mission", target_id=mission,
-        verdict="verified", checks=OMIT,
+        "record_execution_audit",
+        pid,
+        target_type="mission",
+        target_id=mission,
+        verdict="verified",
+        checks=OMIT,
     )
     entry = (await pack(pid, claim_ids=[ids["claim"]]))["claims"][0]
     assert entry["evidence"][0]["run"]["audit"]["status"] == "verified_with_caveats"
@@ -128,8 +157,12 @@ async def test_audit_warnings_follow_the_latest_audit_of_run_observation_and_mis
 
     # A disputed audit of the observation is reported next to the passing run.
     disputed = await execute(
-        "record_execution_audit", pid, target_type="experiment_observation",
-        target_id=ids["observation"], verdict="disputed", checks=OMIT,
+        "record_execution_audit",
+        pid,
+        target_type="experiment_observation",
+        target_id=ids["observation"],
+        verdict="disputed",
+        checks=OMIT,
     )
     entry = (await pack(pid, claim_ids=[ids["claim"]]))["claims"][0]
     [warning] = [w for w in entry["warnings"] if w["code"] == "observation_audit_disputed"]
@@ -140,36 +173,74 @@ async def test_audit_warnings_follow_the_latest_audit_of_run_observation_and_mis
 async def test_contradictions_clusters_and_research_question_selection(backend):
     ids = await evidenced_claim(backend)
     pid = ids["pid"]
-    rival = await rest_post(backend, pid, "/api/claims", {
-        "source_entry_id": ids["note"], "claim_type": "evidence",
-        "content": "The frozen workload shows no latency difference.",
-    })
-    edge = await rest_post(backend, pid, "/api/claims/edges", {
-        "source_claim_id": rival["id"], "target_claim_id": ids["claim"],
-        "relation": "contradicts", "confidence": 0.8,
-    })
-    question = await rest_post(backend, pid, "/api/decisions", {
-        "question": "Does the change reduce latency?", "phase": "test",
-        "decided_by": "pi", "kind": "research_question",
-    })
-    cluster = await rest_post(backend, pid, "/api/clusters", {
-        "label": "latency", "research_question_id": question["id"],
-    })
-    await rest_post(backend, pid, "/api/claims/edges", {
-        "source_claim_id": ids["claim"], "cluster_id": cluster["id"], "relation": "member_of",
-    })
+    rival = await rest_post(
+        backend,
+        pid,
+        "/api/claims",
+        {
+            "source_entry_id": ids["note"],
+            "claim_type": "evidence",
+            "content": "The frozen workload shows no latency difference.",
+        },
+    )
+    edge = await rest_post(
+        backend,
+        pid,
+        "/api/claims/edges",
+        {
+            "source_claim_id": rival["id"],
+            "target_claim_id": ids["claim"],
+            "relation": "contradicts",
+            "confidence": 0.8,
+        },
+    )
+    question = await rest_post(
+        backend,
+        pid,
+        "/api/decisions",
+        {
+            "question": "Does the change reduce latency?",
+            "phase": "test",
+            "decided_by": "pi",
+            "kind": "research_question",
+        },
+    )
+    cluster = await rest_post(
+        backend,
+        pid,
+        "/api/clusters",
+        {
+            "label": "latency",
+            "research_question_id": question["id"],
+        },
+    )
+    await rest_post(
+        backend,
+        pid,
+        "/api/claims/edges",
+        {
+            "source_claim_id": ids["claim"],
+            "cluster_id": cluster["id"],
+            "relation": "member_of",
+        },
+    )
 
     by_question = await pack(pid, research_question_ids=[question["id"]])
     [entry] = by_question["claims"]
     assert entry["claim"]["id"] == ids["claim"]
     assert entry["included_via"] == {
-        "via": "research_question", "research_question_id": question["id"],
+        "via": "research_question",
+        "research_question_id": question["id"],
         "cluster_id": cluster["id"],
     }
-    assert entry["clusters"] == [{
-        "id": cluster["id"], "label": "latency", "confidence": "emerging",
-        "research_question_id": question["id"],
-    }]
+    assert entry["clusters"] == [
+        {
+            "id": cluster["id"],
+            "label": "latency",
+            "confidence": "emerging",
+            "research_question_id": question["id"],
+        }
+    ]
     [contradiction] = entry["contradictions"]
     assert contradiction["edge_id"] == edge["id"]
     assert contradiction["claim_id"] == rival["id"]
@@ -178,24 +249,38 @@ async def test_contradictions_clusters_and_research_question_selection(backend):
     assert "open_contradiction" in codes(entry)
 
     # An edge in each direction is still one rival.
-    await rest_post(backend, pid, "/api/claims/edges", {
-        "source_claim_id": ids["claim"], "target_claim_id": rival["id"],
-        "relation": "contradicts",
-    })
+    await rest_post(
+        backend,
+        pid,
+        "/api/claims/edges",
+        {
+            "source_claim_id": ids["claim"],
+            "target_claim_id": rival["id"],
+            "relation": "contradicts",
+        },
+    )
     entry = (await pack(pid, claim_ids=[ids["claim"]]))["claims"][0]
     assert [item["claim_id"] for item in entry["contradictions"]] == [rival["id"]]
 
     # An open flag on the claim's cluster is shown; a resolved one is not.
-    flag = await rest_post(backend, pid, "/api/review-queue", {
-        "item_type": "cluster", "item_id": cluster["id"], "flag": "potential_contradiction",
-    })
+    flag = await rest_post(
+        backend,
+        pid,
+        "/api/review-queue",
+        {
+            "item_type": "cluster",
+            "item_id": cluster["id"],
+            "flag": "potential_contradiction",
+        },
+    )
     flagged = (await pack(pid, claim_ids=[ids["claim"]]))["claims"][0]
     assert [(item["id"], item["flag"]) for item in flagged["review_flags"]] == [
         (flag["id"], "potential_contradiction")
     ]
     async with backend["client"](pid) as rest:
         resolved = await rest.put(
-            f"/api/review-queue/{flag['id']}", json={"status": "resolved", "resolution": "checked", "resolved_by": "pi"}
+            f"/api/review-queue/{flag['id']}",
+            json={"status": "resolved", "resolution": "checked", "resolved_by": "pi"},
         )
         assert resolved.status_code == 200, resolved.text
     assert (await pack(pid, claim_ids=[ids["claim"]]))["claims"][0]["review_flags"] == []
@@ -226,9 +311,7 @@ async def test_search_selection_missing_ids_and_empty_selector(backend):
     assert missing["not_found"] == {"claim_ids": ["clm_missing"], "cluster_ids": ["ecl_missing"]}
     assert [item["claim"]["id"] for item in missing["claims"]] == [ids["claim"]]
 
-    is_error, text = await call(
-        "rka_query", operation="claim_verification_pack", project_id=pid
-    )
+    is_error, text = await call("rka_query", operation="claim_verification_pack", project_id=pid)
     assert is_error and "at least one of" in text
 
 
@@ -250,24 +333,41 @@ async def resolve_stale(backend, pid: str, claim_id: str, verdict: str) -> None:
     async with backend["client"](pid) as rest:
         flagged = await rest.put(f"/api/claims/{claim_id}", json={"stale": True})
         assert flagged.status_code == 200, flagged.text
-        resolved = await rest.post("/api/freshness/resolve-stale", json={
-            "entity_id": claim_id, "verdict": verdict, "resolution": "Withdrawn after rerun.",
-            "resolved_by": "pi",
-        })
+        resolved = await rest.post(
+            "/api/freshness/resolve-stale",
+            json={
+                "entity_id": claim_id,
+                "verdict": verdict,
+                "resolution": "Withdrawn after rerun.",
+                "resolved_by": "pi",
+            },
+        )
         assert resolved.status_code == 200, resolved.text
 
 
 async def test_retracted_claim_is_reported_not_current_and_stops_being_an_open_rival(backend):
     ids = await evidenced_claim(backend)
     pid = ids["pid"]
-    rival = await rest_post(backend, pid, "/api/claims", {
-        "source_entry_id": ids["note"], "claim_type": "evidence",
-        "content": "The frozen workload shows no latency difference.",
-    })
-    await rest_post(backend, pid, "/api/claims/edges", {
-        "source_claim_id": rival["id"], "target_claim_id": ids["claim"],
-        "relation": "contradicts",
-    })
+    rival = await rest_post(
+        backend,
+        pid,
+        "/api/claims",
+        {
+            "source_entry_id": ids["note"],
+            "claim_type": "evidence",
+            "content": "The frozen workload shows no latency difference.",
+        },
+    )
+    await rest_post(
+        backend,
+        pid,
+        "/api/claims/edges",
+        {
+            "source_claim_id": rival["id"],
+            "target_claim_id": ids["claim"],
+            "relation": "contradicts",
+        },
+    )
     await resolve_stale(backend, pid, rival["id"], "retracted")
 
     result = await pack(pid, claim_ids=[rival["id"], ids["claim"]])
@@ -300,8 +400,12 @@ async def test_self_audit_passes_with_a_warning(backend):
     assert not is_error, text
     # The report names codex as the executor; codex then audits its own run.
     await execute(
-        "record_execution_audit", pid, target_id=ids["run"], auditor_tool="codex",
-        verdict="verified", checks=OMIT,
+        "record_execution_audit",
+        pid,
+        target_id=ids["run"],
+        auditor_tool="codex",
+        verdict="verified",
+        checks=OMIT,
     )
     entry = (await pack(pid, claim_ids=[ids["claim"]]))["claims"][0]
     assert entry["evidence"][0]["run"]["audit"]["independent"] is False

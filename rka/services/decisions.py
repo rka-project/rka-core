@@ -51,9 +51,7 @@ class DecisionService(BaseService):
         dec_id = generate_id("decision")
         actor_val = actor or data.decided_by
         related_journal = (
-            None
-            if data.related_journal is None
-            else self._canonical_link_ids(data.related_journal)
+            None if data.related_journal is None else self._canonical_link_ids(data.related_journal)
         )
         related_literature = (
             None
@@ -218,7 +216,12 @@ class DecisionService(BaseService):
         for field, value in dump.items():
             if field == "options":
                 updates[field] = json.dumps([o.model_dump() for o in value])
-            elif field in ("related_missions", "related_literature", "related_journal", "assumptions"):
+            elif field in (
+                "related_missions",
+                "related_literature",
+                "related_journal",
+                "assumptions",
+            ):
                 updates[field] = self._json_dumps(value)
             else:
                 updates[field] = value
@@ -232,14 +235,15 @@ class DecisionService(BaseService):
             )
             if owned is None:
                 raise DecisionNotFoundError(
-                    f"decision {dec_id!r} not found in project "
-                    f"{self.project_id}"
+                    f"decision {dec_id!r} not found in project {self.project_id}"
                 )
 
             if (owned["superseded_by"] or owned["status"] == "superseded") and (
                 "status" in dump and dump["status"] != owned["status"]
             ):
-                raise ValueError("A superseded decision cannot be reopened; update the active successor instead")
+                raise ValueError(
+                    "A superseded decision cannot be reopened; update the active successor instead"
+                )
 
             # A generic update may not flip status to 'superseded' without
             # naming the successor. Check the owned row under the same write
@@ -275,8 +279,7 @@ class DecisionService(BaseService):
             )
             if cursor.rowcount != 1:  # pragma: no cover - protected by write lock
                 raise DecisionNotFoundError(
-                    f"decision {dec_id!r} not found in project "
-                    f"{self.project_id}"
+                    f"decision {dec_id!r} not found in project {self.project_id}"
                 )
 
             if replace_related_journal:
@@ -330,8 +333,7 @@ class DecisionService(BaseService):
 
             if "question" in updates or "rationale" in updates:
                 row = await self.db.fetchone(
-                    "SELECT question, rationale FROM decisions "
-                    "WHERE id = ? AND project_id = ?",
+                    "SELECT question, rationale FROM decisions WHERE id = ? AND project_id = ?",
                     [dec_id, self.project_id],
                 )
                 if row:
@@ -366,7 +368,8 @@ class DecisionService(BaseService):
             previous = await self.db.fetchone(
                 "SELECT details FROM audit_log WHERE project_id = ? AND entity_type = 'decision' AND entity_id = ? "
                 "AND action = 'update' AND json_extract(details, '$.action') = 'supersede_decision' ORDER BY id DESC LIMIT 1",
-                [self.project_id, old_decision_id])
+                [self.project_id, old_decision_id],
+            )
             if previous:
                 receipt = json.loads(previous["details"])
                 if receipt["intent"] == intent:
@@ -380,10 +383,19 @@ class DecisionService(BaseService):
             if new_data.status not in {"active", "revisit"}:
                 raise ValueError("the successor must be active or revisit")
             result = await self._supersede_decision_in_transaction(old_decision_id, new_data, actor)
-            await self.audit("update", "decision", old_decision_id, actor, {
-                "action": "supersede_decision", "intent": intent, "successor_id": result.id,
-                "before_revision": old.scope_version, "after_revision": result.scope_version,
-            })
+            await self.audit(
+                "update",
+                "decision",
+                old_decision_id,
+                actor,
+                {
+                    "action": "supersede_decision",
+                    "intent": intent,
+                    "successor_id": result.id,
+                    "before_revision": old.scope_version,
+                    "after_revision": result.scope_version,
+                },
+            )
             return result
 
     async def _supersede_decision_in_transaction(
@@ -479,8 +491,10 @@ class DecisionService(BaseService):
             )
 
             from rka.services.lifecycle import apply_decision_impact
+
             affected_entry_ids = await apply_decision_impact(
-                self.db, self.project_id, old_decision_id, new_decision.id, actor_v, now)
+                self.db, self.project_id, old_decision_id, new_decision.id, actor_v, now
+            )
 
             # decision_superseded event (inlined emit_event).
             await self.db.execute(
@@ -489,12 +503,16 @@ class DecisionService(BaseService):
                     caused_by_event, caused_by_entity, phase, details, project_id)
                    VALUES (?, 'decision_superseded', 'decision', ?, ?, ?, NULL, NULL, NULL, ?, ?)""",
                 [
-                    event_id, old_decision_id, actor_v,
+                    event_id,
+                    old_decision_id,
+                    actor_v,
                     f"Decision superseded by {new_decision.id}: {new_data.question[:80]}",
-                    json.dumps({
-                        "new_decision_id": new_decision.id,
-                        "affected_entries": len(affected_entry_ids),
-                    }),
+                    json.dumps(
+                        {
+                            "new_decision_id": new_decision.id,
+                            "affected_entries": len(affected_entry_ids),
+                        }
+                    ),
                     self.project_id,
                 ],
             )
@@ -507,18 +525,23 @@ class DecisionService(BaseService):
                        (id, item_type, item_id, flag, context, priority, project_id)
                        VALUES (?, 'decision', ?, 're_distill_review', ?, 60, ?)""",
                     [
-                        review_id, new_decision.id,
-                        json.dumps({
-                            "old_decision_id": old_decision_id,
-                            "affected_entries": list(affected_entry_ids),
-                        }),
+                        review_id,
+                        new_decision.id,
+                        json.dumps(
+                            {
+                                "old_decision_id": old_decision_id,
+                                "affected_entries": list(affected_entry_ids),
+                            }
+                        ),
                         self.project_id,
                     ],
                 )
 
         return await self.get(new_decision.id)
 
-    async def get_tree(self, phase: str | None = None, active_only: bool = False) -> list[DecisionTreeNode]:
+    async def get_tree(
+        self, phase: str | None = None, active_only: bool = False
+    ) -> list[DecisionTreeNode]:
         """Build the decision tree as nested nodes."""
         conditions = ["project_id = ?"]
         params = [self.project_id]

@@ -65,7 +65,9 @@ async def list_decisions(
     offset: int = 0,
     svc: DecisionService = Depends(get_scoped_decision_service),
 ):
-    return await svc.list(phase=phase, status=status, parent_id=parent_id, limit=limit, offset=offset)
+    return await svc.list(
+        phase=phase, status=status, parent_id=parent_id, limit=limit, offset=offset
+    )
 
 
 @router.get("/decisions/tree", response_model=list[DecisionTreeNode])
@@ -149,10 +151,7 @@ async def link_supersession_route(
         # `applied: false` plus a FAILED step and has to guess which
         # pre-flight check rejected the pair.
         "failure_reason": report.failure_reason,
-        "steps": [
-            {"step": s.name, "state": s.state, "detail": s.detail}
-            for s in report.steps
-        ],
+        "steps": [{"step": s.name, "state": s.state, "detail": s.detail} for s in report.steps],
     }
 
 
@@ -230,6 +229,7 @@ async def supersede_decision(
 # ============================================================
 # Decision options (v2.2 multi-choice UX substrate)
 # ============================================================
+
 
 async def _require_decision(dec_id: str, svc: DecisionService) -> None:
     if await svc.get(dec_id) is None:

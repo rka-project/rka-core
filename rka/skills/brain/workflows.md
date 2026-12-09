@@ -20,7 +20,6 @@ Procedural reference for the Brain skill. Each section is a self-contained workf
 > | `rka_check_freshness()` | `rka_query(args={"operation": "freshness", "project_id": <pinned>})` |
 > | `rka_flag_stale(..., propagate=true)` | `rka_execute(args={"operation": "flag_stale", "project_id": <pinned>, "propagate": True, ...})` |
 > | `rka_detect_contradictions(...)` | `rka_query(args={"operation": "contradictions", "project_id": <pinned>, "id": "clm_..."})` |
-> | `rka_set_project(...)` | Deprecated no-op; `project_id` is now passed as a required field on every operation. |
 >
 > Full per-operation signature lookup: `rka_describe(operation="<name>")`. Index of operations: `rka_describe(operation="")`.
 
@@ -31,7 +30,7 @@ Procedural reference for the Brain skill. Each section is a self-contained workf
 The `SKILL.md` body lists the 6-step checklist. Here is the expanded worked example.
 
 ```
-Brain: rka_set_project("prj_01KKQM9JFG67GT5FGWTAHD9YE4")
+Brain: (project pinned at conversation start: prj_01KKQM9JFG67GT5FGWTAHD9YE4)
 Brain: rka_get_status()
   → Phase: design, 31 decisions, 145 entries, 5 missions
 Brain: rka_get_changelog(since="2026-04-10")
@@ -155,7 +154,7 @@ A criterion is pre-registered only if it was saved before the data existed. If r
 
 ### Retrieval caveat
 
-`journal` with `filters.tags` does not filter through Core 3.0.1 (rka-project/rka-core#170 tracks the fix); it returns the unfiltered listing. Find RWF notes with `search` (tags are matched segment by segment, so `rwf stop pivot` reaches `rwf-stop-pivot`) and read them in full with `entity`.
+`journal` with `filters.tags` returns only entries that carry every listed tag, matched exactly (for example `["rwf-stop-pivot"]`); before Core 3.1.0 the filter was ignored. `search` also finds RWF notes (tags are matched segment by segment, so `rwf stop pivot` reaches `rwf-stop-pivot`). Either way the listing truncates content: read each note in full with `entity`.
 
 ## Interpretation Staging and Claim Promotion
 
@@ -413,6 +412,23 @@ rka_merge_clusters(
 
 Use `rka_get(ecl_...)` to inspect inline claims before deciding how to split.
 
+## Literature Search
+
+To find papers, search Semantic Scholar or arXiv through the typed dispatch.
+Nothing is recorded unless you ask for it:
+
+```python
+rka_execute(args={"operation": "search_semantic_scholar", "project_id": "prj_...",
+                  "query": "retrieval augmented generation latency", "year_min": 2023})
+rka_execute(args={"operation": "search_arxiv", "project_id": "prj_...",
+                  "query": "ti:transformer AND abs:latency", "sort_by": "submittedDate",
+                  "add_to_library": True, "import_top_n": 2})
+```
+
+`add_to_library` records the listed papers (or the first `import_top_n`) as
+literature entries; link each to the research question it informs afterwards.
+Both need outbound network access from the MCP server.
+
 ## Literature Reading Workflow
 
 When processing a paper, use `rka_process_paper` instead of manually creating notes + extracting claims. One call captures all annotations as structured claims:
@@ -618,7 +634,7 @@ The hook system (`dec_01KPJXN5QJ029FC93EK2WRNDFJ`) lets the Brain register notif
 
 After hooks fire on the first tool call per project per session, `hook_triggered` events accumulate in the change ledger. Best practice: at session start, after `rka_get_pending_maintenance`, also call `changes_since` from the cursor you saved last session, pick out the `hook_trigger` rows and surface a digest to the PI. Save the returned cursor: the ledger is append-only, so the cursor, not a clear call, marks what has been processed. The old `brain_notifications` queue is no longer written.
 
-(Legacy note: pre-v2.6, calling `rka_set_project` cleared the session-start fired marker for the new project. v2.6 removed the per-process active-project concept; the fired-marker is now keyed off the `project_id` field passed on each operation.)
+(Legacy note: pre-v2.6, selecting a project with the old set-project tool cleared the session-start fired marker for the new project. v2.6 removed the per-process active-project concept; the fired-marker is now keyed off the `project_id` field passed on each operation.)
 
 ### Periodic hooks
 

@@ -11,6 +11,7 @@ from fastapi import APIRouter, Depends, HTTPException, UploadFile, File
 from pydantic import BaseModel
 
 from rka.services.academic import AcademicImportService
+from rka.services.literature import LiteratureConflictError
 from rka.api.deps import get_scoped_academic_service
 from rka.infra.file_access import FileAccessError, MAX_TEXT_BYTES
 
@@ -18,6 +19,7 @@ router = APIRouter()
 
 
 # ---- BibTeX Import ----
+
 
 class BibtexImportRequest(BaseModel):
     bibtex: str
@@ -51,7 +53,9 @@ async def import_bibtex_file(
     """Import literature entries from an uploaded .bib file."""
     content = await file.read(MAX_TEXT_BYTES + 1)
     if len(content) > MAX_TEXT_BYTES:
-        raise FileAccessError("BibTeX upload exceeds the byte limit", code="file_access_limit", status_code=413)
+        raise FileAccessError(
+            "BibTeX upload exceeds the byte limit", code="file_access_limit", status_code=413
+        )
     try:
         text = content.decode("utf-8")
     except UnicodeDecodeError as exc:
@@ -65,6 +69,7 @@ async def import_bibtex_file(
 
 
 # ---- DOI Enrichment ----
+
 
 @router.post("/literature/{lit_id}/enrich-doi")
 async def enrich_from_doi(
@@ -81,6 +86,7 @@ async def enrich_from_doi(
 # ---- Mermaid Decision Tree Export ----
 
 # ---- Document Ingestion ----
+
 
 class IngestDocumentRequest(BaseModel):
     content: str
@@ -115,8 +121,10 @@ async def ingest_document(
 
 # ---- Batch Import ----
 
+
 class BatchImportEntry(BaseModel):
     """A single entry in a batch import."""
+
     entity_type: str  # "note" | "literature" | "decision"
     data: dict
 
@@ -176,10 +184,22 @@ async def batch_import(
                 results["imported"].append({"index": i, "id": dec.id, "type": "decision"})
 
             else:
-                results["errors"].append({
-                    "index": i, "error": f"Unknown entity type: {entry.entity_type}"
-                })
+                results["errors"].append(
+                    {"index": i, "error": f"Unknown entity type: {entry.entity_type}"}
+                )
 
+        except LiteratureConflictError as exc:
+            # Reported per entry with the holder's id; the rest of the batch
+            # continues, as for any other entry error.
+            results["errors"].append(
+                {
+                    "index": i,
+                    "error": str(exc),
+                    "code": "literature_doi_conflict",
+                    "existing_id": exc.existing_id,
+                    "doi": exc.doi,
+                }
+            )
         except Exception as exc:
             results["errors"].append({"index": i, "error": str(exc)})
 

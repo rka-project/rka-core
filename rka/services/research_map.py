@@ -41,17 +41,19 @@ class ResearchMapService(BaseService):
                 [self.project_id, rq["id"]],
             )
             display_status = rq_tag["tag"][3:] if rq_tag else rq["status"]
-            result.append({
-                "id": rq["id"],
-                "question": rq["question"],
-                "status": display_status,
-                "phase": rq.get("phase"),
-                "cluster_count": (stats["cluster_count"] or 0) if stats else 0,
-                "total_claims": (stats["total_claims"] or 0) if stats else 0,
-                "gap_count": (stats["total_gaps"] or 0) if stats else 0,
-                "contradiction_count": (stats["contradiction_count"] or 0) if stats else 0,
-                "created_at": rq.get("created_at"),
-            })
+            result.append(
+                {
+                    "id": rq["id"],
+                    "question": rq["question"],
+                    "status": display_status,
+                    "phase": rq.get("phase"),
+                    "cluster_count": (stats["cluster_count"] or 0) if stats else 0,
+                    "total_claims": (stats["total_claims"] or 0) if stats else 0,
+                    "gap_count": (stats["total_gaps"] or 0) if stats else 0,
+                    "contradiction_count": (stats["contradiction_count"] or 0) if stats else 0,
+                    "created_at": rq.get("created_at"),
+                }
+            )
         return result
 
     async def get_clusters_for_rq(self, rq_id: str) -> list[dict]:
@@ -75,21 +77,23 @@ class ResearchMapService(BaseService):
                    LIMIT 20""",
                 [self.project_id, c["id"], c["id"]],
             )
-            result.append({
-                "id": c["id"],
-                **review_projection(c),
-                "label": c["label"],
-                # Affordance B (Mission B): STALE prefix on stale synthesis.
-                "synthesis": with_staleness_prefix(
-                    c.get("synthesis"), c.get("needs_reprocessing")
-                ),
-                "confidence": c.get("confidence", "emerging"),
-                "claim_count": c.get("claim_count", 0),
-                "gap_count": c.get("gap_count", 0),
-                "needs_reprocessing": bool(c.get("needs_reprocessing", 0)),
-                "synthesized_by": c.get("synthesized_by", "llm"),
-                "edges": [dict(e) for e in edges],
-            })
+            result.append(
+                {
+                    "id": c["id"],
+                    **review_projection(c),
+                    "label": c["label"],
+                    # Affordance B (Mission B): STALE prefix on stale synthesis.
+                    "synthesis": with_staleness_prefix(
+                        c.get("synthesis"), c.get("needs_reprocessing")
+                    ),
+                    "confidence": c.get("confidence", "emerging"),
+                    "claim_count": c.get("claim_count", 0),
+                    "gap_count": c.get("gap_count", 0),
+                    "needs_reprocessing": bool(c.get("needs_reprocessing", 0)),
+                    "synthesized_by": c.get("synthesized_by", "llm"),
+                    "edges": [dict(e) for e in edges],
+                }
+            )
         return result
 
     async def get_claims_for_cluster(self, cluster_id: str) -> list[dict]:

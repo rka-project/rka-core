@@ -14,7 +14,9 @@ from rka.services.worker import EnrichmentWorker
 
 
 @pytest.mark.asyncio
-async def test_native_poison_job_stays_failed_with_partial_index_across_restarts(tmp_path, monkeypatch):
+async def test_native_poison_job_stays_failed_with_partial_index_across_restarts(
+    tmp_path, monkeypatch
+):
     # Full-model RSS and historical-schema acceptance remain separate opt-in
     # container gates. This regression must never load/download a real model.
     calls = []

@@ -31,7 +31,11 @@ async def search_svc(db: Database) -> SearchService:
     )
     await db.execute(
         "INSERT INTO fts_decisions (id, question, rationale) VALUES (?, ?, ?)",
-        ["dec_001", "Statistical vs ML approach for timing analysis", "Balance accuracy and interpretability"],
+        [
+            "dec_001",
+            "Statistical vs ML approach for timing analysis",
+            "Balance accuracy and interpretability",
+        ],
     )
     await db.execute(
         "INSERT INTO fts_missions (id, objective, context) VALUES (?, ?, ?)",
@@ -41,23 +45,57 @@ async def search_svc(db: Database) -> SearchService:
     # Also insert source rows so SearchService can fetch full data
     await db.execute(
         "INSERT INTO journal (id, type, content, source, confidence, project_id) VALUES (?, ?, ?, ?, ?, ?)",
-        ["jrn_001", "finding", "Timing side-channel attacks on IoT protocols", "pi", "hypothesis", "proj_default"],
+        [
+            "jrn_001",
+            "finding",
+            "Timing side-channel attacks on IoT protocols",
+            "pi",
+            "hypothesis",
+            "proj_default",
+        ],
     )
     await db.execute(
         "INSERT INTO journal (id, type, content, source, confidence, project_id) VALUES (?, ?, ?, ?, ?, ?)",
-        ["jrn_002", "insight", "Multi-hop amplification factor is sqrt(n)", "pi", "tested", "proj_default"],
+        [
+            "jrn_002",
+            "insight",
+            "Multi-hop amplification factor is sqrt(n)",
+            "pi",
+            "tested",
+            "proj_default",
+        ],
     )
     await db.execute(
         "INSERT INTO literature (id, title, abstract, status, project_id) VALUES (?, ?, ?, ?, ?)",
-        ["lit_001", "Remote Timing Attacks on IoT Devices", "AES key recovery via timing", "reading", "proj_default"],
+        [
+            "lit_001",
+            "Remote Timing Attacks on IoT Devices",
+            "AES key recovery via timing",
+            "reading",
+            "proj_default",
+        ],
     )
     await db.execute(
         "INSERT INTO decisions (id, question, rationale, decided_by, status, phase, project_id) VALUES (?, ?, ?, ?, ?, ?, ?)",
-        ["dec_001", "Statistical vs ML approach for timing analysis", "Balance accuracy and interpretability", "brain", "active", "phase_1", "proj_default"],
+        [
+            "dec_001",
+            "Statistical vs ML approach for timing analysis",
+            "Balance accuracy and interpretability",
+            "brain",
+            "active",
+            "phase_1",
+            "proj_default",
+        ],
     )
     await db.execute(
         "INSERT INTO missions (id, objective, phase, status, project_id) VALUES (?, ?, ?, ?, ?)",
-        ["mis_001", "Survey timing side-channel attack methodologies", "phase_1", "active", "proj_default"],
+        [
+            "mis_001",
+            "Survey timing side-channel attack methodologies",
+            "phase_1",
+            "active",
+            "proj_default",
+        ],
     )
     await db.commit()
 
@@ -116,9 +154,7 @@ class TestFTS5Search:
         assert len(types) >= 2  # Should find journal + literature + mission + decision
 
     @pytest.mark.asyncio
-    async def test_reindexing_uses_lexical_without_query_embedding(
-        self, search_svc: SearchService
-    ):
+    async def test_reindexing_uses_lexical_without_query_embedding(self, search_svc: SearchService):
         class ReindexingEmbeddings:
             embed_calls = 0
 
@@ -189,6 +225,7 @@ class TestRRFMerge:
 
     def test_rrf_combines_results(self):
         from rka.services.search import SearchHit
+
         svc = SearchService.__new__(SearchService)
 
         fts = [
@@ -231,9 +268,7 @@ class TestRRFMerge:
             keyword_weight=0.3,
         )
 
-        assert [hit.entity_id for hit in final[:-1]] == [
-            hit.entity_id for hit in ranked[:29]
-        ]
+        assert [hit.entity_id for hit in final[:-1]] == [hit.entity_id for hit in ranked[:29]]
         assert final[-1].entity_id == "needle"
         assert len(final) == 30
 
@@ -361,8 +396,7 @@ async def test_current_replacement_survives_many_retired_exact_matches(
             [decision_id, "What is the repeated exact-match choice"],
         )
     await db.execute(
-        "INSERT INTO fts_decisions (id, question, rationale) "
-        "VALUES ('dec_current', ?, 'r')",
+        "INSERT INTO fts_decisions (id, question, rationale) VALUES ('dec_current', ?, 'r')",
         ["What is the repeated exact-match choice"],
     )
 

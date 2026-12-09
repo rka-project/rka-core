@@ -1,16 +1,5 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react"
-
-type Theme = "light" | "dark" | "system"
-
-type ThemeContextValue = {
-  theme: Theme
-  setTheme: (theme: Theme) => void
-  resolved: "light" | "dark"
-}
-
-const STORAGE_KEY = "rka.theme"
-
-const ThemeContext = createContext<ThemeContextValue | null>(null)
+import { useEffect, useState, type ReactNode } from "react"
+import { THEME_STORAGE_KEY, ThemeContext, type Theme } from "@/hooks/useTheme"
 
 function getSystemTheme(): "light" | "dark" {
   if (typeof window === "undefined") return "light"
@@ -20,7 +9,7 @@ function getSystemTheme(): "light" | "dark" {
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [theme, setThemeState] = useState<Theme>(() => {
     if (typeof window === "undefined") return "system"
-    return (localStorage.getItem(STORAGE_KEY) as Theme) || "system"
+    return (localStorage.getItem(THEME_STORAGE_KEY) as Theme) || "system"
   })
 
   const resolved = theme === "system" ? getSystemTheme() : theme
@@ -45,7 +34,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   const setTheme = (next: Theme) => {
     setThemeState(next)
-    localStorage.setItem(STORAGE_KEY, next)
+    localStorage.setItem(THEME_STORAGE_KEY, next)
   }
 
   return (
@@ -53,10 +42,4 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       {children}
     </ThemeContext.Provider>
   )
-}
-
-export function useTheme() {
-  const ctx = useContext(ThemeContext)
-  if (!ctx) throw new Error("useTheme must be used within ThemeProvider")
-  return ctx
 }

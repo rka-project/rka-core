@@ -258,6 +258,7 @@
         "properties": {
           "file": {
             "contentMediaType": "application/octet-stream",
+            "format": "binary",
             "type": "string"
           }
         },
@@ -270,6 +271,7 @@
         "properties": {
           "file": {
             "contentMediaType": "application/octet-stream",
+            "format": "binary",
             "type": "string"
           },
           "project_id": {
@@ -3642,6 +3644,17 @@
       },
       "IngestFileRequest": {
         "properties": {
+          "category": {
+            "anyOf": [
+              {
+                "maxLength": 64,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "content": {
             "maxLength": 2097152,
             "title": "Content",
@@ -3649,6 +3662,18 @@
           },
           "content_type": {
             "type": "string"
+          },
+          "file_hash": {
+            "anyOf": [
+              {
+                "maxLength": 128,
+                "minLength": 8,
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "filename": {
             "type": "string"
@@ -5038,6 +5063,30 @@
         ],
         "type": "object"
       },
+      "LiteratureDoiConflict": {
+        "properties": {
+          "detail": {
+            "type": "string"
+          },
+          "doi": {
+            "type": "string"
+          },
+          "error": {
+            "const": "literature_doi_conflict",
+            "type": "string"
+          },
+          "existing_id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "error",
+          "detail",
+          "existing_id",
+          "doi"
+        ],
+        "type": "object"
+      },
       "LiteratureUpdate": {
         "additionalProperties": false,
         "properties": {
@@ -6424,6 +6473,14 @@
       "PaperAnnotation": {
         "properties": {
           "claim_type": {
+            "enum": [
+              "hypothesis",
+              "evidence",
+              "method",
+              "result",
+              "observation",
+              "assumption"
+            ],
             "type": "string"
           },
           "cluster_id": {
@@ -14874,6 +14931,16 @@
             },
             "description": "Response"
           },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LiteratureDoiConflict"
+                }
+              }
+            },
+            "description": "Response"
+          },
           "422": {
             "content": {
               "application/json": {
@@ -15096,6 +15163,16 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/Literature"
+                }
+              }
+            },
+            "description": "Response"
+          },
+          "409": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/LiteratureDoiConflict"
                 }
               }
             },

@@ -20,14 +20,10 @@ from rka.models.project import ProjectStateUpdate
 class TestTheAdvertisedTypeIsWritable:
     def test_the_mcp_surface_still_advertises_a_list(self):
         """If this changes, the fix below is aimed at the wrong half."""
-        assert UpdateStatusArgs.model_fields["blockers"].annotation == (
-            list[str] | None
-        )
+        assert UpdateStatusArgs.model_fields["blockers"].annotation == (list[str] | None)
 
     def test_a_list_is_accepted(self):
-        assert ProjectStateUpdate(blockers=["first", "second"]).blockers == (
-            "first\nsecond"
-        )
+        assert ProjectStateUpdate(blockers=["first", "second"]).blockers == ("first\nsecond")
 
     def test_a_string_still_is(self):
         """Existing REST and web-UI callers must not break."""

@@ -30,10 +30,44 @@ BASELINES = {
     # Last 2.9.0 source before the Core/Writer split; issue #158 reports
     # upgrading 2.9.0 to 3.0.0. The reporter's exact 2.9.0 SHA is unknown.
     "2.9.0": "0dc1842ca771962e6e07676b6de9a6abecd74ac9",
+    # Tag v3.0.1, the previous release. v3.0.0 has the same migration set
+    # (through 059), so it would exercise no additional upgrade step.
+    "3.0.1": "cd260223de27b0e4890ae666272a88bcd1ffd7b1",
 }
 FIXTURE_HASHES = {
     "2.8.1": "0536a12277478af44ff5f8efc660eaf6f8c008458649f6e89353f9a7f8060927",
     "2.9.0": "de066793548e0c8dbfb232b1dbbf422eaea3ae03a2eaf93ca4e23d19efcd3910",
+    "3.0.1": "c929017eb5d4214bb3cc6c8e3de42da376d0f3fabf25378cc2567bc254923063",
+}
+# Baselines whose fixture also seeds the records later migrations reshape:
+# a mission with an accepted report and a pending one (062 adds execution
+# provenance columns) and a failed embedding-index generation (060 rebuilds
+# that table and copies its rows). Older fixtures stay byte-for-byte as
+# reviewed, so their hashes do not move.
+EXTRA_TABLES = {
+    "3.0.1": ("missions", "embedding_index_state"),
+}
+# Columns added after a baseline; every historical row must read NULL there.
+ADDED_COLUMNS = {
+    "missions": (
+        "executor_target",
+        "executor_model",
+        "workspace_ref",
+        "base_commit_sha",
+        "session_ref",
+        "linked_experiment_id",
+    ),
+}
+# Append-only ledgers created after a baseline: present, empty, guarded.
+NEW_LEDGERS = {
+    "journal_write_receipts": (
+        "trg_journal_write_receipt_no_update",
+        "trg_journal_write_receipt_no_delete",
+    ),
+    "execution_audits": (
+        "trg_execution_audits_no_update",
+        "trg_execution_audits_no_delete",
+    ),
 }
 PROJECT = "prj_synthetic_upgrade"
 TABLES = (
@@ -75,9 +109,14 @@ def rows(db, table):
     return [dict(row) for row in db.execute(f'SELECT * FROM "{table}" ORDER BY rowid')]
 
 
-def snapshot(path):
+def actual_columns(path, table):
     with connect(path) as db:
-        result = {table: rows(db, table) for table in TABLES}
+        return {row["name"] for row in db.execute(f'PRAGMA table_info("{table}")')}
+
+
+def snapshot(path, extras=()):
+    with connect(path) as db:
+        result = {table: rows(db, table) for table in TABLES + tuple(extras)}
         result["migrations"] = [
             row[0] for row in db.execute("SELECT filename FROM schema_migrations ORDER BY filename")
         ]
@@ -91,7 +130,7 @@ def snapshot(path):
         return result
 
 
-async def seed(path):
+async def seed(path, extras=()):
     # Fixed IDs only in this synthetic process, before importing old services.
     import itertools
     import rka.infra.ids as ids
@@ -100,6 +139,16 @@ async def seed(path):
     ids.generate_id = lambda kind: (
         f"{ids._PREFIXES.get(kind, kind[:3])}_synthetic_{next(counter):06d}"
     )
+    if extras:
+        # Real IDs carry a 26-character ULID tail, and pack import re-keys an
+        # ID embedded in text (such as a report's mission_id) only in that
+        # shape. Keep the fixed counter, in that shape.
+        ids.generate_id = lambda kind: f"{ids._PREFIXES.get(kind, kind[:3])}_{next(counter):026d}"
+        # Report and completion stamps come from the service clock; pin it
+        # (fixture generation only) so the report JSON is repeatable.
+        import rka.services.base as base
+
+        base._now = lambda: STAMP
     from rka.infra.database import Database
     from rka.models.project import ProjectCreate
     from rka.models.journal import JournalEntryCreate
@@ -182,9 +231,53 @@ async def seed(path):
                VALUES (?, 'claim', ?, ?, 'nomic-ai/nomic-embed-text-v1.5', 768)""",
             [PROJECT, claim.id, hashlib.sha256(claim.content.encode()).hexdigest()],
         )
+        if "missions" in extras:
+            from rka.models.mission import MissionCreate, MissionReportCreate, MissionTask
+            from rka.services.missions import MissionService
+
+            missions = MissionService(db, project_id=PROJECT)
+            reported = await missions.create(
+                MissionCreate(
+                    phase="evaluation",
+                    objective="Synthetic amber mission with an accepted report.",
+                    tasks=[MissionTask(description="Synthetic task.")],
+                    acceptance_criteria="Synthetic criteria.",
+                ),
+                actor="brain",
+            )
+            await missions.submit_report(
+                reported.id,
+                MissionReportCreate(
+                    summary="Synthetic amber report summary.",
+                    tasks_completed=["Synthetic task."],
+                    findings=["Synthetic amber finding."],
+                    codebase_state="Synthetic state.",
+                ),
+                actor="executor",
+            )
+            await missions.create(
+                MissionCreate(
+                    phase="evaluation",
+                    objective="Synthetic pending follow-up mission.",
+                    depends_on=reported.id,
+                ),
+                actor="brain",
+            )
+        if "embedding_index_state" in extras:
+            # A failed generation with an error message: every column of the
+            # singleton is non-default, so the 060 copy is checked in full.
+            await db.execute(
+                """INSERT INTO embedding_index_state
+                   (singleton, generation, space_signature, model_name,
+                    dimensions, status, last_error, updated_at)
+                   VALUES (1, 2, 'synthetic-space-signature-v1',
+                           'nomic-ai/nomic-embed-text-v1.5', 768, 'failed',
+                           'Synthetic interrupted backfill.', ?)""",
+                [STAMP],
+            )
         # Canonical timestamps make the fixture's logical data hash repeatable.
         # This normalization is fixture generation, never a production migration.
-        for table in TABLES + ("embedding_metadata", "schema_migrations"):
+        for table in TABLES + ("embedding_metadata", "schema_migrations") + tuple(extras):
             columns = await db.fetchall(f'PRAGMA table_info("{table}")')
             for column in columns:
                 name = column["name"]
@@ -266,7 +359,7 @@ async def fresh(path):
         await db.close()
 
 
-def historical_process(source, command, path, env):
+def historical_process(source, version, command, path, env):
     subprocess.run(
         [
             sys.executable,
@@ -277,6 +370,8 @@ def historical_process(source, command, path, env):
             command,
             "--database",
             str(path),
+            "--baseline",
+            version,
         ],
         env=env,
         cwd=source,
@@ -313,8 +408,9 @@ def verify(root, report_dir):
             with tarfile.open(fileobj=io.BytesIO(archive)) as bundle:
                 bundle.extractall(source, filter="data")
             original = source / "synthetic.db"
-            historical_process(source, "seed", original, env)
-            before = snapshot(original)
+            extras = EXTRA_TABLES.get(version, ())
+            historical_process(source, version, "seed", original, env)
+            before = snapshot(original, extras)
             assert canonical_hash(before) == FIXTURE_HASHES[version], (
                 f"{version}: synthetic fixture changed; review its provenance before accepting a new hash"
             )
@@ -324,8 +420,8 @@ def verify(root, report_dir):
             backup_sqlite_database(original, backup)
             backup_sqlite_database(backup, target)
             asyncio.run(upgrade(target))
-            after = snapshot(target)
-            for table in TABLES:
+            after = snapshot(target, extras)
+            for table in TABLES + extras:
                 projected = [
                     {key: row[key] for key in old}
                     for old, row in zip(before[table], after[table], strict=True)
@@ -333,10 +429,35 @@ def verify(root, report_dir):
                 assert projected == before[table], (
                     f"{version}: historical values changed in {table}"
                 )
+            for table in extras:
+                for name in ADDED_COLUMNS.get(table, ()):
+                    assert name in actual_columns(target, table), (
+                        f"{version}: upgraded {table} lacks the new column {name}"
+                    )
+                    for row in after[table]:
+                        assert row[name] is None, (
+                            f"{version}: new column {table}.{name} is not NULL on a historical row"
+                        )
+            if "embedding_index_state" in extras:
+                assert before["embedding_index_state"], "fixture lacks an index-state row"
+                assert after["embedding_index_state"] == before["embedding_index_state"]
+            if "missions" in extras:
+                assert any(row["report"] for row in before["missions"])
             assert before["vectors"] == after["vectors"]
             for old, row in zip(before["metadata"], after["metadata"], strict=True):
                 assert {key: row[key] for key in old} == old
             actual_schema = schema(target)
+            with connect(target) as db:
+                for ledger, triggers in NEW_LEDGERS.items():
+                    assert ledger in actual_schema, f"{version}: upgraded database lacks {ledger}"
+                    assert db.execute(f'SELECT count(*) FROM "{ledger}"').fetchone()[0] == 0, (
+                        f"{version}: {ledger} is not empty after the upgrade"
+                    )
+                    for trigger in triggers:
+                        found = actual_schema.get(trigger, {})
+                        assert found.get("type") == "trigger" and found.get("table") == ledger, (
+                            f"{version}: {ledger} lacks the trigger {trigger}"
+                        )
             differences = sorted(
                 key
                 for key in expected_schema.keys() | actual_schema.keys()
@@ -364,7 +485,7 @@ def verify(root, report_dir):
             # after another full startup, not just run_migrations's return count.
             assert after["migrations"] == snapshot(fresh_db)["migrations"]
             asyncio.run(upgrade(target))
-            assert snapshot(target) == after, f"{version}: non-idempotent second startup"
+            assert snapshot(target, extras) == after, f"{version}: non-idempotent second startup"
             recovery_report = source / "recovery.json"
             subprocess.run(
                 [
@@ -388,9 +509,13 @@ def verify(root, report_dir):
             shutil.copyfile(backup, restored)
             assert restored.read_bytes() == backup.read_bytes()
             # Reopen the restored database with the pinned old runtime.
-            historical_process(source, "reopen", restored, env)
-            assert snapshot(restored) == before, f"{version}: old-runtime rollback changed data"
-            assert snapshot(original) == before, "Source fixture was modified during upgrade"
+            historical_process(source, version, "reopen", restored, env)
+            assert snapshot(restored, extras) == before, (
+                f"{version}: old-runtime rollback changed data"
+            )
+            assert snapshot(original, extras) == before, (
+                "Source fixture was modified during upgrade"
+            )
             report = {
                 "version": version,
                 "historical_commit": commit,
@@ -398,7 +523,7 @@ def verify(root, report_dir):
                 "fixture_logical_sha256": canonical_hash(before),
                 "fixture_file_sha256": hashlib.sha256(original.read_bytes()).hexdigest(),
                 "source_archive_sha256": hashlib.sha256(archive).hexdigest(),
-                "rows": {table: len(before[table]) for table in TABLES},
+                "rows": {table: len(before[table]) for table in TABLES + extras},
                 "old_migrations": before["migrations"],
                 "added_migrations": sorted(set(after["migrations"]) - set(before["migrations"])),
                 "schema_differences": differences,
@@ -424,15 +549,18 @@ def main():
     parser.add_argument("--historical-source", type=Path, help=argparse.SUPPRESS)
     parser.add_argument("--database", type=Path, help=argparse.SUPPRESS)
     parser.add_argument("--mode", choices=["seed", "reopen"], help=argparse.SUPPRESS)
+    parser.add_argument("--baseline", help=argparse.SUPPRESS)
     args = parser.parse_args()
     if args.historical_source:
         sys.path.insert(0, str(args.historical_source))
         import rka
 
         assert Path(rka.__file__).resolve().is_relative_to(args.historical_source.resolve())
-        assert rka.__version__ in BASELINES
+        # The pinned checkout must be the baseline it is filed under, and never
+        # the current tree (whose version is not a baseline).
+        assert rka.__version__ == args.baseline, (rka.__version__, args.baseline)
         if args.mode == "seed":
-            asyncio.run(seed(args.database))
+            asyncio.run(seed(args.database, EXTRA_TABLES.get(args.baseline, ())))
         else:
             asyncio.run(fresh(args.database))
         return

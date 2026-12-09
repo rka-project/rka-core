@@ -1003,9 +1003,7 @@ class NativeManuscriptService(BaseService):
             claims.append(claim)
 
         reference_manifest = await self._get_reference_manifest_snapshot(canonical_id)
-        reference_members = {
-            str(member["id"]): member for member in reference_manifest["members"]
-        }
+        reference_members = {str(member["id"]): member for member in reference_manifest["members"]}
         unit_rows = await self.db.fetchall(
             """SELECT u.*, p.outline_level, p.unit_role, p.rhetorical_move,
                       parent.local_key AS parent_unit_key,
@@ -2347,9 +2345,7 @@ class NativeManuscriptService(BaseService):
                 kind=checkpoint["kind"],
                 unit_id=checkpoint.get("unit_id"),
             )
-            if not self._checkpoint_snapshots_equivalent(
-                stored_snapshot, current_snapshot
-            ):
+            if not self._checkpoint_snapshots_equivalent(stored_snapshot, current_snapshot):
                 stale_ids.append(str(checkpoint["id"]))
         if not stale_ids:
             return
@@ -2705,18 +2701,12 @@ class NativeManuscriptService(BaseService):
             citation_key = str(item.get("citation_key") or "").strip()
             citation_role = str(item.get("citation_role") or "").strip()
             proposition = str(item.get("supported_proposition") or "").strip()
-            verification_state = str(
-                item.get("verification_state") or "unverified"
-            ).strip()
-            comparison_axis = NativeManuscriptService._optional_text(
-                item.get("comparison_axis")
-            )
+            verification_state = str(item.get("verification_state") or "unverified").strip()
+            comparison_axis = NativeManuscriptService._optional_text(item.get("comparison_axis"))
             if not citation_key or citation_role not in valid_roles or not proposition:
                 raise ValueError(f"{name} requires citation_key, role, and proposition")
             if verification_state not in valid_states:
-                raise ValueError(
-                    f"{name} has invalid verification_state {verification_state!r}"
-                )
+                raise ValueError(f"{name} has invalid verification_state {verification_state!r}")
             identity = (citation_key.casefold(), citation_role, proposition)
             if identity in seen:
                 raise ValueError(f"{name} contains a duplicate citation use")
@@ -3080,8 +3070,7 @@ class NativeManuscriptService(BaseService):
             [claim_id, version, self.project_id],
         )
         existing = sorted(
-            (str(row["role"]), str(row["evidence_claim_id"]), int(row["ordinal"]))
-            for row in rows
+            (str(row["role"]), str(row["evidence_claim_id"]), int(row["ordinal"])) for row in rows
         )
         if existing == sorted(desired):
             return False
@@ -3189,19 +3178,14 @@ class NativeManuscriptService(BaseService):
             key = str(item["citation_key"])
             member = members.get(key.casefold())
             if member is None:
-                raise ValueError(
-                    f"unit citation {key!r} is not an active manuscript reference"
-                )
+                raise ValueError(f"unit citation {key!r} is not an active manuscript reference")
             state = str(item["verification_state"])
             doi = str(member.get("literature_doi") or "").strip()
             url = str(member.get("literature_url") or "").strip()
-            stable_identifier = doi or (
-                url if url.startswith(("https://", "http://")) else ""
-            )
+            stable_identifier = doi or (url if url.startswith(("https://", "http://")) else "")
             validation = member.get("validation") or {}
             if state == "verified" and (
-                not stable_identifier
-                or validation.get("current") is not True
+                not stable_identifier or validation.get("current") is not True
             ):
                 raise ValueError(
                     f"unit citation {key!r} cannot be verified without a stable "

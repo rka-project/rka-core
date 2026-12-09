@@ -17,7 +17,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import pytest
 
 from rka.services.classify import (
     EXTENSION_CATEGORY,
@@ -81,7 +80,9 @@ def test_detect_paper_manuscript():
 
 
 def test_detect_action_items():
-    assert detect_content_hint("TODO: fix the parser\nNext Steps: deploy") == ContentHint.action_items
+    assert (
+        detect_content_hint("TODO: fix the parser\nNext Steps: deploy") == ContentHint.action_items
+    )
 
 
 def test_detect_brainstorm():
@@ -158,7 +159,7 @@ def test_safe_read_text_returns_none_for_binary(tmp_path: Path):
     p = tmp_path / "binary.bin"
     p.write_bytes(bytes(range(256)) * 100)
     # May return garbled text or None depending on encoding detection
-    result = safe_read_text(p)
+    safe_read_text(p)
     # Should not raise
 
 

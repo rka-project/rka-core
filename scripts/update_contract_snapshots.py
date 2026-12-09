@@ -9,6 +9,7 @@ use ``--write`` and include the resulting JSON diff in review.
 from __future__ import annotations
 
 import argparse
+import asyncio
 import difflib
 import json
 import copy
@@ -24,9 +25,8 @@ if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
 
-# Keep the default seven-tool transport deterministic even when a developer has
+# Keep the default five-tool transport deterministic even when a developer has
 # enabled optional local tool surfaces in their shell.
-os.environ["RKA_LEGACY_TOOLS"] = "0"
 os.environ["RKA_SKILL_TOOLS"] = "0"
 os.environ["RKA_COMPAT_OPERATIONS"] = "0"
 
@@ -395,7 +395,8 @@ def build_mcp_snapshot() -> dict[str, Any]:
             "tool": entry["tool"],
         }
 
-    tools = {tool.name: tool for tool in mcp._tool_manager.list_tools()}
+    # The descriptors tools/list sends (input schemas compacted by the server).
+    tools = {tool.name: tool for tool in asyncio.run(mcp.list_tools())}
     missing_tools = set(MCP_TRANSPORT_TOOLS) - set(tools)
     if missing_tools:
         raise RuntimeError(f"missing public MCP transport tools: {sorted(missing_tools)}")
@@ -408,9 +409,9 @@ def build_mcp_snapshot() -> dict[str, Any]:
     transport_tools = {
         name: {
             "input_schema": _normalize(
-                _stable_transport_schema(tools[name].parameters, stable_names)
+                _stable_transport_schema(tools[name].input_schema, stable_names)
             ),
-            "output_schema": _normalize(tools[name].fn_metadata.output_schema),
+            "output_schema": _normalize(tools[name].output_schema),
         }
         for name in MCP_TRANSPORT_TOOLS
     }

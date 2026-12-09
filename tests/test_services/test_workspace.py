@@ -32,7 +32,9 @@ def test_journal_capture_reader_keeps_crlf_and_marks_truncated_text(ws_svc, tmp_
 
 
 @pytest.mark.asyncio
-async def test_bootstrap_text_captures_original_but_generated_previews_stay_unknown(services, workspace):
+async def test_bootstrap_text_captures_original_but_generated_previews_stay_unknown(
+    services, workspace
+):
     ws, notes, *_ = services
     manifest = await ws.scan(workspace, use_llm=False)
     result = await ws.ingest(WorkspaceIngestRequest(manifest=manifest, source="pi"))
@@ -40,9 +42,12 @@ async def test_bootstrap_text_captures_original_but_generated_previews_stay_unkn
     entries = await notes.list(limit=200)
     captured = [entry for entry in entries if entry.capture_mode == "raw_capture"]
     assert captured and all(entry.verbatim_input for entry in captured)
-    generated = [entry for entry in entries if entry.content.startswith(("**Code:", "**Data file:"))]
-    assert generated and all(entry.capture_mode == "unknown" and entry.verbatim_input is None
-                             for entry in generated)
+    generated = [
+        entry for entry in entries if entry.content.startswith(("**Code:", "**Data file:"))
+    ]
+    assert generated and all(
+        entry.capture_mode == "unknown" and entry.verbatim_input is None for entry in generated
+    )
 
 
 @pytest_asyncio.fixture
@@ -79,7 +84,8 @@ def workspace(tmp_path: Path) -> Path:
     ws.mkdir()
 
     # Markdown file with headings (structured document → ingest_document)
-    (ws / "meeting_notes.md").write_text(textwrap.dedent("""\
+    (ws / "meeting_notes.md").write_text(
+        textwrap.dedent("""\
         # Meeting Notes — 2025-01-15
 
         Attendees: Alice, Bob, Charlie
@@ -93,10 +99,12 @@ def workspace(tmp_path: Path) -> Path:
 
         - Alice: finish data collection
         - Bob: update the model
-    """))
+    """)
+    )
 
     # Paper-like markdown (paper_manuscript)
-    (ws / "draft_paper.md").write_text(textwrap.dedent("""\
+    (ws / "draft_paper.md").write_text(
+        textwrap.dedent("""\
         # Abstract
 
         We present a novel approach to knowledge graph construction.
@@ -120,19 +128,23 @@ def workspace(tmp_path: Path) -> Path:
         # References
 
         [1] Smith et al., 2023
-    """))
+    """)
+    )
 
     # Brainstorm file (short, mostly bullets)
-    (ws / "ideas.txt").write_text(textwrap.dedent("""\
+    (ws / "ideas.txt").write_text(
+        textwrap.dedent("""\
         - Try graph neural networks for citation prediction
         - Compare with transformer-based approaches
         - Use DBLP dataset for evaluation
         - Consider multi-hop reasoning
         - Explore knowledge distillation
-    """))
+    """)
+    )
 
     # Plain text with action items
-    (ws / "todo.txt").write_text(textwrap.dedent("""\
+    (ws / "todo.txt").write_text(
+        textwrap.dedent("""\
         TODO: Review paper submissions
         TODO: Update literature database
         Action Items:
@@ -140,10 +152,12 @@ def workspace(tmp_path: Path) -> Path:
         - Set up new compute cluster
         Next Steps:
         - Run ablation study
-    """))
+    """)
+    )
 
     # Python code file
-    (ws / "analysis.py").write_text(textwrap.dedent('''\
+    (ws / "analysis.py").write_text(
+        textwrap.dedent('''\
         """Statistical analysis utilities for experiment results."""
 
         import numpy as np
@@ -152,13 +166,15 @@ def workspace(tmp_path: Path) -> Path:
             """Cohen's d effect size."""
             pooled_std = np.sqrt((np.std(group_a)**2 + np.std(group_b)**2) / 2)
             return (np.mean(group_a) - np.mean(group_b)) / pooled_std
-    '''))
+    ''')
+    )
 
     # CSV data file
     (ws / "results.csv").write_text("model,accuracy,f1\nbert,0.92,0.89\ngpt,0.95,0.93\n")
 
     # BibTeX file
-    (ws / "refs.bib").write_text(textwrap.dedent("""\
+    (ws / "refs.bib").write_text(
+        textwrap.dedent("""\
         @article{smith2023knowledge,
           title={Knowledge Graph Construction for Research},
           author={Smith, John and Doe, Jane},
@@ -167,7 +183,8 @@ def workspace(tmp_path: Path) -> Path:
           volume={42},
           pages={1--25}
         }
-    """))
+    """)
+    )
 
     # Unknown extension file (should be skipped)
     (ws / "data.xyz").write_bytes(b"binary data here")
@@ -326,7 +343,9 @@ class TestScan:
     async def test_scan_custom_ignore(self, ws_svc: WorkspaceService, workspace: Path):
         """Custom ignore patterns should exclude matching files."""
         manifest = await ws_svc.scan(
-            str(workspace), ignore_patterns=["*.csv"], use_llm=False,
+            str(workspace),
+            ignore_patterns=["*.csv"],
+            use_llm=False,
         )
         filenames = {f.filename for f in manifest.files}
         assert "results.csv" not in filenames
@@ -377,7 +396,10 @@ class TestScan:
 
     @pytest.mark.asyncio
     async def test_scan_duplicate_detection(
-        self, ws_svc: WorkspaceService, workspace: Path, db: Database,
+        self,
+        ws_svc: WorkspaceService,
+        workspace: Path,
+        db: Database,
     ):
         """Re-scanning after ingest should detect duplicates."""
         # First scan + ingest
@@ -420,7 +442,10 @@ class TestIngest:
 
     @pytest.mark.asyncio
     async def test_dry_run_creates_nothing(
-        self, ws_svc: WorkspaceService, workspace: Path, db: Database,
+        self,
+        ws_svc: WorkspaceService,
+        workspace: Path,
+        db: Database,
     ):
         """Dry run should NOT create any entities."""
         manifest = await ws_svc.scan(str(workspace), use_llm=False)
@@ -440,7 +465,10 @@ class TestIngest:
 
     @pytest.mark.asyncio
     async def test_ingest_markdown(
-        self, ws_svc: WorkspaceService, workspace: Path, db: Database,
+        self,
+        ws_svc: WorkspaceService,
+        workspace: Path,
+        db: Database,
     ):
         """Ingesting markdown should create journal entries via ingest_document."""
         manifest = await ws_svc.scan(str(workspace), use_llm=False)
@@ -459,7 +487,10 @@ class TestIngest:
 
     @pytest.mark.asyncio
     async def test_ingest_code(
-        self, ws_svc: WorkspaceService, workspace: Path, db: Database,
+        self,
+        ws_svc: WorkspaceService,
+        workspace: Path,
+        db: Database,
     ):
         """Ingesting a code file should create a single journal entry."""
         manifest = await ws_svc.scan(str(workspace), use_llm=False)
@@ -478,7 +509,10 @@ class TestIngest:
 
     @pytest.mark.asyncio
     async def test_ingest_data_file(
-        self, ws_svc: WorkspaceService, workspace: Path, db: Database,
+        self,
+        ws_svc: WorkspaceService,
+        workspace: Path,
+        db: Database,
     ):
         """Ingesting a data file should create a single journal entry."""
         manifest = await ws_svc.scan(str(workspace), use_llm=False)
@@ -496,7 +530,10 @@ class TestIngest:
 
     @pytest.mark.asyncio
     async def test_ingest_skips_unknown(
-        self, ws_svc: WorkspaceService, workspace: Path, db: Database,
+        self,
+        ws_svc: WorkspaceService,
+        workspace: Path,
+        db: Database,
     ):
         """Unknown file types should be skipped during ingestion."""
         manifest = await ws_svc.scan(str(workspace), use_llm=False)
@@ -509,7 +546,10 @@ class TestIngest:
 
     @pytest.mark.asyncio
     async def test_ingest_skip_files(
-        self, ws_svc: WorkspaceService, workspace: Path, db: Database,
+        self,
+        ws_svc: WorkspaceService,
+        workspace: Path,
+        db: Database,
     ):
         """Explicitly skipped files should not be ingested."""
         manifest = await ws_svc.scan(str(workspace), use_llm=False)
@@ -530,13 +570,17 @@ class TestIngest:
 
     @pytest.mark.asyncio
     async def test_ingest_override_tags(
-        self, ws_svc: WorkspaceService, workspace: Path, db: Database,
+        self,
+        ws_svc: WorkspaceService,
+        workspace: Path,
+        db: Database,
     ):
         """Override tags should be applied to all ingested entries."""
         manifest = await ws_svc.scan(str(workspace), use_llm=False)
         manifest.files = [f for f in manifest.files if f.filename == "analysis.py"]
         request = WorkspaceIngestRequest(
-            manifest=manifest, source="pi",
+            manifest=manifest,
+            source="pi",
             override_tags=["bootstrap", "experiment-1"],
         )
         result = await ws_svc.ingest(request)
@@ -550,7 +594,10 @@ class TestIngest:
 
     @pytest.mark.asyncio
     async def test_ingest_logs_to_bootstrap_log(
-        self, ws_svc: WorkspaceService, workspace: Path, db: Database,
+        self,
+        ws_svc: WorkspaceService,
+        workspace: Path,
+        db: Database,
     ):
         """Ingested files should be logged in bootstrap_log."""
         manifest = await ws_svc.scan(str(workspace), use_llm=False)
@@ -566,7 +613,10 @@ class TestIngest:
 
     @pytest.mark.asyncio
     async def test_ingest_skips_duplicates(
-        self, ws_svc: WorkspaceService, workspace: Path, db: Database,
+        self,
+        ws_svc: WorkspaceService,
+        workspace: Path,
+        db: Database,
     ):
         """Duplicate files should be skipped during ingestion."""
         # First ingest
@@ -711,4 +761,5 @@ class TestHelpers:
 def _DEFAULT_IGNORES_SET() -> set[str]:
     """Return the default ignore set for testing _should_ignore."""
     from rka.services.workspace import _DEFAULT_IGNORES
+
     return _DEFAULT_IGNORES

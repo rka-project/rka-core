@@ -8,11 +8,20 @@ from typing import Literal
 from rka.services.lifecycle import DirectiveDependencyService
 
 from rka.models.journal import (
-    JournalAttributionCorrection, JournalAttributionRevision,
-    JournalEntry, JournalEntryCreate, JournalEntryUpdate, JournalRequestId, JournalWriteReceipt,
+    JournalAttributionCorrection,
+    JournalAttributionRevision,
+    JournalEntry,
+    JournalEntryCreate,
+    JournalEntryUpdate,
+    JournalRequestId,
+    JournalWriteReceipt,
 )
 from rka.services.notes import (
-    JournalAttributionConflict, JournalAttributionError, JournalWriteConflict, NoteNotFoundError, NoteService,
+    JournalAttributionConflict,
+    JournalAttributionError,
+    JournalWriteConflict,
+    NoteNotFoundError,
+    NoteService,
 )
 from rka.api.deps import get_scoped_note_service
 
@@ -27,18 +36,27 @@ class DirectiveDependencyRequest(BaseModel):
 
 
 @router.post("/notes/{directive_id}/dependencies")
-async def record_directive_dependency(directive_id: str, data: DirectiveDependencyRequest,
-                                     svc: NoteService = Depends(get_scoped_note_service)):
+async def record_directive_dependency(
+    directive_id: str,
+    data: DirectiveDependencyRequest,
+    svc: NoteService = Depends(get_scoped_note_service),
+):
     try:
-        return await DirectiveDependencyService(svc.db, project_id=svc.project_id).record(directive_id, **data.model_dump())
+        return await DirectiveDependencyService(svc.db, project_id=svc.project_id).record(
+            directive_id, **data.model_dump()
+        )
     except ValueError as exc:
         raise HTTPException(422, str(exc)) from exc
 
 
 @router.get("/notes/{directive_id}/dependencies")
-async def list_directive_dependencies(directive_id: str, svc: NoteService = Depends(get_scoped_note_service)):
+async def list_directive_dependencies(
+    directive_id: str, svc: NoteService = Depends(get_scoped_note_service)
+):
     try:
-        return await DirectiveDependencyService(svc.db, project_id=svc.project_id).list(directive_id)
+        return await DirectiveDependencyService(svc.db, project_id=svc.project_id).list(
+            directive_id
+        )
     except ValueError as exc:
         raise HTTPException(404, str(exc)) from exc
 
@@ -81,10 +99,17 @@ async def list_notes(
     svc: NoteService = Depends(get_scoped_note_service),
 ):
     return await svc.list(
-        type=type, phase=phase, confidence=confidence,
-        importance=importance, source=source, status=status,
-        since=since, hide_superseded=hide_superseded,
-        limit=limit, offset=offset, tags=tags,
+        type=type,
+        phase=phase,
+        confidence=confidence,
+        importance=importance,
+        source=source,
+        status=status,
+        since=since,
+        hide_superseded=hide_superseded,
+        limit=limit,
+        offset=offset,
+        tags=tags,
     )
 
 

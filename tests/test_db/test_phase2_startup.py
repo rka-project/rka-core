@@ -43,9 +43,7 @@ async def test_initialize_phase2_schema_reruns_migrations_after_vec_load(
 
 
 @pytest.mark.asyncio
-async def test_phase2_schema_lock_has_bounded_wait(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
-):
+async def test_phase2_schema_lock_has_bounded_wait(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
     db_path = tmp_path / "phase2-timeout.db"
     db = Database(str(db_path))
     await db.connect()

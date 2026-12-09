@@ -31,14 +31,38 @@ over retrieved records; Core itself does not need an LLM provider credential.
 ## Core test gate
 
 Create a clean development environment and run the independently selectable
-Core profile:
+Core profile. The `dev` extra includes `pytest-xdist`, and `-n auto` runs the
+profile in one worker process per CPU core:
 
 ```bash
 python -m venv .venv
 .venv/bin/python -m pip install -e ".[embeddings,academic,workspace,dev]"
 .venv/bin/python -m pytest -q --tb=short --strict-markers \
-  -m "not writer and not agentic"
+  -m "not writer and not agentic" -n auto
 ```
+
+Without `-n`, pytest runs every test in one process, as before. A parallel run
+and a serial run collect the same tests and must give the same result. Debug a
+single test serially; `--pdb`, `-s` and breakpoints need one process (`-n auto`
+turns itself off under `--pdb`):
+
+```bash
+.venv/bin/python -m pytest -q \
+  tests/test_mcp/test_reset_session.py::test_reset_clears_the_state_every_module_reads
+```
+
+Tests must not depend on the order they run in or on which other tests share
+their worker process. Use `tmp_path` for databases and files, port 0 for
+servers, and `monkeypatch` for environment variables and module attributes.
+`tests/conftest.py` resets the process-wide MCP session object
+(`rka.mcp.core._session`) before and after every test, so each test sees the
+session of a new MCP process: the first call for a project fires the
+session_start hook. `tests/test_mcp/test_session_start_hook.py` covers that
+hook. A test that asserts the exact requests a handler makes replaces
+`_maybe_fire_session_start` with `patch_shared`. No Core test needs to run on
+its own. A test that genuinely cannot share the machine (a fixed port
+that production requires, a timing measurement) gets a registered marker and a
+separate `-n 0` step in CI, never a skip.
 
 File-level test ownership is maintained by exact path in `tests/ownership.py`
 and applied from the repository-level `conftest.py`. A downstream-specific test
@@ -65,7 +89,7 @@ not apply a marker expression:
 
 The deterministic smoke script uses a temporary database and ephemeral port;
 it does not touch a live RKA volume or process. It verifies migrations,
-sqlite-vec, REST health, the seven-tool MCP stdio surface (including direct
+sqlite-vec, REST health, the five-tool MCP stdio surface (including direct
 packaged skill reads), one worker pass, and,
 when requested, the built dashboard:
 
@@ -110,10 +134,11 @@ container replacement is implied by this gate.
 ## CI contract
 
 The `pytest` workflow installs no LLM-provider SDK. Its Core job restores the
-frontend bundle produced by the web build, runs the Core marker expression,
-and executes the full-profile startup smoke gate. The separate `wheel-smoke`
-job builds `rka-core`, installs only that artifact into a fresh environment,
-and runs it from outside the checkout with the base feature profile. A Docker
-job builds the production image and verifies the dependency boundary inside
-it. The existing `pytest` job name is retained for branch-protection
-compatibility.
+frontend bundle produced by the web build, runs the Core marker expression
+with four xdist workers (`-n 4`, one per runner vCPU), and executes the
+full-profile startup smoke gate. The separate `wheel-smoke` job builds
+`rka-core`, installs only that artifact into a fresh environment, and runs it
+from outside the checkout with the base feature profile; its platform-specific
+pytest subsets still run serially. A Docker job builds the production image
+and verifies the dependency boundary inside it. The existing `pytest` job name
+is retained for branch-protection compatibility.

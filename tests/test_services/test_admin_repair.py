@@ -25,7 +25,6 @@ Test coverage targets all four invariants from the v2.7.0.6 design:
 from __future__ import annotations
 
 import json
-from pathlib import Path
 
 import pytest
 import pytest_asyncio
@@ -35,7 +34,6 @@ from rka.services.admin_repair import (
     _deterministic_link_id,
     _deterministic_review_id,
     _find_affected_entries,
-    _validate_pair,
     list_orphan_supersedes,
     repair_orphan_supersedes,
 )
@@ -62,9 +60,20 @@ async def corrupted_db(db: Database) -> Database:
            (id, project_id, question, chosen, rationale, decided_by, kind,
             phase, status, scope_version, created_at, updated_at)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-        ["dec_old", _PROJECT, "Should we use A?", "yes",
-         "initial framing", "brain", "decision", "design",
-         "superseded", 1, _NOW, _NOW],
+        [
+            "dec_old",
+            _PROJECT,
+            "Should we use A?",
+            "yes",
+            "initial framing",
+            "brain",
+            "decision",
+            "design",
+            "superseded",
+            1,
+            _NOW,
+            _NOW,
+        ],
     )
     # NEW decision (created via cockpit workaround — no supersedes link)
     await db.execute(
@@ -72,9 +81,20 @@ async def corrupted_db(db: Database) -> Database:
            (id, project_id, question, chosen, rationale, decided_by, kind,
             phase, status, scope_version, created_at, updated_at)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-        ["dec_new", _PROJECT, "Reframed: should we use B?", "yes",
-         "new evidence", "brain", "decision", "design",
-         "active", 1, _NOW, _NOW],
+        [
+            "dec_new",
+            _PROJECT,
+            "Reframed: should we use B?",
+            "yes",
+            "new evidence",
+            "brain",
+            "decision",
+            "design",
+            "active",
+            1,
+            _NOW,
+            _NOW,
+        ],
     )
     # Journal entry referencing dec_old (via related_decisions JSON).
     await db.execute(
@@ -82,8 +102,15 @@ async def corrupted_db(db: Database) -> Database:
            (id, project_id, type, content, source, confidence,
             related_decisions)
            VALUES (?, ?, ?, ?, ?, ?, ?)""",
-        ["jrn_evidence", _PROJECT, "finding", "Evidence that supports OLD",
-         "brain", "tested", json.dumps(["dec_old"])],
+        [
+            "jrn_evidence",
+            _PROJECT,
+            "finding",
+            "Evidence that supports OLD",
+            "brain",
+            "tested",
+            json.dumps(["dec_old"]),
+        ],
     )
     # Claim sourced from that journal entry. `content` is the text column;
     # `claim_type='evidence'` satisfies the NOT NULL + CHECK constraints.
@@ -92,8 +119,7 @@ async def corrupted_db(db: Database) -> Database:
            (id, project_id, source_entry_id, content, claim_type,
             stale, created_at, updated_at)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
-        ["clm_1", _PROJECT, "jrn_evidence",
-         "A is the right choice", "evidence", 0, _NOW, _NOW],
+        ["clm_1", _PROJECT, "jrn_evidence", "A is the right choice", "evidence", 0, _NOW, _NOW],
     )
     await db.commit()
     return db
@@ -140,7 +166,10 @@ async def test_list_orphan_scoped_by_project(corrupted_db: Database):
 async def test_dry_run_emits_would_without_mutating(corrupted_db: Database):
     """Dry-run shows the WOULD plan but does not mutate the DB."""
     reports = await repair_orphan_supersedes(
-        corrupted_db, _PROJECT, {"dec_old": "dec_new"}, dry_run=True,
+        corrupted_db,
+        _PROJECT,
+        {"dec_old": "dec_new"},
+        dry_run=True,
     )
     assert len(reports) == 1
     r = reports[0]
@@ -159,7 +188,8 @@ async def test_dry_run_emits_would_without_mutating(corrupted_db: Database):
     )
     assert old["superseded_by"] is None
     new = await corrupted_db.fetchone(
-        "SELECT scope_version FROM decisions WHERE id = ?", ["dec_new"],
+        "SELECT scope_version FROM decisions WHERE id = ?",
+        ["dec_new"],
     )
     assert new["scope_version"] == 1
     links = await corrupted_db.fetchall(
@@ -167,7 +197,8 @@ async def test_dry_run_emits_would_without_mutating(corrupted_db: Database):
     )
     assert links == []
     claims = await corrupted_db.fetchone(
-        "SELECT stale FROM claims WHERE id = ?", ["clm_1"],
+        "SELECT stale FROM claims WHERE id = ?",
+        ["clm_1"],
     )
     assert claims["stale"] == 0
 
@@ -180,8 +211,11 @@ async def test_dry_run_emits_would_without_mutating(corrupted_db: Database):
 @pytest.mark.asyncio
 async def test_apply_repairs_all_five_steps(corrupted_db: Database):
     reports = await repair_orphan_supersedes(
-        corrupted_db, _PROJECT, {"dec_old": "dec_new"},
-        dry_run=False, actor="pi",
+        corrupted_db,
+        _PROJECT,
+        {"dec_old": "dec_new"},
+        dry_run=False,
+        actor="pi",
     )
     assert len(reports) == 1
     r = reports[0]
@@ -203,7 +237,8 @@ async def test_apply_repairs_all_five_steps(corrupted_db: Database):
     assert old["superseded_by"] == "dec_new"
     assert old["status"] == "superseded"
     new = await corrupted_db.fetchone(
-        "SELECT scope_version FROM decisions WHERE id = ?", ["dec_new"],
+        "SELECT scope_version FROM decisions WHERE id = ?",
+        ["dec_new"],
     )
     assert new["scope_version"] == 2  # old.scope_version (1) + 1
 
@@ -218,7 +253,8 @@ async def test_apply_repairs_all_five_steps(corrupted_db: Database):
 
     # Staleness cascade — claim marked stale=1.
     claim = await corrupted_db.fetchone(
-        "SELECT stale FROM claims WHERE id = ?", ["clm_1"],
+        "SELECT stale FROM claims WHERE id = ?",
+        ["clm_1"],
     )
     assert claim["stale"] == 1
 
@@ -255,10 +291,16 @@ async def test_rerun_is_idempotent(corrupted_db: Database):
     links, no duplicate event, no duplicate review row, no double
     scope_version bump."""
     await repair_orphan_supersedes(
-        corrupted_db, _PROJECT, {"dec_old": "dec_new"}, dry_run=False,
+        corrupted_db,
+        _PROJECT,
+        {"dec_old": "dec_new"},
+        dry_run=False,
     )
     reports = await repair_orphan_supersedes(
-        corrupted_db, _PROJECT, {"dec_old": "dec_new"}, dry_run=False,
+        corrupted_db,
+        _PROJECT,
+        {"dec_old": "dec_new"},
+        dry_run=False,
     )
     r = reports[0]
     states = {s.name: s.state for s in r.steps}
@@ -278,8 +320,7 @@ async def test_rerun_is_idempotent(corrupted_db: Database):
 
     # exactly ONE event.
     events = await corrupted_db.fetchall(
-        "SELECT id FROM events WHERE event_type = 'decision_superseded' "
-        "AND entity_id = 'dec_old'",
+        "SELECT id FROM events WHERE event_type = 'decision_superseded' AND entity_id = 'dec_old'",
     )
     assert len(events) == 1
 
@@ -291,7 +332,8 @@ async def test_rerun_is_idempotent(corrupted_db: Database):
 
     # new.scope_version did not double-bump (still old+1, not old+2).
     new = await corrupted_db.fetchone(
-        "SELECT scope_version FROM decisions WHERE id = ?", ["dec_new"],
+        "SELECT scope_version FROM decisions WHERE id = ?",
+        ["dec_new"],
     )
     assert new["scope_version"] == 2
 
@@ -304,12 +346,13 @@ async def test_rerun_is_idempotent(corrupted_db: Database):
 @pytest.mark.asyncio
 async def test_refuses_when_old_not_superseded(corrupted_db: Database):
     """If old.status != 'superseded', the pair is not an orphan."""
-    await corrupted_db.execute(
-        "UPDATE decisions SET status = 'active' WHERE id = 'dec_old'"
-    )
+    await corrupted_db.execute("UPDATE decisions SET status = 'active' WHERE id = 'dec_old'")
     await corrupted_db.commit()
     reports = await repair_orphan_supersedes(
-        corrupted_db, _PROJECT, {"dec_old": "dec_new"}, dry_run=False,
+        corrupted_db,
+        _PROJECT,
+        {"dec_old": "dec_new"},
+        dry_run=False,
     )
     assert reports[0].rolled_back
     assert "not 'superseded'" in (reports[0].failure_reason or "")
@@ -334,19 +377,22 @@ async def test_refuses_when_superseded_by_points_elsewhere(
     )
     await corrupted_db.commit()
     reports = await repair_orphan_supersedes(
-        corrupted_db, _PROJECT, {"dec_old": "dec_new"}, dry_run=False,
+        corrupted_db,
+        _PROJECT,
+        {"dec_old": "dec_new"},
+        dry_run=False,
     )
     assert reports[0].rolled_back
-    assert "pointing at a different decision" in (
-        reports[0].failure_reason or ""
-    )
+    assert "pointing at a different decision" in (reports[0].failure_reason or "")
 
 
 @pytest.mark.asyncio
 async def test_refuses_when_new_decision_missing(corrupted_db: Database):
     """Typo in --map shows up here."""
     reports = await repair_orphan_supersedes(
-        corrupted_db, _PROJECT, {"dec_old": "dec_does_not_exist"},
+        corrupted_db,
+        _PROJECT,
+        {"dec_old": "dec_does_not_exist"},
         dry_run=False,
     )
     assert reports[0].rolled_back
@@ -367,7 +413,9 @@ async def test_pairs_with_different_projects_refused(corrupted_db: Database):
     )
     await corrupted_db.commit()
     reports = await repair_orphan_supersedes(
-        corrupted_db, _PROJECT, {"dec_old": "dec_other_proj"},
+        corrupted_db,
+        _PROJECT,
+        {"dec_old": "dec_other_proj"},
         dry_run=False,
     )
     assert reports[0].rolled_back
@@ -380,9 +428,7 @@ async def test_pairs_with_different_projects_refused(corrupted_db: Database):
 
 
 @pytest.mark.asyncio
-async def test_rollback_on_mid_pair_failure(
-    corrupted_db: Database, monkeypatch
-):
+async def test_rollback_on_mid_pair_failure(corrupted_db: Database, monkeypatch):
     """Monkeypatch db.execute to raise on the staleness cascade.
     Verify old.superseded_by reverts to NULL, scope_version reverts,
     entity_link absent, no review_queue row. Per-pair atomicity."""
@@ -400,7 +446,10 @@ async def test_rollback_on_mid_pair_failure(
     monkeypatch.setattr(corrupted_db, "execute", flaky_execute)
 
     reports = await repair_orphan_supersedes(
-        corrupted_db, _PROJECT, {"dec_old": "dec_new"}, dry_run=False,
+        corrupted_db,
+        _PROJECT,
+        {"dec_old": "dec_new"},
+        dry_run=False,
     )
     assert reports[0].rolled_back
     assert "simulated cascade failure" in (reports[0].failure_reason or "")
@@ -408,17 +457,15 @@ async def test_rollback_on_mid_pair_failure(
     # Restore for verification queries.
     monkeypatch.setattr(corrupted_db, "execute", original_execute)
     old = await corrupted_db.fetchone(
-        "SELECT superseded_by FROM decisions WHERE id = ?", ["dec_old"],
+        "SELECT superseded_by FROM decisions WHERE id = ?",
+        ["dec_old"],
     )
-    assert old["superseded_by"] is None, (
-        "ROLLBACK should revert the FK update"
-    )
+    assert old["superseded_by"] is None, "ROLLBACK should revert the FK update"
     new = await corrupted_db.fetchone(
-        "SELECT scope_version FROM decisions WHERE id = ?", ["dec_new"],
+        "SELECT scope_version FROM decisions WHERE id = ?",
+        ["dec_new"],
     )
-    assert new["scope_version"] == 1, (
-        "ROLLBACK should revert the scope_version bump"
-    )
+    assert new["scope_version"] == 1, "ROLLBACK should revert the scope_version bump"
     links = await corrupted_db.fetchall(
         "SELECT id FROM entity_links WHERE link_type = 'supersedes'",
     )
@@ -446,17 +493,16 @@ async def test_affected_entries_filters_by_project_id(corrupted_db: Database):
            (id, project_id, type, content, source, confidence,
             related_decisions)
            VALUES (?, ?, ?, ?, ?, ?, ?)""",
-        ["jrn_other_proj", "prj_other", "finding", "x", "brain", "tested",
-         json.dumps(["dec_old"])],
+        ["jrn_other_proj", "prj_other", "finding", "x", "brain", "tested", json.dumps(["dec_old"])],
     )
     await corrupted_db.commit()
     affected = await _find_affected_entries(
-        corrupted_db, _PROJECT, "dec_old",
+        corrupted_db,
+        _PROJECT,
+        "dec_old",
     )
     assert "jrn_evidence" in affected
-    assert "jrn_other_proj" not in affected, (
-        "cross-project journal entries must not be cascaded"
-    )
+    assert "jrn_other_proj" not in affected, "cross-project journal entries must not be cascaded"
 
 
 # ---------------------------------------------------------------------------
@@ -480,12 +526,8 @@ def test_deterministic_review_id_stable_across_calls():
 
 def test_deterministic_link_id_distinct_per_pair():
     """Different pairs get different IDs (collision check)."""
-    assert _deterministic_link_id("dec_a", "dec_b") != _deterministic_link_id(
-        "dec_a", "dec_c"
-    )
-    assert _deterministic_link_id("dec_a", "dec_b") != _deterministic_link_id(
-        "dec_b", "dec_a"
-    )
+    assert _deterministic_link_id("dec_a", "dec_b") != _deterministic_link_id("dec_a", "dec_c")
+    assert _deterministic_link_id("dec_a", "dec_b") != _deterministic_link_id("dec_b", "dec_a")
 
 
 # ---------------------------------------------------------------------------
@@ -496,6 +538,9 @@ def test_deterministic_link_id_distinct_per_pair():
 @pytest.mark.asyncio
 async def test_empty_mapping_returns_empty_reports(corrupted_db: Database):
     reports = await repair_orphan_supersedes(
-        corrupted_db, _PROJECT, {}, dry_run=False,
+        corrupted_db,
+        _PROJECT,
+        {},
+        dry_run=False,
     )
     assert reports == []

@@ -1,0 +1,7 @@
+# Commits that only reformat code. `git blame` skips them when
+# `blame.ignoreRevsFile` points here (GitHub's blame view does so by itself):
+#
+#     git config blame.ignoreRevsFile .git-blame-ignore-revs
+
+# style: format Python sources with ruff and check it in CI (#259)
+0ba8612d05c35a525e3e6c4a2de0e94b80986bf6

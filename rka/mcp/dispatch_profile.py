@@ -7,8 +7,8 @@ yet every one of their branches was sent to every client at connect time.
 
 The default profile therefore advertises Core-owned operations only. Setting
 ``RKA_COMPAT_OPERATIONS=1`` restores the full unions for callers that still
-read, audit or migrate legacy state. Like ``RKA_LEGACY_TOOLS``, the flag is
-read once, when the MCP server module is imported.
+read, audit or migrate legacy state. The flag is read once, when the MCP
+server module is imported.
 """
 
 from __future__ import annotations

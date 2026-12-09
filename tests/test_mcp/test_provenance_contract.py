@@ -11,6 +11,11 @@ from pydantic import TypeAdapter
 
 from rka.mcp import server
 from rka.mcp.operation_args import QueryArgsUnion
+from tests.test_mcp.shared_patch import patch_shared
+
+
+async def _no_session_start(_project_id: str | None) -> None:
+    return None
 
 
 @pytest.fixture
@@ -81,7 +86,12 @@ def captured_requests(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
             base_url="http://testserver",
         )
 
-    monkeypatch.setattr(server, "_client", client)
+    patch_shared(monkeypatch, "_client", client)
+    # These tests assert the exact requests a handler makes. The session_start
+    # hook fires on the first call for a project in each MCP process; it is
+    # covered in tests/test_mcp/test_session_start_hook.py and would otherwise
+    # appear here or not depending on which tests ran first.
+    patch_shared(monkeypatch, "_maybe_fire_session_start", _no_session_start)
     return captured
 
 
@@ -126,9 +136,7 @@ async def test_direct_provenance_accepts_public_and_legacy_directions(
         assert "dec_prior" not in downstream_section
         assert "depth=3, from=jrn_result" in downstream_section
     graph_request = next(
-        request
-        for request in captured_requests
-        if request["path"] == "/api/graph/ego/dec_center"
+        request for request in captured_requests if request["path"] == "/api/graph/ego/dec_center"
     )
     assert graph_request == {
         "path": "/api/graph/ego/dec_center",
@@ -270,13 +278,16 @@ def test_informed_by_uses_endpoint_types_for_both_stored_shapes() -> None:
             "depth": 1,
         }
     ]
-    assert server._walk_provenance_edges(
-        "lit_basis",
-        reading_notes,
-        direction="forward",
-        max_depth=1,
-        nodes=nodes,
-    )[0]["entity_id"] == "jrn_notes"
+    assert (
+        server._walk_provenance_edges(
+            "lit_basis",
+            reading_notes,
+            direction="forward",
+            max_depth=1,
+            nodes=nodes,
+        )[0]["entity_id"]
+        == "jrn_notes"
+    )
 
 
 def test_provenance_walk_preserves_parallel_converging_and_cycle_edges() -> None:
@@ -312,8 +323,7 @@ def test_provenance_walk_preserves_parallel_converging_and_cycle_edges() -> None
 
     assert len(steps) == 6
     assert {
-        (step["from_id"], step["entity_id"], step["link_type"], step["depth"])
-        for step in steps
+        (step["from_id"], step["entity_id"], step["link_type"], step["depth"]) for step in steps
     } == {
         ("dec_root", "jrn_a", "justified_by", 1),
         ("dec_root", "jrn_b", "justified_by", 1),
@@ -352,7 +362,7 @@ async def test_contradictions_render_only_as_non_causal_context(
             base_url="http://testserver",
         )
 
-    monkeypatch.setattr(server, "_client", client)
+    patch_shared(monkeypatch, "_client", client)
     result = await server.rka_trace_provenance(
         entity_id="clm_center",
         direction="both",

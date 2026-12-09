@@ -107,8 +107,7 @@ async def reindex_fts(
                 for row in rows:
                     values = [row["id"]] + [(row[c] or "") for c in text_cols]
                     await db.execute(
-                        f"INSERT INTO {fts_table} "
-                        f"({insert_cols}) VALUES ({placeholders})",
+                        f"INSERT INTO {fts_table} ({insert_cols}) VALUES ({placeholders})",
                         values,
                     )
                     count += 1

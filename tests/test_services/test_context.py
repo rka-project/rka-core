@@ -30,32 +30,64 @@ async def context_engine(db_with_project: Database) -> ContextEngine:
         f"""INSERT INTO journal (id, type, content, source, confidence, importance,
             phase, project_id, created_at, updated_at)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, {NOW}, {NOW})""",
-        ["jrn_critical", "finding", "Critical finding about timing attacks",
-         "pi", "verified", "critical", "phase_1", "proj_default"],
+        [
+            "jrn_critical",
+            "finding",
+            "Critical finding about timing attacks",
+            "pi",
+            "verified",
+            "critical",
+            "phase_1",
+            "proj_default",
+        ],
     )
     # high-importance journal, older
     await db.execute(
         f"""INSERT INTO journal (id, type, content, source, confidence, importance,
             phase, project_id, created_at, updated_at)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, {OLD}, {OLD})""",
-        ["jrn_high_old", "finding", "High-importance older finding",
-         "pi", "verified", "high", "phase_1", "proj_default"],
+        [
+            "jrn_high_old",
+            "finding",
+            "High-importance older finding",
+            "pi",
+            "verified",
+            "high",
+            "phase_1",
+            "proj_default",
+        ],
     )
     # low-importance journal, recent (lower-ranked despite recency)
     await db.execute(
         f"""INSERT INTO journal (id, type, content, source, confidence, importance,
             phase, project_id, created_at, updated_at)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, {NOW}, {NOW})""",
-        ["jrn_low_recent", "note", "Low-importance recent observation",
-         "executor", "hypothesis", "low", "phase_1", "proj_default"],
+        [
+            "jrn_low_recent",
+            "note",
+            "Low-importance recent observation",
+            "executor",
+            "hypothesis",
+            "low",
+            "phase_1",
+            "proj_default",
+        ],
     )
     # archived (should rank lowest)
     await db.execute(
         f"""INSERT INTO journal (id, type, content, source, confidence, importance,
             phase, project_id, created_at, updated_at)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, {NOW}, {NOW})""",
-        ["jrn_archived", "note", "Archived note", "executor", "verified",
-         "archived", "phase_1", "proj_default"],
+        [
+            "jrn_archived",
+            "note",
+            "Archived note",
+            "executor",
+            "verified",
+            "archived",
+            "phase_1",
+            "proj_default",
+        ],
     )
 
     # An active decision in current phase
@@ -138,8 +170,18 @@ class TestContextRankingByImportance:
         the engine's classmethod directly — a more precise check than relying
         on the fixture's ordering after centrality changes shift the leader.
         """
-        pi_entry = {"importance": "normal", "source": "pi", "centrality_degree": 0, "created_at": "2026-05-17T00:00:00Z"}
-        non_pi_entry = {"importance": "normal", "source": "executor", "centrality_degree": 0, "created_at": "2026-05-17T00:00:00Z"}
+        pi_entry = {
+            "importance": "normal",
+            "source": "pi",
+            "centrality_degree": 0,
+            "created_at": "2026-05-17T00:00:00Z",
+        }
+        non_pi_entry = {
+            "importance": "normal",
+            "source": "executor",
+            "centrality_degree": 0,
+            "created_at": "2026-05-17T00:00:00Z",
+        }
         pi_score = ContextEngine._overview_score(pi_entry)
         non_pi_score = ContextEngine._overview_score(non_pi_entry)
         assert pi_score > non_pi_score, (
@@ -157,8 +199,14 @@ class TestContextNoTokenBudget:
         pkg = await context_engine.get_context()
         # All eligible entries should be present (no budget truncation).
         ranked_ids = pkg.sources
-        for nid in ("jrn_critical", "jrn_high_old", "jrn_low_recent",
-                    "jrn_archived", "dec_active", "mis_active"):
+        for nid in (
+            "jrn_critical",
+            "jrn_high_old",
+            "jrn_low_recent",
+            "jrn_archived",
+            "dec_active",
+            "mis_active",
+        ):
             assert nid in ranked_ids, (
                 f"{nid} missing from ranked output — token budget should NOT be truncating."
             )
@@ -240,15 +288,25 @@ class TestHydrateHitsClaimAndCluster:
             """INSERT INTO claims
                (id, source_entry_id, claim_type, content, confidence, project_id)
                VALUES (?, ?, ?, ?, ?, ?)""",
-            ["clm_t4_alpha", "jrn_critical", "observation",
-             "Smoke claim for Defect 1 hydration coverage", 0.8, "proj_default"],
+            [
+                "clm_t4_alpha",
+                "jrn_critical",
+                "observation",
+                "Smoke claim for Defect 1 hydration coverage",
+                0.8,
+                "proj_default",
+            ],
         )
         await context_engine.db.commit()
 
-        hits = [SearchHit(
-            entity_type="claim", entity_id="clm_t4_alpha",
-            title="Smoke claim", snippet="…",
-        )]
+        hits = [
+            SearchHit(
+                entity_type="claim",
+                entity_id="clm_t4_alpha",
+                title="Smoke claim",
+                snippet="…",
+            )
+        ]
         rows = await context_engine._hydrate_hits(hits, project_id="proj_default")
         assert len(rows) == 1
         assert rows[0]["id"] == "clm_t4_alpha"
@@ -266,10 +324,14 @@ class TestHydrateHitsClaimAndCluster:
         )
         await context_engine.db.commit()
 
-        hits = [SearchHit(
-            entity_type="cluster", entity_id="ecl_t4_alpha",
-            title="Smoke cluster", snippet="…",
-        )]
+        hits = [
+            SearchHit(
+                entity_type="cluster",
+                entity_id="ecl_t4_alpha",
+                title="Smoke cluster",
+                snippet="…",
+            )
+        ]
         rows = await context_engine._hydrate_hits(hits, project_id="proj_default")
         assert len(rows) == 1
         assert rows[0]["id"] == "ecl_t4_alpha"
@@ -283,10 +345,14 @@ class TestHydrateHitsClaimAndCluster:
         """
         from rka.services.search import SearchHit
 
-        hits = [SearchHit(
-            entity_type="totally_unknown_type", entity_id="x",
-            title="t", snippet="s",
-        )]
+        hits = [
+            SearchHit(
+                entity_type="totally_unknown_type",
+                entity_id="x",
+                title="t",
+                snippet="s",
+            )
+        ]
         rows = await context_engine._hydrate_hits(hits, project_id="proj_default")
         assert rows == []
 
@@ -371,9 +437,7 @@ class TestV2_5_3SortByRetrievalPath:
             "v2.5.3 must preserve BM25/vector ranking from SearchService."
         )
 
-    async def test_overview_uses_weighted_sum_recency(
-        self, db_with_project: Database
-    ):
+    async def test_overview_uses_weighted_sum_recency(self, db_with_project: Database):
         """Overview path: two entries with the same importance band; the
         more recent one ranks higher because recency is now a first-class
         multiplicative term (pre-v2.5.3 it was tuple tie-break only)."""
@@ -413,9 +477,7 @@ class TestV2_5_3SortByRetrievalPath:
             "multiplicative term (dec_01KRSMMCS8MD7KQDBS0E2DVKBQ)."
         )
 
-    async def test_pi_source_lift_applied_on_both_paths(
-        self, db_with_project: Database
-    ):
+    async def test_pi_source_lift_applied_on_both_paths(self, db_with_project: Database):
         """PI-source lift must apply on BOTH the topic and overview paths.
 
         Overview path is exercised by scoring two same-importance same-recency
@@ -439,14 +501,10 @@ class TestV2_5_3SortByRetrievalPath:
             "created_at": "2026-05-17T00:00:00Z",
         }
         # Overview: PI score > non-PI score.
-        assert ContextEngine._overview_score(pi_entry) > ContextEngine._overview_score(
-            non_pi_entry
-        )
+        assert ContextEngine._overview_score(pi_entry) > ContextEngine._overview_score(non_pi_entry)
         # Topic-path tie-break (same search_rank=0): -importance term is more
         # negative for PI → PI tuple sorts first.
-        assert ContextEngine._topic_sort_key(pi_entry) < ContextEngine._topic_sort_key(
-            non_pi_entry
-        )
+        assert ContextEngine._topic_sort_key(pi_entry) < ContextEngine._topic_sort_key(non_pi_entry)
 
 
 # ---------------------------------------------------------------------------
@@ -523,9 +581,7 @@ class TestV2_5_4EnvVarConfigurableCoefficients:
             monkeypatch.delenv(var, raising=False)
         ctx._reload_coefficients_from_env()
 
-    def test_invalid_float_falls_back_to_default(
-        self, monkeypatch: pytest.MonkeyPatch
-    ):
+    def test_invalid_float_falls_back_to_default(self, monkeypatch: pytest.MonkeyPatch):
         """Operator typo in env var (non-numeric) must not crash the
         engine; falls back to the documented default."""
         import rka.services.context as ctx
@@ -604,9 +660,9 @@ class TestPhase3_1RecencyShape:
         assert _compute_recency_score(90.0, 30.0) == pytest.approx(0.25)
         # Compare against N=1 to confirm the shape difference is in the
         # expected direction (slower decay at higher N).
-        assert _compute_recency_score(30.0, 30.0) > _compute_recency_score(
-            30.0, 1.0
-        ), "N=30 must produce a LARGER recency_score at 30 days than N=1."
+        assert _compute_recency_score(30.0, 30.0) > _compute_recency_score(30.0, 1.0), (
+            "N=30 must produce a LARGER recency_score at 30 days than N=1."
+        )
 
     def test_shape_n365_year_half_life(self):
         """N=365 produces a year half-life: a 365-day-old entry scores
@@ -620,13 +676,11 @@ class TestPhase3_1RecencyShape:
         assert _compute_recency_score(730.0, 365.0) == pytest.approx(1.0 / 3.0)
         # Confirm the shape is monotonically slower-decaying than N=1.
         for days in [30.0, 90.0, 180.0, 365.0]:
-            assert _compute_recency_score(days, 365.0) > _compute_recency_score(
-                days, 1.0
-            ), f"N=365 must produce a larger score than N=1 at {days} days."
+            assert _compute_recency_score(days, 365.0) > _compute_recency_score(days, 1.0), (
+                f"N=365 must produce a larger score than N=1 at {days} days."
+            )
 
-    def test_env_var_recency_shape_n_loads_and_drives_score(
-        self, monkeypatch: pytest.MonkeyPatch
-    ):
+    def test_env_var_recency_shape_n_loads_and_drives_score(self, monkeypatch: pytest.MonkeyPatch):
         """``RKA_CTX_RECENCY_SHAPE_N`` env var feeds through
         ``_reload_coefficients_from_env`` into ``_RECENCY_SHAPE_N``, which
         the staticmethod ``ContextEngine._recency_score`` consults. End-
@@ -650,9 +704,9 @@ class TestPhase3_1RecencyShape:
         # A 30-day-old entry now scores 0.5 (not 0.0323 from N=1).
         from datetime import datetime, timedelta, timezone
 
-        thirty_days_ago = (
-            datetime.now(timezone.utc) - timedelta(days=30)
-        ).strftime("%Y-%m-%dT%H:%M:%SZ")
+        thirty_days_ago = (datetime.now(timezone.utc) - timedelta(days=30)).strftime(
+            "%Y-%m-%dT%H:%M:%SZ"
+        )
         entry = {"created_at": thirty_days_ago}
         score = ctx.ContextEngine._recency_score(entry)
         # Allow a small tolerance for the sub-second clock between
@@ -665,9 +719,7 @@ class TestPhase3_1RecencyShape:
         monkeypatch.delenv("RKA_CTX_RECENCY_SHAPE_N", raising=False)
         ctx._reload_coefficients_from_env()
 
-    def test_invalid_shape_n_falls_back_to_default(
-        self, monkeypatch: pytest.MonkeyPatch
-    ):
+    def test_invalid_shape_n_falls_back_to_default(self, monkeypatch: pytest.MonkeyPatch):
         """Operator typo (non-numeric or non-positive value) must not
         crash the engine. Non-numeric → ``_read_coeff`` logs a warning
         and returns the default. Zero/negative → ``_compute_recency_score``
@@ -713,9 +765,7 @@ class TestPhase3_1T2BundleTruncation:
     rank."""
 
     @pytest_asyncio.fixture
-    async def engine_with_many_entries(
-        self, db_with_project: Database
-    ) -> ContextEngine:
+    async def engine_with_many_entries(self, db_with_project: Database) -> ContextEngine:
         """Database fixture with 70 journal entries — enough to exceed the
         new default K=50 cap by a margin large enough to test UNION
         protection of entities ranked >50."""
@@ -748,9 +798,7 @@ class TestPhase3_1T2BundleTruncation:
         floor — structural; deferred to Phase-3.2)."""
         from rka.services.context import _DEFAULT_BUNDLE_K, _read_bundle_k
 
-        assert _DEFAULT_BUNDLE_K == 80, (
-            "Phase-3.1 T5 default bundle_K is 80 (cfg11 sweep winner)."
-        )
+        assert _DEFAULT_BUNDLE_K == 80, "Phase-3.1 T5 default bundle_K is 80 (cfg11 sweep winner)."
         # No env var set → read returns the default.
         import os
 
@@ -774,9 +822,7 @@ class TestPhase3_1T2BundleTruncation:
         )
 
         # Anchor-aware-present=True (same K=50 since the gating was removed):
-        pkg_anchored = await engine_with_many_entries.get_context(
-            anchor_aware_present=True
-        )
+        pkg_anchored = await engine_with_many_entries.get_context(anchor_aware_present=True)
         assert len(pkg_anchored.sources) == 50, (
             f"Phase-3.1 T2: anchor_aware_present=True path also caps at "
             f"K=50; got {len(pkg_anchored.sources)} entries."
@@ -832,8 +878,7 @@ class TestPhase3_1T2BundleTruncation:
         )
         # Bundle size = K (30) + 1 extra anchor-aware UNION = 31.
         assert len(pkg.sources) == 31, (
-            f"Bundle size: top-K=30 + 1 UNION extra = 31; got "
-            f"{len(pkg.sources)}."
+            f"Bundle size: top-K=30 + 1 UNION extra = 31; got {len(pkg.sources)}."
         )
 
     async def test_anchor_aware_foreign_project_id_is_not_hydrated(
@@ -895,20 +940,11 @@ class TestPhase3_1T2BundleTruncation:
         decision. Truncation behavior MUST be identical whether the param
         is True, False, or omitted."""
         pkg_omitted = await engine_with_many_entries.get_context()
-        pkg_false = await engine_with_many_entries.get_context(
-            anchor_aware_present=False
-        )
-        pkg_true = await engine_with_many_entries.get_context(
-            anchor_aware_present=True
-        )
+        pkg_false = await engine_with_many_entries.get_context(anchor_aware_present=False)
+        pkg_true = await engine_with_many_entries.get_context(anchor_aware_present=True)
         # All three produce identical bundle sizes — anchor_aware_present
         # no longer changes the truncation path.
-        assert (
-            len(pkg_omitted.sources)
-            == len(pkg_false.sources)
-            == len(pkg_true.sources)
-            == 50
-        ), (
+        assert len(pkg_omitted.sources) == len(pkg_false.sources) == len(pkg_true.sources) == 50, (
             "Phase-3.1 T2: anchor_aware_present is no-op for truncation; "
             f"omitted={len(pkg_omitted.sources)}, "
             f"False={len(pkg_false.sources)}, "

@@ -3,13 +3,36 @@
 from __future__ import annotations
 
 from fastapi import APIRouter, Body, Depends, HTTPException, Query
+from fastapi.responses import JSONResponse
 from pydantic import BaseModel, Field
 
-from rka.models.literature import Literature, LiteratureCreate, LiteratureUpdate
-from rka.services.literature import LiteratureService
+from rka.models.literature import (
+    Literature,
+    LiteratureCreate,
+    LiteratureDoiConflict,
+    LiteratureUpdate,
+)
+from rka.services.literature import LiteratureConflictError, LiteratureService
 from rka.api.deps import get_scoped_literature_service
 
 router = APIRouter()
+
+_DOI_CONFLICT_RESPONSE = {
+    409: {
+        "model": LiteratureDoiConflict,
+        "description": "The DOI is already held by another entry in this project.",
+    }
+}
+
+
+def _doi_conflict(exc: LiteratureConflictError) -> JSONResponse:
+    body = LiteratureDoiConflict(
+        error="literature_doi_conflict",
+        detail=str(exc),
+        existing_id=exc.existing_id,
+        doi=exc.doi,
+    )
+    return JSONResponse(status_code=409, content=body.model_dump(mode="json"))
 
 
 class LinkZoteroRequest(BaseModel):
@@ -32,12 +55,20 @@ class LinkZoteroRequest(BaseModel):
     )
 
 
-@router.post("/literature", response_model=Literature, status_code=201)
+@router.post(
+    "/literature",
+    response_model=Literature,
+    status_code=201,
+    responses=_DOI_CONFLICT_RESPONSE,
+)
 async def create_literature(
     data: LiteratureCreate,
     svc: LiteratureService = Depends(get_scoped_literature_service),
 ):
-    return await svc.create(data)
+    try:
+        return await svc.create(data)
+    except LiteratureConflictError as exc:
+        return _doi_conflict(exc)
 
 
 @router.get("/literature", response_model=list[Literature])
@@ -52,20 +83,31 @@ async def list_literature(
     svc: LiteratureService = Depends(get_scoped_literature_service),
 ):
     return await svc.list(
-        status=status, year_min=year_min, year_max=year_max,
-        venue=venue, query=query, limit=limit, offset=offset,
+        status=status,
+        year_min=year_min,
+        year_max=year_max,
+        venue=venue,
+        query=query,
+        limit=limit,
+        offset=offset,
     )
 
 
 @router.get("/literature/{lit_id}", response_model=Literature)
-async def get_literature(lit_id: str, svc: LiteratureService = Depends(get_scoped_literature_service)):
+async def get_literature(
+    lit_id: str, svc: LiteratureService = Depends(get_scoped_literature_service)
+):
     lit = await svc.get(lit_id)
     if lit is None:
         raise HTTPException(404, f"Literature {lit_id} not found")
     return lit
 
 
-@router.put("/literature/{lit_id}", response_model=Literature)
+@router.put(
+    "/literature/{lit_id}",
+    response_model=Literature,
+    responses=_DOI_CONFLICT_RESPONSE,
+)
 async def update_literature(
     lit_id: str,
     data: LiteratureUpdate,
@@ -75,7 +117,10 @@ async def update_literature(
     lit = await svc.get(lit_id)
     if lit is None:
         raise HTTPException(404, f"Literature {lit_id} not found")
-    return await svc.update(lit_id, data, actor=actor)
+    try:
+        return await svc.update(lit_id, data, actor=actor)
+    except LiteratureConflictError as exc:
+        return _doi_conflict(exc)
 
 
 @router.post("/literature/{lit_id}/link_zotero")
@@ -117,6 +162,7 @@ async def link_literature_to_zotero(
     )
 
     if result.zotero_item_key:
+        # Only the Zotero link changes, never the DOI: no DOI conflict here.
         await svc.update(
             lit_id,
             LiteratureUpdate(

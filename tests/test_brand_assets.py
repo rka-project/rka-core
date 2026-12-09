@@ -48,9 +48,9 @@ def test_runtime_icons_match_the_canonical_master() -> None:
 
 def test_web_identity_uses_the_runtime_icon_and_product_name() -> None:
     index = (ROOT / "web" / "index.html").read_text(encoding="utf-8")
-    sidebar = (
-        ROOT / "web" / "src" / "components" / "layout" / "Sidebar.tsx"
-    ).read_text(encoding="utf-8")
+    sidebar = (ROOT / "web" / "src" / "components" / "layout" / "Sidebar.tsx").read_text(
+        encoding="utf-8"
+    )
 
     icon_path = "/brand/rka-project-plugin-app-icon.svg"
     assert f'href="{icon_path}"' in index

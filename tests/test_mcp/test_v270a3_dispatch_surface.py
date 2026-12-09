@@ -1,262 +1,123 @@
-"""v2.7.0a3 — 3-tool dispatch surface tests (Cloudflare / Notion pattern).
+"""Dispatch surface tests (v2.7.0a3 Cloudflare / Notion pattern, Core 3.1).
 
-Pins the load-bearing v2.7.0a3 architecture: in the default mode
-(RKA_LEGACY_TOOLS env var unset / "0"), the always-on surface is
-collapsed to the 3-tool dispatch surface — rka_query (reads) +
-rka_execute (writes) + rka_describe (schema lookup) — plus
-rka_load_tools + rka_help (the navigator escape hatch / deprecated
-alias respectively, kept always-on per Decision 5).
+Pins the load-bearing architecture: the startup surface is the 3-tool
+typed dispatch — rka_query (reads) + rka_execute (writes) + rka_describe
+(schema lookup) — plus the two package-only skill reads.
 
-The 91 legacy tools and the 8 v2.7.0a2 verbs are demoted to
-tier='deferred' so they don't compete with the 3-tool surface for
-ToolSearch ranking. They remain CALLABLE via rka_load_tools (default
-mode) or globally restored via RKA_LEGACY_TOOLS=1.
+Core 3.1 (ADR 0019) removed the navigator (rka_load_tools, rka_help,
+rka_list_tools), the v2.7.0a2 verb tools and the RKA_LEGACY_TOOLS switch.
+The ~165 handlers behind the dispatch remain as internal functions in
+``_TOOL_REGISTRY``; no client can list or load them.
 
-These tests REIMPORT ``rka.mcp.server`` after toggling the env flag.
-The flag is read at module-import time in the @tool() decorator's
-``_resolve_tier`` helper, so importlib.reload is required to test the
-non-conftest mode.
-
-Note: the directory-level conftest at ``tests/test_mcp/conftest.py``
-sets RKA_LEGACY_TOOLS=1 for the rest of the v2.6.x / v2.7.0a2 test
-suite. These tests momentarily override it to "0" via
-``importlib.reload``.
+Before 3.1 these tests reloaded ``rka.mcp.server`` under different
+RKA_LEGACY_TOOLS values. With the switch gone there is one surface, so the
+module is imported once.
 """
 
 from __future__ import annotations
 
-import importlib
+import asyncio
 import json
-import os
 
 import pytest
 
+import rka.mcp.server as server
+from tests.test_mcp.tool_errors import tool_error_body, tool_error_body_sync  # noqa: F401
 
-def _reimport_server(legacy_flag: str | None):
-    """Reimport rka.mcp.server with the given RKA_LEGACY_TOOLS value.
+STARTUP_TOOLS = {"rka_query", "rka_execute", "rka_describe", "rka_list_skills", "rka_read_skill"}
 
-    Pass ``"0"`` (or any non-``"1"`` string) for default mode (3-tool
-    surface); pass ``"1"`` for legacy-enabled mode. Pass ``None`` to
-    unset the env var entirely (which reads as ``"0"`` per Decision 4
-    semantics).
-
-    Returns the freshly-reloaded ``rka.mcp.server`` module. Subsequent
-    calls in the same test reuse the module — tests should always
-    perform their assertions via the returned object, not via a
-    top-level import that may have been pinned by a prior reload.
-    """
-    if legacy_flag is None:
-        os.environ.pop("RKA_LEGACY_TOOLS", None)
-    else:
-        os.environ["RKA_LEGACY_TOOLS"] = legacy_flag
-    # Reload by spec — the module's @tool() decorators re-run, the
-    # FastMCP _tool_manager is replaced via the module-level mcp = FastMCP(...)
-    # call.
-    import rka.mcp.server as server
-    importlib.reload(server)
-    return server
+# Removed in Core 3.1 (ADR 0019): the navigator, the v2.7.0a2 verbs and
+# rka_ask. rka_apply/reject_semantic_patch_proposal were on the original
+# list but are reached by typed operations, so they stay as handlers.
+REMOVED_TOOLS = (
+    "rka_load_tools",
+    "rka_help",
+    "rka_list_tools",
+    "rka_record_note",
+    "rka_record_decision",
+    "rka_record_literature",
+    "rka_mission",
+    "rka_checkpoint",
+    "rka_review",
+    "rka_session",
+    "rka_ask",
+)
 
 
-# ---------------------------------------------------------------------------
-# Fixture: ensure each test cleans up after itself so the rest of the
-# session's RKA_LEGACY_TOOLS=1 contract is preserved.
-# ---------------------------------------------------------------------------
+def _listed() -> dict:
+    return {t.name: t for t in asyncio.run(server.mcp.list_tools())}
 
 
-@pytest.fixture(autouse=True)
-def _restore_legacy_env():
-    """Around each test: snapshot the env var, then restore it after.
-    The test_mcp conftest sets RKA_LEGACY_TOOLS=1 — restore to that on
-    teardown so the rest of the suite continues working."""
-    prior = os.environ.get("RKA_LEGACY_TOOLS")
-    yield
-    if prior is None:
-        os.environ.pop("RKA_LEGACY_TOOLS", None)
-    else:
-        os.environ["RKA_LEGACY_TOOLS"] = prior
-    # Reimport with the snapshotted value so the module's tier mapping
-    # matches the rest of the session's expectations.
-    import rka.mcp.server as server
-    importlib.reload(server)
+def test_startup_surface_is_the_dispatch_tools_and_skill_reads() -> None:
+    """tools/list carries exactly the 3 dispatch tools and the 2 skill reads,
+    and the registry's ``startup`` flag agrees."""
+    assert set(_listed()) == STARTUP_TOOLS
+    startup = {n for n, r in server._TOOL_REGISTRY.items() if r["startup"]}
+    assert startup == STARTUP_TOOLS
 
 
-# ---------------------------------------------------------------------------
-# Default-mode (RKA_LEGACY_TOOLS unset) — 3-tool dispatch surface
-# ---------------------------------------------------------------------------
+def test_startup_surface_count_is_five() -> None:
+    """The startup count is exactly 5 (3 dispatch + 2 package-only reads)."""
+    assert len(_listed()) == 5
 
 
-def test_default_surface_collapses_legacy_tools_to_deferred() -> None:
-    """In default mode, the always-on tier is the 3 dispatch tools
-    (rka_query / rka_execute / rka_describe) plus the always-on
-    navigator escape hatch (rka_load_tools) and the deprecated alias
-    (rka_help) per Decision 5. The 91 legacy tools + 8 v2.7.0a2 verbs
-    + rka_list_tools are demoted to deferred — invisible at
-    tools/list but callable via rka_load_tools.
-    """
-    server = _reimport_server("0")
-    always_on = sorted(
-        n for n, r in server._TOOL_REGISTRY.items()
-        if r["tier"] == server._TIER_ALWAYS_ON
-    )
-    # Decision 4 + Decision 5, plus two startup package-only reads.
-    expected = {
-        "rka_query",
-        "rka_execute",
-        "rka_describe",
-        "rka_load_tools",  # Decision 5 — escape hatch
-        "rka_help",        # Decision 5 — deprecated alias for rka_describe
-        "rka_list_skills",
-        "rka_read_skill",
-    }
-    assert set(always_on) == expected, (
-        f"v2.7.0a3 default always-on surface drift: got {always_on}; "
-        f"expected {sorted(expected)}"
-    )
-
-
-def test_default_surface_count_is_seven() -> None:
-    """The default always-on count is exactly 7 (3 dispatch + 2
-    navigator + 2 package-only reads). Well below the ~30-50 quality knee and
-    dramatically below the v2.7.0a2 baseline of 20."""
-    server = _reimport_server("0")
-    always_on = [
-        n for n, r in server._TOOL_REGISTRY.items()
-        if r["tier"] == server._TIER_ALWAYS_ON
-    ]
-    assert len(always_on) == 7, (
-        f"v2.7.0a3 default always-on count = {len(always_on)}, "
-        f"expected 7: {sorted(always_on)}"
-    )
-
-
-def test_legacy_91_tools_still_callable_in_default_mode() -> None:
-    """Bookkeeper invariant: even in default mode the legacy 91 tools
-    remain in the registry (just at tier='deferred'). They're callable
-    via rka_load_tools."""
-    server = _reimport_server("0")
-    # Spot-check load-bearing legacy tools that callers (CLAUDE.md,
-    # skills, orchestrator) reference directly.
-    legacy_must_exist = (
-        "rka_add_note", "rka_add_decision", "rka_create_mission",
-        "rka_submit_checkpoint", "rka_submit_report",
-        "rka_link_literature_to_zotero", "rka_ingest_document",
-        "rka_get_status", "rka_get_context", "rka_get_research_map",
-    )
-    for name in legacy_must_exist:
-        assert name in server._TOOL_REGISTRY, (
-            f"legacy tool {name!r} dropped from registry in default mode; "
-            f"v2.7.0a3 must keep them callable via rka_load_tools."
-        )
-        # And demoted to deferred tier.
-        assert server._TOOL_REGISTRY[name]["tier"] == server._TIER_DEFERRED, (
-            f"legacy tool {name!r} expected at tier='deferred' in default "
-            f"mode; got {server._TOOL_REGISTRY[name]['tier']!r}"
-        )
-
-
-def test_v270a2_verbs_demoted_in_default_mode() -> None:
-    """The 8 v2.7.0a2 verbs (rka_record_note, rka_record_decision,
-    rka_record_literature, rka_mission, rka_checkpoint, rka_review,
-    rka_session) are demoted to deferred in default mode per
-    Decision 4. They remain callable via rka_load_tools but don't
-    compete with the 3-tool surface for ToolSearch ranking.
-
-    Exception: rka_query is promoted to category='dispatch' as one of
-    the 3 always-on dispatch tools (NOT demoted)."""
-    server = _reimport_server("0")
-    demoted_v270a2_verbs = (
-        "rka_record_note", "rka_record_decision", "rka_record_literature",
-        "rka_mission", "rka_checkpoint", "rka_review", "rka_session",
-    )
-    for name in demoted_v270a2_verbs:
-        rec = server._TOOL_REGISTRY[name]
-        assert rec["tier"] == server._TIER_DEFERRED, (
-            f"v2.7.0a2 verb {name!r} expected deferred in default mode; "
-            f"got tier={rec['tier']!r}"
-        )
-    # rka_query stays always-on (it IS the read half of the 3-tool surface).
-    assert (
-        server._TOOL_REGISTRY["rka_query"]["tier"]
-        == server._TIER_ALWAYS_ON
-    )
-
-
-# ---------------------------------------------------------------------------
-# Legacy-enabled mode (RKA_LEGACY_TOOLS=1) — v2.7.0a2 baseline preserved
-# ---------------------------------------------------------------------------
-
-
-def test_legacy_env_flag_restores_v2_7_0a2_surface() -> None:
-    """Set RKA_LEGACY_TOOLS=1 and reimport: the always-on surface
-    grows back to 24 tools (the historical 22 plus two package-only
-    skill reads). This is the
-    power-user / migration escape hatch from Decision 4.
-    """
-    server = _reimport_server("1")
-    always_on = sorted(
-        n for n, r in server._TOOL_REGISTRY.items()
-        if r["tier"] == server._TIER_ALWAYS_ON
-    )
-    assert len(always_on) == 24, (
-        f"RKA_LEGACY_TOOLS=1 always-on count = {len(always_on)}; "
-        f"expected 24 (legacy baseline plus 2 package-only reads): {always_on}"
-    )
-    # rka_get_status (legacy minimal-session-start tool) is back.
-    assert "rka_get_status" in always_on
-    # All 8 v2.7.0a2 verbs are back.
-    for verb in (
-        "rka_query", "rka_record_note", "rka_record_decision",
-        "rka_record_literature", "rka_mission", "rka_checkpoint",
-        "rka_review", "rka_session",
+def test_handlers_stay_internal() -> None:
+    """Bookkeeper invariant: the handlers the dispatch routes to remain in
+    the registry, and none of them is on tools/list."""
+    listed = _listed()
+    for name in (
+        "rka_add_note",
+        "rka_add_decision",
+        "rka_create_mission",
+        "rka_submit_checkpoint",
+        "rka_submit_report",
+        "rka_link_literature_to_zotero",
+        "rka_ingest_document",
+        "rka_get_status",
+        "rka_get_context",
+        "rka_get_research_map",
+        "rka_apply_semantic_patch_proposal",
+        "rka_reject_semantic_patch_proposal",
     ):
-        assert verb in always_on, (
-            f"RKA_LEGACY_TOOLS=1 missing v2.7.0a2 verb {verb!r}"
-        )
-    # And the new dispatch tools are also present.
-    assert "rka_execute" in always_on
-    assert "rka_describe" in always_on
+        assert name in server._TOOL_REGISTRY, f"handler {name!r} dropped from registry"
+        assert server._TOOL_REGISTRY[name]["startup"] is False
+        assert name not in listed, f"handler {name!r} is visible on tools/list"
+
+
+@pytest.mark.parametrize("name", REMOVED_TOOLS)
+def test_removed_tools_are_gone(name: str) -> None:
+    assert name not in server._TOOL_REGISTRY
+    assert not hasattr(server, name)
+    assert name not in _listed()
+
+
+def test_removed_switch_and_bodies_are_gone() -> None:
+    for attribute in (
+        "_LEGACY_TOOLS_ENABLED",
+        "_DEMOTED_NAVIGATORS",
+        "_rka_query_legacy_impl",
+        "_rka_execute_legacy_impl",
+    ):
+        assert not hasattr(server, attribute), attribute
 
 
 # ---------------------------------------------------------------------------
-# alwaysLoad meta hint on the 3 dispatch tools (both modes)
+# alwaysLoad meta hint on the 3 dispatch tools
 # ---------------------------------------------------------------------------
 
 
-def test_three_tools_carry_alwaysload_meta_in_default_mode() -> None:
-    """The v2.7.0a2 alwaysLoad meta hint contract carries forward to
-    v2.7.0a3: the 3 dispatch tools (and the 2 retained navigator
-    tools) must each register with ``_meta={"anthropic/alwaysLoad":
-    True}`` so Claude Code's ToolSearch ranking is bypassed.
+def test_three_tools_carry_alwaysload_meta() -> None:
+    """The v2.7.0a2 alwaysLoad meta hint contract: the 3 dispatch tools
+    must each register with ``_meta={"anthropic/alwaysLoad": True}`` so
+    Claude Code's ToolSearch ranking is bypassed.
     """
-    server = _reimport_server("0")
-    mcp_tools = {t.name: t for t in server.mcp._tool_manager.list_tools()}
-    expected_pinned = (
-        "rka_query", "rka_execute", "rka_describe",
-        "rka_load_tools", "rka_help",
-    )
-    for name in expected_pinned:
-        t = mcp_tools.get(name)
-        assert t is not None, (
-            f"{name!r} not registered with FastMCP in default mode"
-        )
-        meta = getattr(t, "meta", None) or {}
-        assert meta.get("anthropic/alwaysLoad") is True, (
-            f"{name!r} missing alwaysLoad meta hint in default mode; "
-            f"got: {meta!r}"
-        )
-
-
-def test_three_tools_carry_alwaysload_meta_in_legacy_mode() -> None:
-    """Same contract in legacy-enabled mode: the 3 v2.7.0a3 dispatch
-    tools carry the alwaysLoad hint regardless of env flag."""
-    server = _reimport_server("1")
-    mcp_tools = {t.name: t for t in server.mcp._tool_manager.list_tools()}
+    mcp_tools = _listed()
     for name in ("rka_query", "rka_execute", "rka_describe"):
         t = mcp_tools.get(name)
         assert t is not None, f"{name!r} not registered with FastMCP"
         meta = getattr(t, "meta", None) or {}
         assert meta.get("anthropic/alwaysLoad") is True, (
-            f"{name!r} missing alwaysLoad meta hint in legacy mode"
+            f"{name!r} missing alwaysLoad meta hint; got: {meta!r}"
         )
 
 
@@ -284,12 +145,11 @@ def test_query_execute_describe_are_scoped_correctly() -> None:
     verb-signature kwarg.
     """
     import inspect
-    server = _reimport_server("0")
+
     # rka_describe — no project_id parameter
     sig_describe = inspect.signature(server.rka_describe)
     assert "project_id" not in sig_describe.parameters, (
-        f"rka_describe must not carry project_id (UNSCOPED schema "
-        f"lookup): {sig_describe}"
+        f"rka_describe must not carry project_id (UNSCOPED schema lookup): {sig_describe}"
     )
     # rka_execute — typed-args surface: single ``args`` parameter.
     sig_execute = inspect.signature(server.rka_execute)
@@ -300,10 +160,7 @@ def test_query_execute_describe_are_scoped_correctly() -> None:
     assert args_execute.kind in (
         inspect.Parameter.POSITIONAL_OR_KEYWORD,
         inspect.Parameter.KEYWORD_ONLY,
-    ), (
-        f"rka_execute.args must be POSITIONAL_OR_KEYWORD; "
-        f"got {args_execute.kind!r}"
-    )
+    ), f"rka_execute.args must be POSITIONAL_OR_KEYWORD; got {args_execute.kind!r}"
     # rka_query — typed-args surface: single ``args`` parameter.
     sig_query = inspect.signature(server.rka_query)
     assert "args" in sig_query.parameters, (
@@ -312,6 +169,7 @@ def test_query_execute_describe_are_scoped_correctly() -> None:
     # Verify project_id is REQUIRED on a scoped Execute branch (the
     # contract now lives at the model layer).
     from rka.mcp.operation_args import RecordDecisionArgs
+
     pid_field = RecordDecisionArgs.model_fields["project_id"]
     assert pid_field.is_required(), (
         f"RecordDecisionArgs.project_id must be required (kwarg-only at "
@@ -331,15 +189,11 @@ def test_describe_returns_useful_schema_for_record_decision() -> None:
     the provenance-discipline-required fields surfaced via the
     Phase-X²' hardening; they should be discoverable here too.
     """
-    import asyncio
-    server = _reimport_server("0")
     out = asyncio.run(server.rka_describe(operation="record_decision"))
     # rka_describe returns JSON. Parse it.
     data = json.loads(out)
     # No error.
-    assert "error" not in data, (
-        f"rka_describe('record_decision') returned an error: {data}"
-    )
+    assert "error" not in data, f"rka_describe('record_decision') returned an error: {data}"
     # Operation echoed back.
     assert data.get("operation") == "record_decision"
     # Required fields list contains the canonical names.
@@ -354,8 +208,6 @@ def test_describe_returns_useful_schema_for_record_decision() -> None:
 def test_describe_returns_useful_schema_for_read_op() -> None:
     """rka_describe(operation='status') must route through the read
     path and identify rka_query as the dispatching tool."""
-    import asyncio
-    server = _reimport_server("0")
     out = asyncio.run(server.rka_describe(operation="status"))
     data = json.loads(out)
     assert "error" not in data, data
@@ -375,13 +227,9 @@ def test_describe_returns_useful_schema_for_read_op() -> None:
 def test_describe_unknown_operation_returns_structured_error() -> None:
     """Unknown operations don't crash — they return a structured
     {error, hint} JSON so the LLM caller can self-correct."""
-    import asyncio
-    server = _reimport_server("0")
-    out = asyncio.run(server.rka_describe(operation="not_a_real_op"))
-    data = json.loads(out)
+    data = tool_error_body_sync(server.rka_describe(operation="not_a_real_op"))
     assert data.get("error") == "unknown_operation", (
-        f"rka_describe(<unknown>) should return unknown_operation; "
-        f"got: {data}"
+        f"rka_describe(<unknown>) should return unknown_operation; got: {data}"
     )
 
 
@@ -395,8 +243,6 @@ def test_describe_no_arg_returns_full_catalog() -> None:
     rka_execute (each branch has per-op required + enum arrays), or
     via ``rka_describe('<op_name>')``.
     """
-    import asyncio
-    server = _reimport_server("0")
     out = asyncio.run(server.rka_describe())
     data = json.loads(out)
     # The catalog response carries compact rka_query + rka_execute
@@ -414,8 +260,7 @@ def test_describe_no_arg_returns_full_catalog() -> None:
         f"rka_query catalog missing 'status': {data['rka_query'][:200]}"
     )
     assert "record_decision" in data["rka_execute"], (
-        f"rka_execute catalog missing 'record_decision': "
-        f"{data['rka_execute'][:200]}"
+        f"rka_execute catalog missing 'record_decision': {data['rka_execute'][:200]}"
     )
 
 
@@ -428,45 +273,25 @@ def test_execute_unknown_operation_returns_structured_error() -> None:
     """rka_execute with an out-of-enum operation is rejected at the
     typed-args layer.
 
-    v2.7.0 NO-COMPROMISE: previously the dispatcher's runtime
-    ``operation not in EXECUTE_OPERATIONS`` guard caught this; in the
-    typed-args surface, FastMCP/Pydantic rejects the call at the
-    discriminator-union layer BEFORE the verb body even runs (this is
-    exactly the v2.7.0 pre-mortem compromise #1 mitigation). The
-    legacy dispatch path (RKA_LEGACY_TOOLS=1) still emits the
-    structured 'invalid_operation' JSON; we exercise that path here
-    via the preserved ``_rka_execute_legacy_impl`` callable.
+    v2.7.0 NO-COMPROMISE: FastMCP/Pydantic rejects the call at the
+    discriminator-union layer BEFORE the tool body runs (the v2.7.0
+    pre-mortem compromise #1 mitigation). Behind it, the untyped
+    ``dispatch_execute`` still answers an unknown operation with a
+    structured error naming it (defense in depth).
     """
-    import asyncio
-    server = _reimport_server("0")
-    # Call the legacy impl directly — the typed surface would refuse
-    # at parse time with a Pydantic ValidationError which is the
-    # correct v2.7.0 behaviour (closes compromise #1).
-    out = asyncio.run(server._rka_execute_legacy_impl(
-        operation="not_a_real_op", project_id="prj_test",
-    ))
-    data = json.loads(out)
-    assert data.get("error") in {"invalid_operation", "unknown_operation"}, (
-        f"_rka_execute_legacy_impl(<unknown>) should return an "
-        f"invalid_operation / unknown_operation error; got: {data}"
-    )
-    blob = json.dumps(data).lower()
-    assert "not_a_real_op" in blob, (
-        f"legacy-impl error response missing offending op name: {data}"
-    )
-
-    # Independently verify the typed-args layer rejects the bad
-    # operation with a Pydantic ValidationError — this is what an MCP
-    # client sees when it calls the canonical verb.
     import pydantic
-    from rka.mcp.operation_args import ExecuteArgsUnion
     from pydantic import TypeAdapter
+
+    from rka.mcp.operation_args import ExecuteArgsUnion
+    from rka.mcp.verb_dispatch import dispatch_execute
+
     adapter = TypeAdapter(ExecuteArgsUnion)
     with pytest.raises(pydantic.ValidationError):
-        adapter.validate_python({
-            "operation": "not_a_real_op",
-            "project_id": "prj_test",
-        })
+        adapter.validate_python({"operation": "not_a_real_op", "project_id": "prj_test"})
+
+    data = json.loads(asyncio.run(dispatch_execute("not_a_real_op", project_id="prj_test")))
+    assert data.get("error") in {"invalid_operation", "unknown_operation"}, data
+    assert "not_a_real_op" in json.dumps(data).lower(), data
 
 
 def test_execute_operation_enum_includes_load_bearing_ops() -> None:
@@ -474,16 +299,25 @@ def test_execute_operation_enum_includes_load_bearing_ops() -> None:
     write operation that callers (CLAUDE.md, orchestrator, skills)
     reference. Drift here means a write surface was silently
     dropped from the dispatch table."""
-    server = _reimport_server("0")
     # Pull the canonical write-ops tuple from verb_dispatch (single
     # source of truth, declared at rka/mcp/verb_dispatch.py:1679).
     from rka.mcp.verb_dispatch import EXECUTE_OPERATIONS
+
     must_have_ops = (
-        "record_note", "record_decision", "record_literature",
-        "create_mission", "submit_checkpoint", "submit_report",
-        "ingest_document", "import_bibtex", "supersede_decision",
-        "review_cluster", "extract_claims", "resolve_contradiction",
-        "create_project", "reset_session",
+        "record_note",
+        "record_decision",
+        "record_literature",
+        "create_mission",
+        "submit_checkpoint",
+        "submit_report",
+        "ingest_document",
+        "import_bibtex",
+        "supersede_decision",
+        "review_cluster",
+        "extract_claims",
+        "resolve_contradiction",
+        "create_project",
+        "reset_session",
     )
     for op in must_have_ops:
         assert op in EXECUTE_OPERATIONS, (
@@ -491,35 +325,3 @@ def test_execute_operation_enum_includes_load_bearing_ops() -> None:
             f"callers won't be able to invoke it through the 3-tool "
             f"surface."
         )
-
-
-# ---------------------------------------------------------------------------
-# rka_load_tools escape hatch — legacy tools callable in default mode
-# ---------------------------------------------------------------------------
-
-
-@pytest.mark.asyncio
-async def test_load_tools_can_promote_legacy_in_default_mode() -> None:
-    """In default mode the legacy 91 tools are at tier='deferred', but
-    rka_load_tools (kept always-on per Decision 5) can still bring
-    them online for callers that need the bare legacy surface."""
-    server = _reimport_server("0")
-
-    class _FakeSession:
-        def __init__(self):
-            self.notifications = 0
-        async def send_tool_list_changed(self):
-            self.notifications += 1
-
-    class _FakeCtx:
-        session = _FakeSession()
-
-    ctx = _FakeCtx()
-    fn = server._TOOL_REGISTRY["rka_load_tools"]["fn"]
-    raw = await fn(names=["rka_get_status"], ctx=ctx)
-    result = json.loads(raw)
-    assert result["loaded"] == ["rka_get_status"]
-    assert result["unknown"] == []
-    # FastMCP now has it.
-    mgr_names = {t.name for t in server.mcp._tool_manager.list_tools()}
-    assert "rka_get_status" in mgr_names

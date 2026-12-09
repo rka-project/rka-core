@@ -19,9 +19,7 @@ from rka.services.notes import NoteService
 async def test_async_reference_validation_columns_and_constraints(db) -> None:
     columns = {
         row["name"]
-        for row in await db.fetchall(
-            "PRAGMA table_info(reference_validation_attestations)"
-        )
+        for row in await db.fetchall("PRAGMA table_info(reference_validation_attestations)")
     }
     assert {
         "canonical_manuscript_id",
@@ -29,9 +27,9 @@ async def test_async_reference_validation_columns_and_constraints(db) -> None:
         "validation_job_id",
     } <= columns
 
-    manuscript = await NativeManuscriptService(
-        db, project_id="proj_default"
-    ).create(ManuscriptCreate(title="Migration test"))
+    manuscript = await NativeManuscriptService(db, project_id="proj_default").create(
+        ManuscriptCreate(title="Migration test")
+    )
     job_id = await JobQueue(db).enqueue(
         "reference_validate",
         entity_type="manuscript",
@@ -79,9 +77,9 @@ async def test_async_reference_validation_columns_and_constraints(db) -> None:
 
 @pytest.mark.asyncio
 async def test_reference_validation_change_event_uses_canonical_manuscript(db) -> None:
-    manuscript = await NativeManuscriptService(
-        db, project_id="proj_default"
-    ).create(ManuscriptCreate(title="Cursor test"))
+    manuscript = await NativeManuscriptService(db, project_id="proj_default").create(
+        ManuscriptCreate(title="Cursor test")
+    )
     await db.execute(
         """INSERT INTO reference_validation_attestations
            (id, project_id, manuscript_id, canonical_manuscript_id,
@@ -114,9 +112,7 @@ async def test_migration_preserves_legacy_attestation_and_adds_exact_binding(db)
         notes=NoteService(db, project_id="proj_default"),
         project_id="proj_default",
     ).register("USENIX", "Historical validation")
-    canonical = await NativeManuscriptService(
-        db, project_id="proj_default"
-    ).resolve_id(legacy.id)
+    canonical = await NativeManuscriptService(db, project_id="proj_default").resolve_id(legacy.id)
     assert canonical is not None
 
     # Recreate the migration-032 table to exercise an actual 035 -> 036
@@ -252,9 +248,9 @@ async def test_migration_quarantines_cross_project_edges_and_malformed_json(db) 
 
 @pytest.mark.asyncio
 async def test_attestation_project_scopes_literature_and_validation_job(db) -> None:
-    manuscript = await NativeManuscriptService(
-        db, project_id="proj_default"
-    ).create(ManuscriptCreate(title="Scoped attestation"))
+    manuscript = await NativeManuscriptService(db, project_id="proj_default").create(
+        ManuscriptCreate(title="Scoped attestation")
+    )
     await db.execute(
         """INSERT INTO projects (id, name, created_by)
            VALUES ('proj_attestation_other', 'Attestation Other', 'test')"""
@@ -338,9 +334,9 @@ async def test_attestation_project_scopes_literature_and_validation_job(db) -> N
 
 @pytest.mark.asyncio
 async def test_attestation_json_columns_require_expected_shapes(db) -> None:
-    manuscript = await NativeManuscriptService(
-        db, project_id="proj_default"
-    ).create(ManuscriptCreate(title="JSON constraints"))
+    manuscript = await NativeManuscriptService(db, project_id="proj_default").create(
+        ManuscriptCreate(title="JSON constraints")
+    )
     with pytest.raises(sqlite3.IntegrityError, match="CHECK constraint"):
         await db.execute(
             """INSERT INTO reference_validation_attestations (

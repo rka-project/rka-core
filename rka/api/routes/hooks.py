@@ -10,7 +10,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from fastapi import APIRouter, Body, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict
 
 from rka.api.deps import get_db, get_scoped_hooks_service, require_project
@@ -105,7 +105,10 @@ async def list_hook_executions(
     svc: HooksService = Depends(get_scoped_hooks_service),
 ):
     return await svc.list_executions(
-        hook_id=hook_id, since=since, status=status, limit=limit,
+        hook_id=hook_id,
+        since=since,
+        status=status,
+        limit=limit,
     )
 
 
@@ -120,7 +123,9 @@ async def list_brain_notifications(
     svc: HooksService = Depends(get_scoped_hooks_service),
 ):
     return await svc.list_notifications(
-        since=since, include_cleared=include_cleared, limit=limit,
+        since=since,
+        include_cleared=include_cleared,
+        limit=limit,
     )
 
 

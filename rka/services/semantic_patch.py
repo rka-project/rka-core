@@ -811,11 +811,7 @@ class SemanticPatchService(BaseService):
     ) -> None:
         claim_ids = sorted(
             {
-                (
-                    entity_id
-                    if isinstance(entity_id, str)
-                    else str(entity_id["evidence_claim_id"])
-                )
+                (entity_id if isinstance(entity_id, str) else str(entity_id["evidence_claim_id"]))
                 for item in [*claims, *units]
                 for entity_id in (
                     item["evidence"]["support"]
@@ -857,8 +853,7 @@ class SemanticPatchService(BaseService):
             )
             for old_field, new_field, code in checks:
                 removed = sorted(
-                    set(left.get(old_field) or [])
-                    - evidence_ids(right["evidence"][new_field])
+                    set(left.get(old_field) or []) - evidence_ids(right["evidence"][new_field])
                 )
                 if removed:
                     findings.append(
@@ -920,8 +915,7 @@ class SemanticPatchService(BaseService):
                 ("counterevidence_ids", "counterevidence"),
             ):
                 removed = sorted(
-                    set(parent.get(old_field) or [])
-                    - evidence_ids(right["evidence"][role])
+                    set(parent.get(old_field) or []) - evidence_ids(right["evidence"][role])
                 )
                 if removed:
                     findings.append(
@@ -946,8 +940,7 @@ class SemanticPatchService(BaseService):
                 ("counterevidence_ids", "counterevidence"),
             ):
                 removed = sorted(
-                    set(left.get(old_field) or [])
-                    - evidence_ids(right["evidence"][role])
+                    set(left.get(old_field) or []) - evidence_ids(right["evidence"][role])
                 )
                 if removed:
                     findings.append(

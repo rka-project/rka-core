@@ -19,8 +19,6 @@ Coverage:
 
 from __future__ import annotations
 
-import json
-from pathlib import Path
 
 import pytest
 import pytest_asyncio
@@ -71,9 +69,7 @@ async def old_decision(svc: DecisionService) -> str:
 
 
 @pytest.mark.asyncio
-async def test_supersede_inherits_phase_when_phase_is_none(
-    svc: DecisionService, old_decision: str
-):
+async def test_supersede_inherits_phase_when_phase_is_none(svc: DecisionService, old_decision: str):
     """The dominant cockpit path: Brain omits phase on a supersede
     proposal. DecisionSupersedeBody allows phase=None; service inherits."""
     # New journal entry for the supersede's provenance.
@@ -107,9 +103,7 @@ async def test_supersede_inherits_phase_when_phase_is_none(
 
 
 @pytest.mark.asyncio
-async def test_supersede_keeps_explicit_phase(
-    svc: DecisionService, old_decision: str
-):
+async def test_supersede_keeps_explicit_phase(svc: DecisionService, old_decision: str):
     """If the caller supplies phase='execution', that wins over OLD's 'design'."""
     await svc.db.execute(
         """INSERT INTO journal
@@ -122,8 +116,12 @@ async def test_supersede_keeps_explicit_phase(
     new = await svc.supersede_decision(
         old_decision,
         DecisionSupersedeBody(
-            question="Q?", decided_by="brain", chosen="X", rationale="R",
-            related_journal=["jrn_x"], phase="execution",
+            question="Q?",
+            decided_by="brain",
+            chosen="X",
+            rationale="R",
+            related_journal=["jrn_x"],
+            phase="execution",
         ),
         actor="brain",
     )
@@ -136,9 +134,7 @@ async def test_supersede_keeps_explicit_phase(
 
 
 @pytest.mark.asyncio
-async def test_supersede_raises_when_both_phases_empty(
-    svc: DecisionService
-):
+async def test_supersede_raises_when_both_phases_empty(svc: DecisionService):
     """OLD has phase='' (e.g. a pre-v2.7.0.6 orphan) AND new_data omits
     phase. Service raises with a message pointing at the admin command."""
     # Seed an OLD with empty phase via direct INSERT (the service would
@@ -164,8 +160,11 @@ async def test_supersede_raises_when_both_phases_empty(
         await svc.supersede_decision(
             "dec_orphan_phase_empty",
             DecisionSupersedeBody(
-                question="New Q", decided_by="brain", chosen="X",
-                rationale="R", related_journal=["jrn_a"],
+                question="New Q",
+                decided_by="brain",
+                chosen="X",
+                rationale="R",
+                related_journal=["jrn_a"],
             ),
             actor="brain",
         )
@@ -199,8 +198,11 @@ async def test_supersede_inherited_phase_visible_in_tree_by_phase(
     new = await svc.supersede_decision(
         old_decision,
         DecisionSupersedeBody(
-            question="Reframed", decided_by="brain", chosen="B",
-            rationale="reasons", related_journal=["jrn_y"],
+            question="Reframed",
+            decided_by="brain",
+            chosen="B",
+            rationale="reasons",
+            related_journal=["jrn_y"],
         ),
         actor="brain",
     )
@@ -237,8 +239,11 @@ async def test_supersede_design_old_with_empty_phase_inherits_design(
     new = await svc.supersede_decision(
         old_decision,
         DecisionSupersedeBody(
-            question="Reframed", decided_by="pi", chosen="B",
-            rationale="reasons", related_journal=["jrn_z"],
+            question="Reframed",
+            decided_by="pi",
+            chosen="B",
+            rationale="reasons",
+            related_journal=["jrn_z"],
             # phase omitted — should inherit 'design'.
         ),
         actor="pi",

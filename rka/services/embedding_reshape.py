@@ -78,9 +78,7 @@ async def current_vec_table_dim(db: Any, table_name: str) -> int | None:
     """
     if not getattr(db, "vec_available", False):
         return None
-    row = await db.fetchone(
-        "SELECT sql FROM sqlite_master WHERE name = ?", [table_name]
-    )
+    row = await db.fetchone("SELECT sql FROM sqlite_master WHERE name = ?", [table_name])
     if not row:
         return None
     sql = row["sql"] or ""
@@ -96,9 +94,7 @@ async def current_vec_claims_dim(db: Any) -> int | None:
 
 
 async def _vec_table_sql(db: Any, table_name: str) -> str:
-    row = await db.fetchone(
-        "SELECT sql FROM sqlite_master WHERE name = ?", [table_name]
-    )
+    row = await db.fetchone("SELECT sql FROM sqlite_master WHERE name = ?", [table_name])
     return str((row or {}).get("sql") or "")
 
 
@@ -134,10 +130,7 @@ def _metadata_filters_ready(sql: str, table_name: str) -> bool:
     return bool(
         sql
         and _has_metadata_filter(sql, "project_id")
-        and (
-            table_name != "vec_artifacts"
-            or _has_metadata_filter(sql, "entity_type")
-        )
+        and (table_name != "vec_artifacts" or _has_metadata_filter(sql, "entity_type"))
     )
 
 
@@ -227,12 +220,8 @@ async def ensure_vec_table_partitions(db: Any) -> dict[str, bool]:
                     "id TEXT PRIMARY KEY, project_id TEXT NOT NULL, "
                     "entity_type TEXT NOT NULL, embedding BLOB NOT NULL)"
                 )
-                existing_project = (
-                    ", v.project_id" if has_project_column else ""
-                )
-                existing_type = (
-                    ", v.entity_type" if has_entity_type_column else ""
-                )
+                existing_project = ", v.project_id" if has_project_column else ""
+                existing_type = ", v.entity_type" if has_entity_type_column else ""
                 await db.execute(
                     f"""INSERT INTO {stage}
                         (id, project_id, entity_type, embedding)
@@ -255,9 +244,7 @@ async def ensure_vec_table_partitions(db: Any) -> dict[str, bool]:
                     "id TEXT PRIMARY KEY, project_id TEXT NOT NULL, "
                     "embedding BLOB NOT NULL)"
                 )
-                existing_project = (
-                    ", v.project_id" if has_project_column else ""
-                )
+                existing_project = ", v.project_id" if has_project_column else ""
                 await db.execute(
                     f"""INSERT INTO {stage} (id, project_id, embedding)
                         SELECT v.id,
@@ -285,12 +272,10 @@ async def ensure_vec_table_partitions(db: Any) -> dict[str, bool]:
             results[table_name] = True
 
         locked_schemas = {
-            table_name: await _vec_table_sql(db, table_name)
-            for table_name in _VEC_TABLE_NAMES
+            table_name: await _vec_table_sql(db, table_name) for table_name in _VEC_TABLE_NAMES
         }
         locked_filters_ready = all(
-            _metadata_filters_ready(sql, table_name)
-            for table_name, sql in locked_schemas.items()
+            _metadata_filters_ready(sql, table_name) for table_name, sql in locked_schemas.items()
         )
         locked_marker_table = await db.fetchone(
             "SELECT 1 AS present FROM sqlite_master "
@@ -311,9 +296,7 @@ async def ensure_vec_table_partitions(db: Any) -> dict[str, bool]:
 
     for table_name, upgraded in results.items():
         if upgraded:
-            logger.info(
-                "upgraded %s to project-filtered vector schema", table_name
-            )
+            logger.info("upgraded %s to project-filtered vector schema", table_name)
 
     return results
 
@@ -378,8 +361,7 @@ async def reshape_vec_table(
         raise ValueError(f"reshape_vec_table: dim must be positive (got {dim})")
     if table_name not in _TABLE_TO_ENTITIES:
         raise ValueError(
-            f"reshape_vec_table: unknown table {table_name!r}; "
-            f"expected one of {_VEC_TABLE_NAMES}"
+            f"reshape_vec_table: unknown table {table_name!r}; expected one of {_VEC_TABLE_NAMES}"
         )
     entities = _TABLE_TO_ENTITIES[table_name]
 
@@ -393,9 +375,7 @@ async def reshape_vec_table(
 
     existing_dim = await current_vec_table_dim(db, table_name)
     if existing_dim == dim and not force:
-        logger.info(
-            "reshape_vec_table: %s already at dim=%d; no-op", table_name, dim
-        )
+        logger.info("reshape_vec_table: %s already at dim=%d; no-op", table_name, dim)
         return await _count_pending(db, table_name, entities)
 
     if existing_dim == dim and force:
@@ -414,7 +394,9 @@ async def reshape_vec_table(
 
     logger.info(
         "reshape_vec_table: dropping %s (was dim=%s) and recreating at dim=%d",
-        table_name, existing_dim, dim,
+        table_name,
+        existing_dim,
+        dim,
     )
     # v2.7.0.7 — crash-safety. With sqlite3's default isolation_level='',
     # a bare DROP TABLE runs in autocommit mode, so a crash between the DROP
@@ -472,9 +454,7 @@ async def reshape_vec_claims_if_needed(db: Any, *, dim: int) -> tuple[bool, int]
     """
     existing_dim = await current_vec_table_dim(db, "vec_claims")
     if existing_dim == dim:
-        return (False, await _count_pending(
-            db, "vec_claims", _TABLE_TO_ENTITIES["vec_claims"]
-        ))
+        return (False, await _count_pending(db, "vec_claims", _TABLE_TO_ENTITIES["vec_claims"]))
     pending = await reshape_vec_table(db, "vec_claims", dim=dim)
     return (True, pending)
 
@@ -511,9 +491,7 @@ async def _mark_pending(
             )
 
 
-async def _count_entity_rows(
-    db: Any, entities: tuple[tuple[str, str], ...]
-) -> int:
+async def _count_entity_rows(db: Any, entities: tuple[tuple[str, str], ...]) -> int:
     total = 0
     for _entity_type, entity_table in entities:
         row = await db.fetchone(f"SELECT COUNT(*) AS n FROM {entity_table}")
@@ -558,6 +536,4 @@ async def _count_claims(db: Any) -> int:
 
 async def _count_claims_pending(db: Any) -> int:
     """Backward-compat: kept because external code may import it."""
-    return await _count_pending(
-        db, "vec_claims", _TABLE_TO_ENTITIES["vec_claims"]
-    )
+    return await _count_pending(db, "vec_claims", _TABLE_TO_ENTITIES["vec_claims"])

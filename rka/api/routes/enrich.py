@@ -64,6 +64,7 @@ async def enrich_all(
 
         if updates:
             from rka.services.base import _now
+
             updates["updated_at"] = _now()
             set_clause = ", ".join(f"{k} = ?" for k in updates)
             await db.execute(
@@ -72,7 +73,12 @@ async def enrich_all(
             )
             await db.commit()
             updated += 1
-            logger.info("Enriched %s: links=%s type_fix=%s", row["id"], list(updates.keys()), "type" in updates)
+            logger.info(
+                "Enriched %s: links=%s type_fix=%s",
+                row["id"],
+                list(updates.keys()),
+                "type" in updates,
+            )
 
     return {
         "status": "ok",

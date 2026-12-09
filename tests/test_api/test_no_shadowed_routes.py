@@ -107,14 +107,13 @@ def test_no_literal_route_is_shadowed(app):
                 continue
             if not any(_is_param(s) for s in earlier_segments):
                 continue
-            if all(
-                _is_param(a) or a == b
-                for a, b in zip(earlier_segments, segments)
-            ):
+            if all(_is_param(a) or a == b for a, b in zip(earlier_segments, segments)):
                 shadowed.append(
                     f"{sorted(methods)} {path} is matched first by {earlier} "
                     f"(registered at #{earlier_index}, this at #{index})"
                 )
                 break
 
-    assert not shadowed, "literal routes unreachable behind a parameterised route:\n  " + "\n  ".join(shadowed)
+    assert not shadowed, (
+        "literal routes unreachable behind a parameterised route:\n  " + "\n  ".join(shadowed)
+    )

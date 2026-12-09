@@ -40,13 +40,14 @@ from pydantic import ValidationError
 from rka.infra.database import Database
 from rka.models.checkpoint import CheckpointCreate
 from rka.models.claim import (
-    ClaimCreate, ClaimEdgeCreate,
+    ClaimCreate,
+    ClaimEdgeCreate,
     EvidenceClusterCreate,
 )
 from rka.models.decision import DecisionCreate
 from rka.models.journal import JournalEntryCreate
 from rka.models.literature import LiteratureCreate
-from rka.models.mission import MissionCreate, MissionReportCreate, MissionTask
+from rka.models.mission import MissionCreate, MissionReportCreate
 from rka.models.project import ProjectCreate
 from rka.models.review_queue import ReviewItemCreate
 from rka.models.topic import TopicCreate
@@ -93,40 +94,48 @@ class TestDecisionCreatePersistence:
         buggy code (because Pydantic stripped it before the service even
         saw it).
         """
-        rec = await svc.create(DecisionCreate(
-            question="What architecture should we adopt?",
-            phase="design",
-            decided_by="executor",
-            assumptions=["latency dominates", "single tenant", "read-heavy"],
-        ))
+        rec = await svc.create(
+            DecisionCreate(
+                question="What architecture should we adopt?",
+                phase="design",
+                decided_by="executor",
+                assumptions=["latency dominates", "single tenant", "read-heavy"],
+            )
+        )
         after = await svc.get(rec.id)
         assert after.assumptions == ["latency dominates", "single tenant", "read-heavy"]
 
     async def test_rationale_persists_working_anchor(self, svc: DecisionService):
         """Working anchor: rationale always round-tripped correctly."""
-        rec = await svc.create(DecisionCreate(
-            question="t",
-            phase="design",
-            decided_by="executor",
-            rationale="because the data says so",
-        ))
+        rec = await svc.create(
+            DecisionCreate(
+                question="t",
+                phase="design",
+                decided_by="executor",
+                rationale="because the data says so",
+            )
+        )
         after = await svc.get(rec.id)
         assert after.rationale == "because the data says so"
 
     async def test_motivated_by_decision_via_grep_gate_anchor(self, svc: DecisionService):
         """The decision created here will be referenced by the Mission test below."""
-        rec = await svc.create(DecisionCreate(
-            question="anchor for mission test",
-            phase="design",
-            decided_by="executor",
-        ))
+        rec = await svc.create(
+            DecisionCreate(
+                question="anchor for mission test",
+                phase="design",
+                decided_by="executor",
+            )
+        )
         assert rec.id is not None
 
     async def test_extra_field_rejected(self):
         """DecisionCreate now sets extra='forbid'; undeclared fields raise."""
         with pytest.raises(ValidationError):
             DecisionCreate(  # type: ignore[call-arg]
-                question="t", phase="design", decided_by="executor",
+                question="t",
+                phase="design",
+                decided_by="executor",
                 some_undeclared_field="x",
             )
 
@@ -149,12 +158,14 @@ class TestJournalEntryCreatePersistence:
         field, so post-create UPDATE worked — exactly Bug A's CREATE/UPDATE
         divergence shape.
         """
-        rec = await svc.create(JournalEntryCreate(
-            content="long-form content goes here",
-            summary="t2 summary",
-            type="note",
-            source="executor",
-        ))
+        rec = await svc.create(
+            JournalEntryCreate(
+                content="long-form content goes here",
+                summary="t2 summary",
+                type="note",
+                source="executor",
+            )
+        )
         after = await svc.get(rec.id)
         assert after.summary == "t2 summary"
         # And content (working anchor) still persists.
@@ -164,7 +175,8 @@ class TestJournalEntryCreatePersistence:
         """JournalEntryCreate now sets extra='forbid'."""
         with pytest.raises(ValidationError):
             JournalEntryCreate(  # type: ignore[call-arg]
-                content="t", some_undeclared_field="x",
+                content="t",
+                some_undeclared_field="x",
             )
 
 
@@ -188,27 +200,37 @@ class TestMissionCreatePersistence:
     @pytest_asyncio.fixture
     async def parent_decision_id(self, project_db: Database) -> str:
         dsvc = DecisionService(project_db, project_id=PROJECT_ID)
-        rec = await dsvc.create(DecisionCreate(
-            question="parent decision for mission link",
-            phase="design", decided_by="executor",
-        ))
+        rec = await dsvc.create(
+            DecisionCreate(
+                question="parent decision for mission link",
+                phase="design",
+                decided_by="executor",
+            )
+        )
         return rec.id
 
     async def test_motivated_by_decision_persists(
-        self, svc: MissionService, parent_decision_id: str,
+        self,
+        svc: MissionService,
+        parent_decision_id: str,
     ):
-        rec = await svc.create(MissionCreate(
-            phase="design",
-            objective="t mission",
-            motivated_by_decision=parent_decision_id,
-        ), actor="executor")
+        rec = await svc.create(
+            MissionCreate(
+                phase="design",
+                objective="t mission",
+                motivated_by_decision=parent_decision_id,
+            ),
+            actor="executor",
+        )
         after = await svc.get(rec.id)
         assert after.motivated_by_decision == parent_decision_id
 
     async def test_extra_field_rejected(self):
         with pytest.raises(ValidationError):
             MissionCreate(  # type: ignore[call-arg]
-                phase="design", objective="t", some_undeclared_field="x",
+                phase="design",
+                objective="t",
+                some_undeclared_field="x",
             )
 
 
@@ -227,13 +249,18 @@ class TestExtraForbidCoverage:
     def test_decision_create(self):
         with pytest.raises(ValidationError):
             DecisionCreate(  # type: ignore[call-arg]
-                question="t", phase="design", decided_by="executor", extra_x="x",
+                question="t",
+                phase="design",
+                decided_by="executor",
+                extra_x="x",
             )
 
     def test_mission_create(self):
         with pytest.raises(ValidationError):
             MissionCreate(  # type: ignore[call-arg]
-                phase="design", objective="t", extra_x="x",
+                phase="design",
+                objective="t",
+                extra_x="x",
             )
 
     def test_mission_report_create(self):
@@ -247,7 +274,10 @@ class TestExtraForbidCoverage:
     def test_checkpoint_create(self):
         with pytest.raises(ValidationError):
             CheckpointCreate(  # type: ignore[call-arg]
-                mission_id="mis_x", type="decision", description="t", extra_x="x",
+                mission_id="mis_x",
+                type="decision",
+                description="t",
+                extra_x="x",
             )
 
     def test_literature_create(self):
@@ -257,7 +287,9 @@ class TestExtraForbidCoverage:
     def test_claim_create(self):
         with pytest.raises(ValidationError):
             ClaimCreate(  # type: ignore[call-arg]
-                source_entry_id="jrn_x", claim_type="observation", content="t",
+                source_entry_id="jrn_x",
+                claim_type="observation",
+                content="t",
                 extra_x="x",
             )
 
@@ -268,7 +300,9 @@ class TestExtraForbidCoverage:
     def test_claim_edge_create(self):
         with pytest.raises(ValidationError):
             ClaimEdgeCreate(  # type: ignore[call-arg]
-                source_claim_id="clm_x", relation="member_of", extra_x="x",
+                source_claim_id="clm_x",
+                relation="member_of",
+                extra_x="x",
             )
 
     def test_topic_create(self):
@@ -282,7 +316,9 @@ class TestExtraForbidCoverage:
     def test_review_item_create(self):
         with pytest.raises(ValidationError):
             ReviewItemCreate(  # type: ignore[call-arg]
-                item_type="claim", item_id="clm_x", flag="low_confidence_cluster",
+                item_type="claim",
+                item_id="clm_x",
+                flag="low_confidence_cluster",
                 extra_x="x",
             )
 
@@ -297,9 +333,13 @@ class TestOtherServicesCreateAnchors:
 
     async def test_literature_title_persists(self, project_db: Database):
         svc = LiteratureService(project_db, project_id=PROJECT_ID)
-        rec = await svc.create(LiteratureCreate(
-            title="Test Paper", abstract="t", added_by="executor",
-        ))
+        rec = await svc.create(
+            LiteratureCreate(
+                title="Test Paper",
+                abstract="t",
+                added_by="executor",
+            )
+        )
         after = await svc.get(rec.id)
         assert after.title == "Test Paper"
         assert after.abstract == "t"
@@ -307,36 +347,47 @@ class TestOtherServicesCreateAnchors:
     async def test_claim_content_persists(self, project_db: Database):
         # Need a journal source_entry_id.
         nsvc = NoteService(project_db, project_id=PROJECT_ID)
-        seed = await nsvc.create(JournalEntryCreate(
-            content="seed for claim", type="note", source="executor",
-        ))
+        seed = await nsvc.create(
+            JournalEntryCreate(
+                content="seed for claim",
+                type="note",
+                source="executor",
+            )
+        )
         csvc = ClaimService(project_db, project_id=PROJECT_ID)
-        rec = await csvc.create(ClaimCreate(
-            source_entry_id=seed.id,
-            claim_type="observation",
-            content="latency improves under tuning",
-            confidence=0.8,
-        ))
+        rec = await csvc.create(
+            ClaimCreate(
+                source_entry_id=seed.id,
+                claim_type="observation",
+                content="latency improves under tuning",
+                confidence=0.8,
+            )
+        )
         after = await csvc.get(rec.id)
         assert after.content == "latency improves under tuning"
         assert after.confidence == 0.8
 
     async def test_evidence_cluster_label_persists(self, project_db: Database):
         clsvc = ClusterService(project_db, project_id=PROJECT_ID)
-        rec = await clsvc.create(EvidenceClusterCreate(
-            label="Latency cluster",
-            synthesis="tuned configuration consistently lowers tail latency.",
-            confidence="emerging",
-        ))
+        rec = await clsvc.create(
+            EvidenceClusterCreate(
+                label="Latency cluster",
+                synthesis="tuned configuration consistently lowers tail latency.",
+                confidence="emerging",
+            )
+        )
         after = await clsvc.get(rec.id)
         assert after.label == "Latency cluster"
         assert after.synthesis.startswith("tuned configuration")
 
     async def test_topic_name_persists(self, project_db: Database):
         tsvc = TopicService(project_db, project_id=PROJECT_ID)
-        rec = await tsvc.create(TopicCreate(
-            name="test-topic", description="round-trip anchor",
-        ))
+        rec = await tsvc.create(
+            TopicCreate(
+                name="test-topic",
+                description="round-trip anchor",
+            )
+        )
         after = await tsvc.get(rec.id)
         assert after.name == "test-topic"
         assert after.description == "round-trip anchor"
@@ -346,8 +397,12 @@ class TestOtherServicesCreateAnchors:
         msvc = MissionService(project_db, project_id=PROJECT_ID)
         m = await msvc.create(MissionCreate(phase="design", objective="t"), actor="executor")
         chsvc = CheckpointService(project_db, project_id=PROJECT_ID)
-        rec = await chsvc.create(CheckpointCreate(
-            mission_id=m.id, type="decision", description="t checkpoint",
-        ))
+        rec = await chsvc.create(
+            CheckpointCreate(
+                mission_id=m.id,
+                type="decision",
+                description="t checkpoint",
+            )
+        )
         after = await chsvc.get(rec.id)
         assert after.description == "t checkpoint"

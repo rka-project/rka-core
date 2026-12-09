@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import pytest
 from rka.models.journal import (
-    JournalEntryCreate, JournalEntryUpdate,
-    normalize_journal_type, JOURNAL_TYPE_MAP,
+    JournalEntryCreate,
+    JournalEntryUpdate,
+    normalize_journal_type,
+    JOURNAL_TYPE_MAP,
 )
 
 

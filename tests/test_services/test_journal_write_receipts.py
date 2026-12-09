@@ -22,11 +22,18 @@ from rka.services.project import ProjectService
 
 
 def intent(**changes):
-    return JournalEntryCreate.model_validate({
-        "request_id": "recovery-1", "content": "整理后的指令\r\n  保留空白。",
-        "source": "pi", "type": "directive", "verbatim_input": "  原话\r\n",
-        "capture_mode": "agent_restatement", "tags": ["recovery"], **changes,
-    })
+    return JournalEntryCreate.model_validate(
+        {
+            "request_id": "recovery-1",
+            "content": "整理后的指令\r\n  保留空白。",
+            "source": "pi",
+            "type": "directive",
+            "verbatim_input": "  原话\r\n",
+            "capture_mode": "agent_restatement",
+            "tags": ["recovery"],
+            **changes,
+        }
+    )
 
 
 @pytest.mark.asyncio
@@ -47,15 +54,39 @@ async def test_snapshot_replay_hashes_and_no_repeated_side_effects(db, monkeypat
     assert receipt.actor == "pi" and receipt.actor_basis == "caller_asserted"
     assert receipt.content_sha256 == hashlib.sha256(data.content.encode()).hexdigest()
     assert receipt.verbatim_input_sha256 == hashlib.sha256(data.verbatim_input.encode()).hexdigest()
-    expected = {"version": "journal-create-v1", "project_id": "proj_default", "actor": "pi",
-                "payload": data.model_dump(exclude={"request_id"})}
-    assert receipt.request_hash == hashlib.sha256(json.dumps(
-        expected, ensure_ascii=False, sort_keys=True, separators=(",", ":"),
-    ).encode()).hexdigest()
-    counts = {table: await db.fetchone(f"SELECT COUNT(*) AS n FROM {table}") for table in
-              ("journal", "events", "audit_log", "jobs", "change_events", "tags", "entity_links")}
+    expected = {
+        "version": "journal-create-v1",
+        "project_id": "proj_default",
+        "actor": "pi",
+        "payload": data.model_dump(exclude={"request_id"}),
+    }
+    assert (
+        receipt.request_hash
+        == hashlib.sha256(
+            json.dumps(
+                expected,
+                ensure_ascii=False,
+                sort_keys=True,
+                separators=(",", ":"),
+            ).encode()
+        ).hexdigest()
+    )
+    counts = {
+        table: await db.fetchone(f"SELECT COUNT(*) AS n FROM {table}")
+        for table in (
+            "journal",
+            "events",
+            "audit_log",
+            "jobs",
+            "change_events",
+            "tags",
+            "entity_links",
+        )
+    }
     assert await svc.create(data) == first
-    assert {table: await db.fetchone(f"SELECT COUNT(*) AS n FROM {table}") for table in counts} == counts
+    assert {
+        table: await db.fetchone(f"SELECT COUNT(*) AS n FROM {table}") for table in counts
+    } == counts
     assert len(fires) == 1
     assert len(await db.fetchall("SELECT * FROM jobs WHERE entity_id=?", [first.id])) == 1
     await svc.update(first.id, JournalEntryUpdate(content="Later body", tags=["later"]))
@@ -65,14 +96,27 @@ async def test_snapshot_replay_hashes_and_no_repeated_side_effects(db, monkeypat
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("changed", [
-    {"content": "changed"}, {"verbatim_input": "changed"}, {"source": "brain"},
-    {"capture_mode": "unknown"}, {"type": "note"}, {"summary": "new"},
-    {"phase": "new"}, {"tags": []}, {"related_decisions": []},
-    {"related_literature": []}, {"related_mission": "mis_other"},
-    {"supersedes": "jrn_other"}, {"confidence": "tested"},
-    {"importance": "high"}, {"status": "draft"}, {"pinned": True},
-])
+@pytest.mark.parametrize(
+    "changed",
+    [
+        {"content": "changed"},
+        {"verbatim_input": "changed"},
+        {"source": "brain"},
+        {"capture_mode": "unknown"},
+        {"type": "note"},
+        {"summary": "new"},
+        {"phase": "new"},
+        {"tags": []},
+        {"related_decisions": []},
+        {"related_literature": []},
+        {"related_mission": "mis_other"},
+        {"supersedes": "jrn_other"},
+        {"confidence": "tested"},
+        {"importance": "high"},
+        {"status": "draft"},
+        {"pinned": True},
+    ],
+)
 async def test_same_key_different_validated_intent_conflicts_without_mutation(db, changed):
     svc = NoteService(db)
     first = await svc.create(intent())
@@ -85,8 +129,12 @@ async def test_same_key_different_validated_intent_conflicts_without_mutation(db
 @pytest.mark.asyncio
 async def test_actor_is_part_of_intent_and_explicit_defaults_replay(db):
     svc = NoteService(db)
-    data = JournalEntryCreate(content="Raw exact text\r\n", capture_mode="raw_capture",
-                              type="finding", request_id="defaults")
+    data = JournalEntryCreate(
+        content="Raw exact text\r\n",
+        capture_mode="raw_capture",
+        type="finding",
+        request_id="defaults",
+    )
     first = await svc.create(data)
     normalized = JournalEntryCreate.model_validate(data.model_dump())
     assert normalized.type == "note" and normalized.verbatim_input == normalized.content
@@ -128,8 +176,9 @@ async def test_independent_connections_serialize_and_restart_recovers(db, compet
     try:
         svc, peer = NoteService(db), NoteService(peer_db)
         requests = [intent(), intent(content="Competitor") if competing else intent()]
-        results = await asyncio.gather(svc.create(requests[0]), peer.create(requests[1]),
-                                       return_exceptions=True)
+        results = await asyncio.gather(
+            svc.create(requests[0]), peer.create(requests[1]), return_exceptions=True
+        )
         if competing:
             assert sum(isinstance(result, JournalWriteConflict) for result in results) == 1
         else:
@@ -196,8 +245,18 @@ async def test_invalid_provenance_does_not_reserve_the_key(db):
 async def test_failure_after_receipt_insert_rolls_back_entire_aggregate(db, monkeypatch, failure):
     svc = NoteService(db, embeddings=object())
     old = await svc.create(JournalEntryCreate(content="Before replacement"))
-    counts = {table: await db.fetchone(f"SELECT COUNT(*) AS n FROM {table}") for table in
-              ("journal", "events", "audit_log", "jobs", "change_events", "entity_links", "tags")}
+    counts = {
+        table: await db.fetchone(f"SELECT COUNT(*) AS n FROM {table}")
+        for table in (
+            "journal",
+            "events",
+            "audit_log",
+            "jobs",
+            "change_events",
+            "entity_links",
+            "tags",
+        )
+    }
     original = db.execute
 
     async def injected(sql, parameters=()):
@@ -211,8 +270,12 @@ async def test_failure_after_receipt_insert_rolls_back_entire_aggregate(db, monk
         await svc.create(intent(supersedes=old.id))
     assert await svc.get(old.id) == old
     assert await svc.write_receipt("recovery-1") is None
-    assert {table: await db.fetchone(f"SELECT COUNT(*) AS n FROM {table}") for table in counts} == counts
-    assert await db.fetchone("SELECT id FROM fts_journal WHERE content MATCH '整理后的指令'") is None
+    assert {
+        table: await db.fetchone(f"SELECT COUNT(*) AS n FROM {table}") for table in counts
+    } == counts
+    assert (
+        await db.fetchone("SELECT id FROM fts_journal WHERE content MATCH '整理后的指令'") is None
+    )
     monkeypatch.setattr(db, "execute", original)
     created = await svc.create(intent(supersedes=old.id))
     assert (await svc.get(old.id)).superseded_by == created.id
@@ -247,9 +310,14 @@ async def main():
 asyncio.run(main())
 """
     process = await asyncio.create_subprocess_exec(
-        sys.executable, "-c", script, str(db_path), "before" if crash_before_commit else "after",
+        sys.executable,
+        "-c",
+        script,
+        str(db_path),
+        "before" if crash_before_commit else "after",
         env={**os.environ, "HF_HUB_OFFLINE": "1", "TRANSFORMERS_OFFLINE": "1"},
-        stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
     )
     try:
         _, stderr = await asyncio.wait_for(process.communicate(), timeout=45)
@@ -264,7 +332,9 @@ asyncio.run(main())
         svc = NoteService(db)
         before = await svc.write_receipt("crash-1")
         assert (before is None) == crash_before_commit
-        result = await svc.create(JournalEntryCreate(content="Crash recovery", request_id="crash-1"))
+        result = await svc.create(
+            JournalEntryCreate(content="Crash recovery", request_id="crash-1")
+        )
         assert (await svc.write_receipt("crash-1")).entry == result
         assert len(await svc.list()) == 1
         if before is not None:
@@ -304,7 +374,9 @@ async def test_knowledge_pack_does_not_clone_operational_receipts(db_with_projec
         manifest = json.loads(archive.read("manifest.json"))
     assert "journal_write_receipts" not in manifest["tables"]
     pack_bytes = await asyncio.to_thread(Path(path).read_bytes)
-    await KnowledgePackService(db).import_pack(io.BytesIO(pack_bytes), project_id="prj_copy", project_name="Copy")
+    await KnowledgePackService(db).import_pack(
+        io.BytesIO(pack_bytes), project_id="prj_copy", project_name="Copy"
+    )
     imported = NoteService(db, project_id="prj_copy")
     assert len(await imported.list()) == 1
     assert await imported.write_receipt("recovery-1") is None

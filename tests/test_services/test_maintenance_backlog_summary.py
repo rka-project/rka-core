@@ -79,7 +79,9 @@ class TestBacklogSummary:
         summary = await svc.get_backlog_summary()
 
         counts = [c["count"] for c in summary["top_categories"]]
-        assert counts == sorted(counts, reverse=True), "top_categories must be sorted by count descending"
+        assert counts == sorted(counts, reverse=True), (
+            "top_categories must be sorted by count descending"
+        )
 
     async def test_empty_project_returns_zero(self, db: Database):
         """Sanity: a project with no entries has total 0 and empty top_categories."""

@@ -6,7 +6,10 @@ import json
 
 from rka.infra.ids import generate_id
 from rka.models.checkpoint import (
-    Checkpoint, CheckpointCreate, CheckpointResolve, CheckpointOption,
+    Checkpoint,
+    CheckpointCreate,
+    CheckpointResolve,
+    CheckpointOption,
 )
 from rka.services.base import BaseService, _now
 
@@ -33,8 +36,7 @@ class CheckpointService(BaseService):
             )
             if mission is None:
                 raise ValueError(
-                    f"mission {data.mission_id!r} not found in project "
-                    f"{self.project_id}"
+                    f"mission {data.mission_id!r} not found in project {self.project_id}"
                 )
 
             await self.db.execute(
@@ -43,10 +45,16 @@ class CheckpointService(BaseService):
                     options, recommendation, blocking, project_id)
                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
                 [
-                    chk_id, data.mission_id, data.task_reference,
-                    data.type, data.description, data.context,
-                    options_json, data.recommendation,
-                    1 if data.blocking else 0, self.project_id,
+                    chk_id,
+                    data.mission_id,
+                    data.task_reference,
+                    data.type,
+                    data.description,
+                    data.context,
+                    options_json,
+                    data.recommendation,
+                    1 if data.blocking else 0,
+                    self.project_id,
                 ],
             )
             await self.db.commit()
@@ -121,18 +129,22 @@ class CheckpointService(BaseService):
             )
             if checkpoint is None:
                 raise CheckpointNotFoundError(
-                    f"checkpoint {chk_id!r} not found in project "
-                    f"{self.project_id}"
+                    f"checkpoint {chk_id!r} not found in project {self.project_id}"
                 )
 
             if checkpoint["status"] != "open":
-                if (checkpoint["status"] == "resolved" and checkpoint["resolution"] == data.resolution
-                        and checkpoint["resolved_by"] == data.resolved_by
-                        and checkpoint.get("resolution_rationale") == data.rationale
-                        and bool(checkpoint.get("linked_decision_id")) == data.create_decision):
+                if (
+                    checkpoint["status"] == "resolved"
+                    and checkpoint["resolution"] == data.resolution
+                    and checkpoint["resolved_by"] == data.resolved_by
+                    and checkpoint.get("resolution_rationale") == data.rationale
+                    and bool(checkpoint.get("linked_decision_id")) == data.create_decision
+                ):
                     return self._row_to_model(checkpoint)
                 raise ValueError("checkpoint already closed; conflicting resolution rejected")
-            await self._require_link_entity("mission", checkpoint["mission_id"], project_id=self.project_id)
+            await self._require_link_entity(
+                "mission", checkpoint["mission_id"], project_id=self.project_id
+            )
             if data.create_decision and decision_service is None:
                 raise ValueError("create_decision requires a scoped decision service")
 
@@ -145,10 +157,10 @@ class CheckpointService(BaseService):
                     or decision_service.project_id != self.project_id
                 ):
                     raise ValueError(
-                        "decision_service must share the checkpoint database "
-                        "and project scope"
+                        "decision_service must share the checkpoint database and project scope"
                     )
                 from rka.models.decision import DecisionCreate
+
                 project_row = await self.db.fetchone(
                     "SELECT current_phase FROM project_states WHERE project_id = ?",
                     [self.project_id],
@@ -171,13 +183,19 @@ class CheckpointService(BaseService):
                    SET resolution = ?, resolved_by = ?, resolution_rationale = ?,
                        linked_decision_id = ?, status = 'resolved', resolved_at = ?
                    WHERE id = ? AND project_id = ?""",
-                [data.resolution, data.resolved_by, data.rationale,
-                 linked_decision_id, now, chk_id, self.project_id],
+                [
+                    data.resolution,
+                    data.resolved_by,
+                    data.rationale,
+                    linked_decision_id,
+                    now,
+                    chk_id,
+                    self.project_id,
+                ],
             )
             if cursor.rowcount != 1:  # pragma: no cover - protected by write lock
                 raise CheckpointNotFoundError(
-                    f"checkpoint {chk_id!r} not found in project "
-                    f"{self.project_id}"
+                    f"checkpoint {chk_id!r} not found in project {self.project_id}"
                 )
             await self.db.commit()
 

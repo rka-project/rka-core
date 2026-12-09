@@ -53,14 +53,6 @@ class TestNothingAdvertisesDepth:
                 "context engine has produced no narrative since 443a50d"
             )
 
-    def test_the_preserved_legacy_body_does_not_build_depth(self):
-        from rka.mcp import server
-
-        src = inspect.getsource(server._rka_query_legacy_impl)
-        branch = re.search(r'if s == "context":\n(.*?)\n    if s ==', src, re.S)
-        assert branch, "could not locate the context branch in the legacy impl"
-        assert "depth" not in branch.group(1)
-
 
 def _local_aliases() -> dict[str, str]:
     """dispatch_query rebinds its dict params: `f = filters or {}`.
@@ -70,10 +62,7 @@ def _local_aliases() -> dict[str, str]:
     aliased parameter.
     """
     src = inspect.getsource(verb_dispatch.dispatch_query)
-    return {
-        param: local
-        for local, param in re.findall(r"^    (\w+) = (\w+) or \{\}$", src, re.M)
-    }
+    return {param: local for local, param in re.findall(r"^    (\w+) = (\w+) or \{\}$", src, re.M)}
 
 
 class TestNoAdvertisedParameterIsInert:
@@ -98,10 +87,7 @@ class TestNoAdvertisedParameterIsInert:
             # "project_id" in any branch body.
             return bool(re.search(rf"\b{re.escape(name)}\b", branch))
 
-        unread = sorted(
-            f for f in advertised
-            if not _used(f) and not _used(aliases.get(f, "\0"))
-        )
+        unread = sorted(f for f in advertised if not _used(f) and not _used(aliases.get(f, "\0")))
         assert not unread, (
             f"QueryContextArgs advertises {unread}, which the context dispatch "
             "branch never reads. A caller passing it gets a normal 200 and no "
@@ -133,6 +119,9 @@ async def test_context_still_dispatches(monkeypatch):
 
     monkeypatch.setattr(verb_dispatch, "_legacy", lambda name: _fake)
     await verb_dispatch.dispatch_query(
-        "context", project_id="prj_x", query="topic", filters={"phase": "p"},
+        "context",
+        project_id="prj_x",
+        query="topic",
+        filters={"phase": "p"},
     )
     assert seen == {"topic": "topic", "phase": "p", "project_id": "prj_x"}

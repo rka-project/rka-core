@@ -61,9 +61,9 @@ class ArtifactRef(BaseModel):
     path: Annotated[str, Field(min_length=1, max_length=2000)]
     artifact_id: ShortText | None = None
     # A bare hex digest, or one with an algorithm prefix such as "sha256:".
-    content_hash: Annotated[
-        str, Field(pattern=r"^([a-z0-9]{2,16}:)?[0-9a-fA-F]{32,128}$")
-    ] | None = None
+    content_hash: (
+        Annotated[str, Field(pattern=r"^([a-z0-9]{2,16}:)?[0-9a-fA-F]{32,128}$")] | None
+    ) = None
     description: Annotated[str, Field(max_length=2000)] | None = None
 
 
@@ -110,7 +110,9 @@ class MissionUpdate(BaseModel):
 
     model_config = ConfigDict(extra="forbid")
 
-    status: Literal["pending", "active", "complete", "partial", "blocked", "cancelled"] | None = None
+    status: Literal["pending", "active", "complete", "partial", "blocked", "cancelled"] | None = (
+        None
+    )
     tasks: list[MissionTask] | None = None
     objective: str | None = None
     phase: str | None = None

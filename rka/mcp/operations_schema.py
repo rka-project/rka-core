@@ -49,6 +49,7 @@ import difflib
 import json
 from typing import Any
 
+from rka.mcp.result import error_result
 from rka.contracts import (
     AGENTIC_UNSUPPORTED,
     CORE,
@@ -101,6 +102,7 @@ _ENUMS = {
         "operational",
     ],
     "lit_status": ["to_read", "reading", "read", "cited", "excluded"],
+    "arxiv_sort": ["relevance", "lastUpdatedDate", "submittedDate"],
     "lit_added_by": ["brain", "executor", "pi", "import", "web_ui"],
     "mission_status": [
         "pending",
@@ -167,9 +169,7 @@ _ENUMS = {
         "absent",
         "described_by",
     ],
-    "interpretation_source": [
-        "journal", "literature", "artifact", "experiment_observation"
-    ],
+    "interpretation_source": ["journal", "literature", "artifact", "experiment_observation"],
     "interpretation_locator": [
         "text_offset",
         "page",
@@ -219,26 +219,35 @@ _ENUMS = {
     ],
     "registered_source_kind": ["file", "pasted_text", "url", "repository", "zotero"],
     "registered_source_ownership": [
-        "researcher", "institution", "third_party", "public_domain", "unknown"
+        "researcher",
+        "institution",
+        "third_party",
+        "public_domain",
+        "unknown",
     ],
-    "registered_source_actor": [
-        "pi", "brain", "executor", "web_ui", "llm", "import", "system"
-    ],
+    "registered_source_actor": ["pi", "brain", "executor", "web_ui", "llm", "import", "system"],
     "source_admission_target": ["journal", "claim", "decision"],
     "source_admission_actor": ["pi", "brain", "executor", "web_ui"],
     "experiment_actor": ["pi", "brain", "executor", "web_ui", "llm", "import"],
     "experiment_status": ["planned", "active", "completed", "abandoned"],
     "working_tree_state": ["clean", "dirty", "unknown"],
-    "experiment_run_status": [
-        "queued", "running", "succeeded", "failed", "cancelled"
-    ],
+    "experiment_run_status": ["queued", "running", "succeeded", "failed", "cancelled"],
     "experiment_run_action": ["start", "succeed", "fail", "cancel"],
     "experiment_run_kind": ["local", "docker", "cluster", "manual", "import"],
     "experiment_observation_kind": [
-        "metric", "comparison", "test", "qualitative", "failure", "artifact"
+        "metric",
+        "comparison",
+        "test",
+        "qualitative",
+        "failure",
+        "artifact",
     ],
     "experiment_observation_direction": [
-        "positive", "negative", "inconclusive", "neutral", "error"
+        "positive",
+        "negative",
+        "inconclusive",
+        "neutral",
+        "error",
     ],
     "evidence_source_kind": ["artifact", "repository"],
     "evidence_locator_kind": [
@@ -255,13 +264,18 @@ _ENUMS = {
     "planning_actor": ["pi", "brain", "executor", "web_ui", "llm", "import"],
     "planning_branch_state": ["active", "selected", "archived", "superseded"],
     "planning_stage": [
-        "seed", "paragraph_spine", "problem_scope", "landscape_gap",
-        "response_mechanism", "challenge_innovation", "rq_contribution",
-        "evaluation", "outline", "review",
+        "seed",
+        "paragraph_spine",
+        "problem_scope",
+        "landscape_gap",
+        "response_mechanism",
+        "challenge_innovation",
+        "rq_contribution",
+        "evaluation",
+        "outline",
+        "review",
     ],
-    "planning_lifecycle": [
-        "candidate", "reviewed", "selected", "parked", "superseded", "archived"
-    ],
+    "planning_lifecycle": ["candidate", "reviewed", "selected", "parked", "superseded", "archived"],
     "planning_origin": ["user", "ai_suggested", "imported", "user_revised"],
     "planning_readiness": ["blocked", "in_progress", "ready"],
     "semantic_patch_origin": ["human", "host_agent", "lm_studio"],
@@ -270,7 +284,12 @@ _ENUMS = {
     "semantic_patch_ai_boundary": ["host_conversation", "local_loopback"],
     "semantic_patch_actor": ["pi", "brain", "executor", "web_ui"],
     "semantic_patch_status": [
-        "proposed", "applied", "rejected", "conflicted", "superseded", "expired"
+        "proposed",
+        "applied",
+        "rejected",
+        "conflicted",
+        "superseded",
+        "expired",
     ],
     "outline_action": ["edit", "expand", "condense", "reorder"],
     "evidence_status": [
@@ -303,8 +322,12 @@ _ENUMS = {
     "audit_verdict": ["verified", "verified_with_caveats", "disputed", "failed"],
     "audit_actor": ["brain", "executor", "pi", "llm", "web_ui", "system"],
     "audit_dimension": [
-        "reproducibility", "data_leakage", "baseline_fairness",
-        "metric_correctness", "scope_alignment", "other",
+        "reproducibility",
+        "data_leakage",
+        "baseline_fairness",
+        "metric_correctness",
+        "scope_alignment",
+        "other",
     ],
     "audit_check_status": ["pass", "warn", "fail", "not_checked"],
     "claim_action": ["reject", "keep", "reframe"],
@@ -472,8 +495,7 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
         "role_tag": "ANY",
         "summary": "Load current project state + recent knowledge for a topic.",
         "signature": (
-            "rka_query(operation='context', *, project_id, query=None, "
-            "filters={'phase': str})"
+            "rka_query(operation='context', *, project_id, query=None, filters={'phase': str})"
         ),
         "required_fields": ["project_id"],
         "optional_fields": ["query", "filters"],
@@ -565,7 +587,10 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
         "tool": "rka_query",
         "category": "journal",
         "role_tag": "ANY",
-        "summary": "List journal entries (notes, logs, directives).",
+        "summary": (
+            "List journal entries (notes, logs, directives). Read side of "
+            "`record_note` / `update_note`: a note is a journal entry."
+        ),
         "signature": (
             "rka_query(operation='journal', *, project_id, limit=20, "
             "filters={'type', 'phase', 'confidence', 'status', 'since', 'source', 'tags'})"
@@ -973,7 +998,11 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
         ),
         "required_fields": ["project_id"],
         "optional_fields": [
-            "claim_ids", "cluster_ids", "research_question_ids", "angle_queries", "limit",
+            "claim_ids",
+            "cluster_ids",
+            "research_question_ids",
+            "angle_queries",
+            "limit",
         ],
         "enums": {},
         "examples": [
@@ -995,7 +1024,10 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
             },
         ],
         "related_operations": [
-            "claims", "claim_scope", "experiment_observations", "execution_audits",
+            "claims",
+            "claim_scope",
+            "experiment_observations",
+            "execution_audits",
             "collect_report_context",
         ],
         "notes": (
@@ -1106,17 +1138,17 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
         "required_fields": ["project_id"],
         "optional_fields": ["limit", "filters", "id"],
         "enums": _e("experiment_status"),
-        "examples": [{
-            "description": "Inspect an experiment and its exact plan history.",
-            "call": {
-                "operation": "experiments",
-                "project_id": "prj_01ABC...",
-                "id": "exp_01XYZ...",
-            },
-        }],
-        "related_operations": [
-            "create_experiment", "append_experiment_plan", "experiment_runs"
+        "examples": [
+            {
+                "description": "Inspect an experiment and its exact plan history.",
+                "call": {
+                    "operation": "experiments",
+                    "project_id": "prj_01ABC...",
+                    "id": "exp_01XYZ...",
+                },
+            }
         ],
+        "related_operations": ["create_experiment", "append_experiment_plan", "experiment_runs"],
         "notes": "A plan version is immutable; lifecycle status is revision guarded.",
     },
     "experiment_runs": {
@@ -1132,17 +1164,17 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
         "required_fields": ["project_id"],
         "optional_fields": ["limit", "filters", "id"],
         "enums": _e("experiment_run_status"),
-        "examples": [{
-            "description": "Inspect one run and its append-only lifecycle events.",
-            "call": {
-                "operation": "experiment_runs",
-                "project_id": "prj_01ABC...",
-                "id": "run_01XYZ...",
-            },
-        }],
-        "related_operations": [
-            "experiments", "create_experiment_run", "experiment_observations"
+        "examples": [
+            {
+                "description": "Inspect one run and its append-only lifecycle events.",
+                "call": {
+                    "operation": "experiment_runs",
+                    "project_id": "prj_01ABC...",
+                    "id": "run_01XYZ...",
+                },
+            }
         ],
+        "related_operations": ["experiments", "create_experiment_run", "experiment_observations"],
         "notes": "A succeeded run establishes execution status, not scientific support.",
     },
     "experiment_observations": {
@@ -1158,14 +1190,16 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
         "required_fields": ["project_id"],
         "optional_fields": ["limit", "filters", "id"],
         "enums": _e("experiment_observation_direction", "experiment_observation_kind"),
-        "examples": [{
-            "description": "Inspect an observation and its auditable evidence locators.",
-            "call": {
-                "operation": "experiment_observations",
-                "project_id": "prj_01ABC...",
-                "id": "obs_01XYZ...",
-            },
-        }],
+        "examples": [
+            {
+                "description": "Inspect an observation and its auditable evidence locators.",
+                "call": {
+                    "operation": "experiment_observations",
+                    "project_id": "prj_01ABC...",
+                    "id": "obs_01XYZ...",
+                },
+            }
+        ],
         "related_operations": [
             "record_experiment_observation",
             "add_evidence_locator",
@@ -1187,14 +1221,16 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
         "required_fields": ["project_id"],
         "optional_fields": ["limit", "filters", "id"],
         "enums": _e("audit_target_type", "audit_verdict"),
-        "examples": [{
-            "description": "Read the audit history of one run.",
-            "call": {
-                "operation": "execution_audits",
-                "project_id": "prj_01ABC...",
-                "filters": {"target_type": "experiment_run", "target_id": "run_01XYZ..."},
-            },
-        }],
+        "examples": [
+            {
+                "description": "Read the audit history of one run.",
+                "call": {
+                    "operation": "execution_audits",
+                    "project_id": "prj_01ABC...",
+                    "filters": {"target_type": "experiment_run", "target_id": "run_01XYZ..."},
+                },
+            }
+        ],
         "related_operations": ["record_execution_audit", "mission", "experiment_runs"],
         "notes": (
             "Newest first. mission, experiment_runs and experiment_observations "
@@ -1450,14 +1486,16 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
         "required_fields": ["project_id", "id"],
         "optional_fields": [],
         "enums": {},
-        "examples": [{
-            "description": "Resume the current progressive outline.",
-            "call": {
-                "operation": "manuscript_outline",
-                "project_id": "prj_01ABC...",
-                "id": "man_01XYZ...",
-            },
-        }],
+        "examples": [
+            {
+                "description": "Resume the current progressive outline.",
+                "call": {
+                    "operation": "manuscript_outline",
+                    "project_id": "prj_01ABC...",
+                    "id": "man_01XYZ...",
+                },
+            }
+        ],
         "related_operations": [
             "prepare_manuscript_outline_proposal",
             "create_manuscript_checkpoint",
@@ -1651,11 +1689,7 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
         ),
         "required_fields": ["project_id", "id"],
         "optional_fields": ["filters"],
-        "enums": {
-            "direction": [
-                "forward", "backward", "both", "downstream", "upstream"
-            ]
-        },
+        "enums": {"direction": ["forward", "backward", "both", "downstream", "upstream"]},
         "examples": [
             {
                 "description": "Trace what justifies a decision.",
@@ -2052,7 +2086,10 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
         "tool": "rka_query",
         "category": "workspace",
         "role_tag": "ANY",
-        "summary": "Review the proposed bootstrap result for a workspace scan.",
+        "summary": (
+            "Read what a `bootstrap_workspace` run created, by the scan_id it "
+            "returned (read side of `bootstrap_workspace`)."
+        ),
         "signature": "rka_query(operation='bootstrap_review', *, project_id, id)",
         "required_fields": ["project_id", "id"],
         "optional_fields": [],
@@ -2068,7 +2105,12 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
             },
         ],
         "related_operations": ["bootstrap_workspace", "workspace_scan"],
-        "notes": "`id` is the scan_id (scn_...).",
+        "notes": (
+            "`id` is the scan_id (scn_...) that `bootstrap_workspace` returned. "
+            "The id printed by a plain scan is not stored and finds nothing. A "
+            "bootstrap made before the log was recorded on this path also "
+            "finds nothing."
+        ),
     },
     "workspace_tree": {
         "operation": "workspace_tree",
@@ -2104,11 +2146,15 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
         "tool": "rka_query",
         "category": "workspace",
         "role_tag": "ANY",
-        "summary": "Deep workspace scan (full file contents for ingestion).",
+        "summary": (
+            "Scan a folder and classify its files (read). Returns an ephemeral "
+            "manifest and writes nothing; execute `scan_workspace` is the same "
+            "call. To ingest, use `bootstrap_workspace`."
+        ),
         "signature": (
             "rka_query(operation='workspace_scan', *, project_id, "
-            "filters={'folder_path', 'ignore_patterns', "
-            "'max_file_size_mb', 'use_llm'})"
+            "filters={'folder_path'}, ignore_patterns=None, "
+            "max_file_size_mb=None, use_llm=None)"
         ),
         "required_fields": ["project_id", "filters"],
         "optional_fields": [
@@ -2236,7 +2282,9 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
         "tool": "rka_execute",
         "category": "journal",
         "role_tag": "ANY",
-        "summary": "RECORD a journal entry (note, log, directive).",
+        "summary": (
+            "RECORD a journal entry (note, log, directive). Read entries back with query `journal`."
+        ),
         "signature": (
             "rka_execute(operation='record_note', *, project_id, content, "
             "source='executor', type='note', confidence='hypothesis', "
@@ -2261,8 +2309,10 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
             "pinned",
             "provenance",
         ],
-        "enums": {**_e("source", "note_type", "confidence", "importance"),
-                  "capture_mode": ["unknown", "raw_capture", "agent_restatement"]},
+        "enums": {
+            **_e("source", "note_type", "confidence", "importance"),
+            "capture_mode": ["unknown", "raw_capture", "agent_restatement"],
+        },
         "examples": [
             {
                 "description": "Executor records a finding linked to a mission.",
@@ -2306,15 +2356,25 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
         ),
     },
     "note_write_receipt": {
-        "operation": "note_write_receipt", "tool": "rka_query",
-        "category": "journal", "role_tag": "ANY",
+        "operation": "note_write_receipt",
+        "tool": "rka_query",
+        "category": "journal",
+        "role_tag": "ANY",
         "summary": "Read the immutable acknowledgement for a keyed journal creation.",
         "signature": "rka_query(operation='note_write_receipt', *, project_id, request_id)",
         "required_fields": ["project_id", "request_id"],
-        "optional_fields": [], "enums": {},
-        "examples": [{"description": "Recover an uncertain single-note write.", "call": {
-            "operation": "note_write_receipt", "project_id": "prj_01ABC...", "request_id": "note-recovery-1",
-        }}],
+        "optional_fields": [],
+        "enums": {},
+        "examples": [
+            {
+                "description": "Recover an uncertain single-note write.",
+                "call": {
+                    "operation": "note_write_receipt",
+                    "project_id": "prj_01ABC...",
+                    "request_id": "note-recovery-1",
+                },
+            }
+        ],
         "related_operations": ["record_note", "entity"],
         "notes": "Returns project, request, entity ID, intent/content/original hashes and the initial "
         "snapshot. Not current state, an authorship authentication, or a semantic-readiness receipt. "
@@ -2363,7 +2423,10 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
         "tool": "rka_execute",
         "category": "journal",
         "role_tag": "BRAIN",
-        "summary": "Update journal content, metadata, lifecycle, pinning, or links.",
+        "summary": (
+            "Update a journal entry: content, metadata, lifecycle, pinning, or "
+            "links. Read entries with query `journal`."
+        ),
         "signature": (
             "rka_execute(operation='update_note', *, project_id, id, "
             "content=None, summary=None, type=None, confidence=None, "
@@ -2388,9 +2451,7 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
             "related_literature",
             "related_mission",
         ],
-        "enums": _e(
-            "confidence", "importance", "source", "note_type", "journal_status"
-        ),
+        "enums": _e("confidence", "importance", "source", "note_type", "journal_status"),
         "examples": [
             {
                 "description": "Promote a finding to verified.",
@@ -2416,34 +2477,67 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
         "notes": "source/verbatim_input are deprecated on updates and rejected when non-null; use correct_note_attribution.",
     },
     "correct_note_attribution": {
-        "operation": "correct_note_attribution", "tool": "rka_execute",
-        "category": "journal", "role_tag": "ANY",
+        "operation": "correct_note_attribution",
+        "tool": "rka_execute",
+        "category": "journal",
+        "role_tag": "ANY",
         "summary": "Correct source/original with reason, revision guard and exact-retry request ID.",
         "signature": "rka_execute(operation='correct_note_attribution', *, project_id, id, expected_revision, request_id, actor, reason, source, verbatim_input, capture_mode=None)",
-        "required_fields": ["project_id", "id", "expected_revision", "request_id", "actor", "reason", "source", "verbatim_input"],
+        "required_fields": [
+            "project_id",
+            "id",
+            "expected_revision",
+            "request_id",
+            "actor",
+            "reason",
+            "source",
+            "verbatim_input",
+        ],
         "optional_fields": ["capture_mode"],
-        "enums": {"source": list(_ENUMS["source"]), "actor": ["brain", "executor", "pi", "llm", "web_ui", "system"],
-                  "capture_mode": ["unknown", "raw_capture", "agent_restatement"]},
-        "examples": [{
-            "description": "Correct a misattributed original after re-reading the note.",
-            "call": {"operation": "correct_note_attribution", "project_id": "prj_01ABC...",
-                     "id": "jrn_01XYZ...", "expected_revision": 0, "request_id": "correction-1",
-                     "actor": "executor", "reason": "Original supplied by PI",
-                     "source": "pi", "verbatim_input": "Preserve my exact wording."},
-        }],
+        "enums": {
+            "source": list(_ENUMS["source"]),
+            "actor": ["brain", "executor", "pi", "llm", "web_ui", "system"],
+            "capture_mode": ["unknown", "raw_capture", "agent_restatement"],
+        },
+        "examples": [
+            {
+                "description": "Correct a misattributed original after re-reading the note.",
+                "call": {
+                    "operation": "correct_note_attribution",
+                    "project_id": "prj_01ABC...",
+                    "id": "jrn_01XYZ...",
+                    "expected_revision": 0,
+                    "request_id": "correction-1",
+                    "actor": "executor",
+                    "reason": "Original supplied by PI",
+                    "source": "pi",
+                    "verbatim_input": "Preserve my exact wording.",
+                },
+            }
+        ],
         "related_operations": ["entity", "note_attribution_history", "update_note"],
         "notes": "Read attribution_revision with rka_query(operation='entity', id=...) first; journal listings are truncated. Actor is caller-asserted, not authenticated. Identical retries return the same immutable event, not the current note. Omitted/null capture_mode preserves the prior mode, including on retries after later changes. An explicit mode change is part of correction intent. raw_capture requires a supplied original even for non-PI; corrections never copy the edited body. Unknown originals must not be invented.",
     },
     "note_attribution_history": {
-        "operation": "note_attribution_history", "tool": "rka_query",
-        "category": "journal", "role_tag": "ANY",
+        "operation": "note_attribution_history",
+        "tool": "rka_query",
+        "category": "journal",
+        "role_tag": "ANY",
         "summary": "Read immutable attribution corrections in revision order.",
         "signature": "rka_query(operation='note_attribution_history', *, project_id, id, after_revision=0, limit=50)",
         "required_fields": ["project_id", "id"],
-        "optional_fields": ["after_revision", "limit"], "enums": {},
-        "examples": [{"description": "Read the first page of corrections.", "call": {
-            "operation": "note_attribution_history", "project_id": "prj_01ABC...", "id": "jrn_01XYZ...",
-        }}],
+        "optional_fields": ["after_revision", "limit"],
+        "enums": {},
+        "examples": [
+            {
+                "description": "Read the first page of corrections.",
+                "call": {
+                    "operation": "note_attribution_history",
+                    "project_id": "prj_01ABC...",
+                    "id": "jrn_01XYZ...",
+                },
+            }
+        ],
         "related_operations": ["journal", "correct_note_attribution"],
         "notes": "Not full note edit history. Revision zero has no correction events; this does not prove the original author. Paginate using the last returned revision as after_revision.",
     },
@@ -2584,7 +2678,10 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
         "operation": "link_supersession",
         "tool": "rka_execute",
         "category": "decision",
-        "summary": "Reconnect two existing decisions as superseded -> replacement.",
+        "summary": (
+            "Link two EXISTING decisions as superseded -> replacement. To "
+            "create the replacement in the same step, use `supersede_decision`."
+        ),
         "signature": (
             'rka_execute(args={"operation": "link_supersession", "project_id": "prj_...", '
             '"old_decision_id": "dec_...", "new_decision_id": "dec_...", "apply": false})'
@@ -2631,7 +2728,10 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
         "tool": "rka_execute",
         "category": "decision",
         "role_tag": "BRAIN",
-        "summary": "Replace an old decision with a new one (atomically links the two).",
+        "summary": (
+            "Create a new decision that replaces an old one (atomically links "
+            "the two). If both decisions already exist, use `link_supersession`."
+        ),
         "signature": (
             "rka_execute(operation='supersede_decision', *, project_id, "
             "old_decision_id, question, chosen, rationale, related_journal, "
@@ -2663,7 +2763,7 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
                 },
             },
         ],
-        "related_operations": ["record_decision", "update_decision"],
+        "related_operations": ["record_decision", "update_decision", "link_supersession"],
         "notes": (
             "Also reachable as rka_execute(operation='record_decision', "
             "supersedes_decision_id='dec_...')."
@@ -2706,7 +2806,11 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
                             "justification": "Best recall/latency trade-off measured on our corpus.",
                             "explanation": "768-dim, runs locally, no per-call cost.",
                             "pros": ["Highest recall", "Local inference", "No API cost"],
-                            "cons": ["Reindex required", "768-dim storage", "Newer, less battle-tested"],
+                            "cons": [
+                                "Reindex required",
+                                "768-dim storage",
+                                "Newer, less battle-tested",
+                            ],
                             "confidence_verbal": "high",
                             "confidence_numeric": 0.8,
                             "confidence_evidence_strength": "strong",
@@ -2842,7 +2946,112 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
             "enrich_doi",
             "link_literature_to_zotero",
         ],
-        "notes": "At least one of `title` or `doi` is required.",
+        "notes": (
+            "At least one of `title` or `doi` is required. A DOI already in "
+            "the project (exact match) is a tool error "
+            "`literature_doi_conflict` with `existing_id` and `doi`; update "
+            "that entry with `update_literature` instead."
+        ),
+    },
+    "search_semantic_scholar": {
+        "operation": "search_semantic_scholar",
+        "tool": "rka_execute",
+        "category": "literature",
+        "role_tag": "ANY",
+        "summary": (
+            "Search Semantic Scholar for papers; with `add_to_library` also "
+            "records them as literature (`record_literature` adds one you already know)."
+        ),
+        "signature": (
+            "rka_execute(operation='search_semantic_scholar', *, project_id, "
+            "query, limit=10, year_min=None, fields_of_study=None, "
+            "add_to_library=False, import_top_n=None)"
+        ),
+        "required_fields": ["project_id", "query"],
+        "optional_fields": [
+            "limit",
+            "year_min",
+            "fields_of_study",
+            "add_to_library",
+            "import_top_n",
+        ],
+        "enums": {},
+        "examples": [
+            {
+                "description": "List recent papers without importing them.",
+                "call": {
+                    "operation": "search_semantic_scholar",
+                    "project_id": "prj_01ABC...",
+                    "query": "retrieval augmented generation latency",
+                    "limit": 5,
+                    "year_min": 2023,
+                    "fields_of_study": ["Computer Science"],
+                },
+            },
+        ],
+        "related_operations": ["search_arxiv", "record_literature", "literature"],
+        "notes": (
+            "Calls the public Semantic Scholar API from the MCP process; it "
+            "needs outbound network access, and `SEMANTIC_SCHOLAR_API_KEY` raises "
+            "the rate limit. Without `add_to_library` nothing is written. With "
+            "it, each listed paper (or the first `import_top_n`) is submitted "
+            "as a literature entry with `added_by='import'`; the result says "
+            "`Added k of n`, shows a paper whose DOI is already in the project "
+            "as `Already in library: <lit id>` (counted apart, not a failure), "
+            "names every paper not added with the reason, and the call is a "
+            "tool error (`literature_import_failed`) when none was added or "
+            "already present."
+        ),
+    },
+    "search_arxiv": {
+        "operation": "search_arxiv",
+        "tool": "rka_execute",
+        "category": "literature",
+        "role_tag": "ANY",
+        "summary": (
+            "Search arXiv for preprints; with `add_to_library` also records "
+            "them as literature (`record_literature` adds one you already know)."
+        ),
+        "signature": (
+            "rka_execute(operation='search_arxiv', *, project_id, query, "
+            "limit=10, year_min=None, sort_by='relevance', "
+            "add_to_library=False, import_top_n=None)"
+        ),
+        "required_fields": ["project_id", "query"],
+        "optional_fields": [
+            "limit",
+            "year_min",
+            "sort_by",
+            "add_to_library",
+            "import_top_n",
+        ],
+        "enums": _e("arxiv_sort"),
+        "examples": [
+            {
+                "description": "Add the two newest matching preprints to the library.",
+                "call": {
+                    "operation": "search_arxiv",
+                    "project_id": "prj_01ABC...",
+                    "query": "ti:transformer AND abs:latency",
+                    "limit": 10,
+                    "sort_by": "submittedDate",
+                    "add_to_library": True,
+                    "import_top_n": 2,
+                },
+            },
+        ],
+        "related_operations": ["search_semantic_scholar", "record_literature", "literature"],
+        "notes": (
+            "Calls the public arXiv API from the MCP process; it needs outbound "
+            "network access. `query` accepts arXiv query syntax (`au:`, `ti:`, "
+            "`abs:`); a query without a field prefix searches all fields. "
+            "Without `add_to_library` nothing is written. With it, each listed "
+            "paper (or the first `import_top_n`) is submitted as a literature "
+            "entry with `added_by='import'`; the result says `Added k of n` "
+            "and names every paper not added with the reason, and the call is "
+            "a tool error (`literature_import_failed`) when none was added or "
+            "already present."
+        ),
     },
     "update_literature": {
         "operation": "update_literature",
@@ -2887,12 +3096,16 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
                     "project_id": "prj_01ABC...",
                     "id": "lit_01XYZ...",
                     "status": "read",
-                    "key_findings": "Self-attention scales O(n^2).",
+                    "key_findings": ["Self-attention scales O(n^2)."],
                 },
             },
         ],
         "related_operations": ["record_literature", "process_paper"],
-        "notes": None,
+        "notes": (
+            "Changing `doi` to one another entry in the project holds (exact "
+            "match) is a tool error `literature_doi_conflict` with "
+            "`existing_id` and `doi`; nothing is changed."
+        ),
     },
     "import_bibtex": {
         "operation": "import_bibtex",
@@ -2989,7 +3202,12 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
                     "operation": "process_paper",
                     "project_id": "prj_01ABC...",
                     "lit_id": "lit_01XYZ...",
-                    "annotations": [{"text": "...", "page": 3}],
+                    "annotations": [
+                        {
+                            "passage": "Self-attention relates all positions in a sequence.",
+                            "claim_type": "evidence",
+                        },
+                    ],
                     "summary": "Self-attention enables global context.",
                 },
             },
@@ -3015,7 +3233,12 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
                 "call": {
                     "operation": "batch_import",
                     "project_id": "prj_01ABC...",
-                    "entries": [{"type": "note", "content": "..."}],
+                    "entries": [
+                        {
+                            "entity_type": "note",
+                            "data": {"content": "Imported note.", "type": "note"},
+                        },
+                    ],
                     "actor": "system",
                 },
             },
@@ -4339,27 +4562,34 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
             "rka_execute(operation='create_experiment', *, project_id, title, "
             "objective, protocol, created_by, reason, ...)"
         ),
-        "required_fields": [
-            "project_id", "objective", "protocol", "title", "created_by", "reason"
-        ],
+        "required_fields": ["project_id", "objective", "protocol", "title", "created_by", "reason"],
         "optional_fields": [
-            "hypothesis", "conditions", "variables", "metrics", "baselines",
-            "success_criteria", "failure_criteria", "repository_url", "commit_sha",
+            "hypothesis",
+            "conditions",
+            "variables",
+            "metrics",
+            "baselines",
+            "success_criteria",
+            "failure_criteria",
+            "repository_url",
+            "commit_sha",
             "working_tree_state",
         ],
         "enums": _e("experiment_actor", "working_tree_state"),
-        "examples": [{
-            "description": "Create a reproducible experiment plan.",
-            "call": {
-                "operation": "create_experiment",
-                "project_id": "prj_01ABC...",
-                "title": "Evaluate detector latency",
-                "objective": "Measure latency under the frozen workload.",
-                "protocol": "Run 30 repetitions and retain raw outputs.",
-                "created_by": "brain",
-                "reason": "Test the latency claim.",
-            },
-        }],
+        "examples": [
+            {
+                "description": "Create a reproducible experiment plan.",
+                "call": {
+                    "operation": "create_experiment",
+                    "project_id": "prj_01ABC...",
+                    "title": "Evaluate detector latency",
+                    "objective": "Measure latency under the frozen workload.",
+                    "protocol": "Run 30 repetitions and retain raw outputs.",
+                    "created_by": "brain",
+                    "reason": "Test the latency claim.",
+                },
+            }
+        ],
         "related_operations": ["experiments", "create_experiment_run"],
         "notes": "Creation records a plan, not a result.",
     },
@@ -4374,28 +4604,42 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
             "expected_revision, objective, protocol, created_by, reason, ...)"
         ),
         "required_fields": [
-            "project_id", "objective", "protocol", "id", "expected_revision",
-            "created_by", "reason",
+            "project_id",
+            "objective",
+            "protocol",
+            "id",
+            "expected_revision",
+            "created_by",
+            "reason",
         ],
         "optional_fields": [
-            "hypothesis", "conditions", "variables", "metrics", "baselines",
-            "success_criteria", "failure_criteria", "repository_url", "commit_sha",
+            "hypothesis",
+            "conditions",
+            "variables",
+            "metrics",
+            "baselines",
+            "success_criteria",
+            "failure_criteria",
+            "repository_url",
+            "commit_sha",
             "working_tree_state",
         ],
         "enums": _e("experiment_actor", "working_tree_state"),
-        "examples": [{
-            "description": "Refine a protocol without overwriting plan version 1.",
-            "call": {
-                "operation": "append_experiment_plan",
-                "project_id": "prj_01ABC...",
-                "id": "exp_01XYZ...",
-                "expected_revision": 1,
-                "objective": "Measure latency under the frozen workload.",
-                "protocol": "Run 50 repetitions and retain raw outputs.",
-                "created_by": "brain",
-                "reason": "Increase statistical power.",
-            },
-        }],
+        "examples": [
+            {
+                "description": "Refine a protocol without overwriting plan version 1.",
+                "call": {
+                    "operation": "append_experiment_plan",
+                    "project_id": "prj_01ABC...",
+                    "id": "exp_01XYZ...",
+                    "expected_revision": 1,
+                    "objective": "Measure latency under the frozen workload.",
+                    "protocol": "Run 50 repetitions and retain raw outputs.",
+                    "created_by": "brain",
+                    "reason": "Increase statistical power.",
+                },
+            }
+        ],
         "related_operations": ["experiments"],
         "notes": "Older plan versions remain addressable by existing runs.",
     },
@@ -4410,22 +4654,29 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
             "expected_revision, target_status, actor, reason)"
         ),
         "required_fields": [
-            "project_id", "id", "expected_revision", "target_status", "actor", "reason"
+            "project_id",
+            "id",
+            "expected_revision",
+            "target_status",
+            "actor",
+            "reason",
         ],
         "optional_fields": [],
         "enums": _e("experiment_status", "experiment_actor"),
-        "examples": [{
-            "description": "Activate a reviewed experiment plan.",
-            "call": {
-                "operation": "transition_experiment",
-                "project_id": "prj_01ABC...",
-                "id": "exp_01XYZ...",
-                "expected_revision": 1,
-                "target_status": "active",
-                "actor": "pi",
-                "reason": "Plan approved.",
-            },
-        }],
+        "examples": [
+            {
+                "description": "Activate a reviewed experiment plan.",
+                "call": {
+                    "operation": "transition_experiment",
+                    "project_id": "prj_01ABC...",
+                    "id": "exp_01XYZ...",
+                    "expected_revision": 1,
+                    "target_status": "active",
+                    "actor": "pi",
+                    "reason": "Plan approved.",
+                },
+            }
+        ],
         "related_operations": ["experiments"],
         "notes": "Completion requires terminal run evidence but does not assess claims.",
     },
@@ -4440,27 +4691,38 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
             "experiment_id, plan_version, label, runner, created_by, reason, ...)"
         ),
         "required_fields": [
-            "project_id", "experiment_id", "plan_version", "label", "runner",
-            "created_by", "reason",
+            "project_id",
+            "experiment_id",
+            "plan_version",
+            "label",
+            "runner",
+            "created_by",
+            "reason",
         ],
         "optional_fields": [
-            "command", "config", "environment", "repository_url", "commit_sha",
+            "command",
+            "config",
+            "environment",
+            "repository_url",
+            "commit_sha",
             "working_tree_state",
         ],
         "enums": _e("experiment_run_kind", "experiment_actor", "working_tree_state"),
-        "examples": [{
-            "description": "Queue a local run against plan version 1.",
-            "call": {
-                "operation": "create_experiment_run",
-                "project_id": "prj_01ABC...",
-                "experiment_id": "exp_01XYZ...",
-                "plan_version": 1,
-                "label": "seed-1",
-                "runner": "local",
-                "created_by": "executor",
-                "reason": "Execute the approved protocol.",
-            },
-        }],
+        "examples": [
+            {
+                "description": "Queue a local run against plan version 1.",
+                "call": {
+                    "operation": "create_experiment_run",
+                    "project_id": "prj_01ABC...",
+                    "experiment_id": "exp_01XYZ...",
+                    "plan_version": 1,
+                    "label": "seed-1",
+                    "runner": "local",
+                    "created_by": "executor",
+                    "reason": "Execute the approved protocol.",
+                },
+            }
+        ],
         "related_operations": ["experiment_runs", "transition_experiment_run"],
         "notes": "A run cannot silently float to a newer plan.",
     },
@@ -4474,25 +4736,23 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
             "rka_execute(operation='transition_experiment_run', *, project_id, id, "
             "expected_revision, action, actor, reason, ...)"
         ),
-        "required_fields": [
-            "project_id", "id", "expected_revision", "action", "actor", "reason"
-        ],
-        "optional_fields": [
-            "started_at", "completed_at", "exit_code", "failure_summary"
-        ],
+        "required_fields": ["project_id", "id", "expected_revision", "action", "actor", "reason"],
+        "optional_fields": ["started_at", "completed_at", "exit_code", "failure_summary"],
         "enums": _e("experiment_run_action", "experiment_actor"),
-        "examples": [{
-            "description": "Start a queued run.",
-            "call": {
-                "operation": "transition_experiment_run",
-                "project_id": "prj_01ABC...",
-                "id": "run_01XYZ...",
-                "expected_revision": 1,
-                "action": "start",
-                "actor": "executor",
-                "reason": "Execution started.",
-            },
-        }],
+        "examples": [
+            {
+                "description": "Start a queued run.",
+                "call": {
+                    "operation": "transition_experiment_run",
+                    "project_id": "prj_01ABC...",
+                    "id": "run_01XYZ...",
+                    "expected_revision": 1,
+                    "action": "start",
+                    "actor": "executor",
+                    "reason": "Execution started.",
+                },
+            }
+        ],
         "related_operations": ["experiment_runs", "record_experiment_observation"],
         "notes": "Run success means execution completed, not that a claim is supported.",
     },
@@ -4507,32 +4767,38 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
             "run_id, name, kind, direction, summary, observed_at, recorded_by, ...)"
         ),
         "required_fields": [
-            "project_id", "run_id", "name", "kind", "direction", "summary",
-            "observed_at", "recorded_by",
+            "project_id",
+            "run_id",
+            "name",
+            "kind",
+            "direction",
+            "summary",
+            "observed_at",
+            "recorded_by",
         ],
-        "optional_fields": [
-            "value_real", "value_text", "unit", "sample_size", "uncertainty_note"
-        ],
+        "optional_fields": ["value_real", "value_text", "unit", "sample_size", "uncertainty_note"],
         "enums": _e(
             "experiment_observation_kind",
             "experiment_observation_direction",
             "experiment_actor",
         ),
-        "examples": [{
-            "description": "Record an inconclusive comparison without recasting it as support.",
-            "call": {
-                "operation": "record_experiment_observation",
-                "project_id": "prj_01ABC...",
-                "run_id": "run_01XYZ...",
-                "name": "latency difference",
-                "kind": "comparison",
-                "direction": "inconclusive",
-                "summary": "Confidence interval crosses zero.",
-                "value_text": "95% CI [-1.2, 0.8] ms",
-                "observed_at": "2026-08-15T12:00:00Z",
-                "recorded_by": "executor",
-            },
-        }],
+        "examples": [
+            {
+                "description": "Record an inconclusive comparison without recasting it as support.",
+                "call": {
+                    "operation": "record_experiment_observation",
+                    "project_id": "prj_01ABC...",
+                    "run_id": "run_01XYZ...",
+                    "name": "latency difference",
+                    "kind": "comparison",
+                    "direction": "inconclusive",
+                    "summary": "Confidence interval crosses zero.",
+                    "value_text": "95% CI [-1.2, 0.8] ms",
+                    "observed_at": "2026-08-15T12:00:00Z",
+                    "recorded_by": "executor",
+                },
+            }
+        ],
         "related_operations": ["experiment_observations", "add_evidence_locator"],
         "notes": (
             "Observations are append-only and do not update claim evidence "
@@ -4554,31 +4820,44 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
             "auditor_tool=None, checks=None, evidence_locators=None)"
         ),
         "required_fields": [
-            "project_id", "target_type", "target_id", "auditor_actor", "verdict", "summary"
+            "project_id",
+            "target_type",
+            "target_id",
+            "auditor_actor",
+            "verdict",
+            "summary",
         ],
         "optional_fields": ["auditor_tool", "checks", "evidence_locators"],
         "enums": _e(
-            "audit_target_type", "audit_verdict", "audit_actor",
-            "audit_dimension", "audit_check_status",
+            "audit_target_type",
+            "audit_verdict",
+            "audit_actor",
+            "audit_dimension",
+            "audit_check_status",
         ),
-        "examples": [{
-            "description": "A second tool re-checks a run and finds a caveat.",
-            "call": {
-                "operation": "record_execution_audit",
-                "project_id": "prj_01ABC...",
-                "target_type": "experiment_run",
-                "target_id": "run_01XYZ...",
-                "auditor_actor": "executor",
-                "auditor_tool": "claude_code",
-                "verdict": "verified_with_caveats",
-                "checks": [
-                    {"dimension": "metric_correctness", "status": "pass"},
-                    {"dimension": "baseline_fairness", "status": "warn",
-                     "note": "Baseline used default hyperparameters."},
-                ],
-                "summary": "Metric code is correct; the baseline was not tuned.",
-            },
-        }],
+        "examples": [
+            {
+                "description": "A second tool re-checks a run and finds a caveat.",
+                "call": {
+                    "operation": "record_execution_audit",
+                    "project_id": "prj_01ABC...",
+                    "target_type": "experiment_run",
+                    "target_id": "run_01XYZ...",
+                    "auditor_actor": "executor",
+                    "auditor_tool": "claude_code",
+                    "verdict": "verified_with_caveats",
+                    "checks": [
+                        {"dimension": "metric_correctness", "status": "pass"},
+                        {
+                            "dimension": "baseline_fairness",
+                            "status": "warn",
+                            "note": "Baseline used default hyperparameters.",
+                        },
+                    ],
+                    "summary": "Metric code is correct; the baseline was not tuned.",
+                },
+            }
+        ],
         "related_operations": ["execution_audits", "experiment_runs", "mission"],
         "notes": (
             "Append-only; never changes the audited record. `independent` is "
@@ -4600,29 +4879,42 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
             "observation_id, source_kind, locator_kind, created_by, ...)"
         ),
         "required_fields": [
-            "project_id", "observation_id", "source_kind", "locator_kind", "created_by"
+            "project_id",
+            "observation_id",
+            "source_kind",
+            "locator_kind",
+            "created_by",
         ],
         "optional_fields": [
-            "artifact_id", "repository_url", "commit_sha", "relative_path",
-            "locator_start", "locator_end", "locator_value", "content_hash", "label"
+            "artifact_id",
+            "repository_url",
+            "commit_sha",
+            "relative_path",
+            "locator_start",
+            "locator_end",
+            "locator_value",
+            "content_hash",
+            "label",
         ],
         "enums": _e("evidence_source_kind", "evidence_locator_kind", "experiment_actor"),
-        "examples": [{
-            "description": "Bind an observation to a content-hashed repository file.",
-            "call": {
-                "operation": "add_evidence_locator",
-                "project_id": "prj_01ABC...",
-                "observation_id": "obs_01XYZ...",
-                "source_kind": "repository",
-                "repository_url": "https://github.com/example/project",
-                "commit_sha": "0123456789abcdef0123456789abcdef01234567",
-                "relative_path": "results/metrics.json",
-                "locator_kind": "json_pointer",
-                "locator_value": "/latency/median",
-                "content_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
-                "created_by": "executor",
-            },
-        }],
+        "examples": [
+            {
+                "description": "Bind an observation to a content-hashed repository file.",
+                "call": {
+                    "operation": "add_evidence_locator",
+                    "project_id": "prj_01ABC...",
+                    "observation_id": "obs_01XYZ...",
+                    "source_kind": "repository",
+                    "repository_url": "https://github.com/example/project",
+                    "commit_sha": "0123456789abcdef0123456789abcdef01234567",
+                    "relative_path": "results/metrics.json",
+                    "locator_kind": "json_pointer",
+                    "locator_value": "/latency/median",
+                    "content_hash": "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                    "created_by": "executor",
+                },
+            }
+        ],
         "related_operations": ["experiment_observations"],
         "notes": "Artifact locators copy the registered artifact hash; repository locators require one.",
     },
@@ -5115,7 +5407,10 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
         "tool": "rka_execute",
         "category": "workspace",
         "role_tag": "ANY",
-        "summary": "Bootstrap a workspace into the knowledge base.",
+        "summary": (
+            "Scan a folder and ingest it into the knowledge base (write). "
+            "Inspect the result with query `bootstrap_review`."
+        ),
         "signature": (
             "rka_execute(operation='bootstrap_workspace', *, project_id, "
             "folder_path, phase=None, override_tags=None, skip_files=None, "
@@ -5146,14 +5441,18 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
             "workspace_tree",
             "bootstrap_review",
         ],
-        "notes": "Requires operator-configured RKA_HOST_FILE_ROOTS. Sends selected host content to the configured Core server; dry_run still scans and sends previews but does not create records. A server reply cannot nominate unscanned host files.",
+        "notes": "Requires operator-configured RKA_HOST_FILE_ROOTS. Sends selected host content to the configured Core server; dry_run still scans and sends previews but does not create records. A server reply cannot nominate unscanned host files. A file whose content was already ingested into the project is skipped, so a second run over an unchanged folder creates nothing.",
     },
     "scan_workspace": {
         "operation": "scan_workspace",
         "tool": "rka_execute",
         "category": "workspace",
         "role_tag": "ANY",
-        "summary": "Execute a workspace scan (writes scn_... row).",
+        "summary": (
+            "Scan a folder and classify its files. Same call as query "
+            "`workspace_scan`: the manifest is ephemeral and nothing is stored. "
+            "To ingest, use `bootstrap_workspace`."
+        ),
         "signature": (
             "rka_execute(operation='scan_workspace', *, project_id, "
             "folder_path, ignore_patterns=None, max_file_size_mb=50.0, "
@@ -5180,27 +5479,57 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
         "notes": None,
     },
     "resolve_stale": {
-        "operation": "resolve_stale", "tool": "rka_execute", "category": "maintenance", "role_tag": "BRAIN",
+        "operation": "resolve_stale",
+        "tool": "rka_execute",
+        "category": "maintenance",
+        "role_tag": "BRAIN",
         "summary": "Record audited claim/cluster disposition without reviving structural invalidation.",
         "signature": "rka_execute(operation='resolve_stale', *, project_id, entity_id, verdict, resolution, resolved_by, journal_id=None)",
         "required_fields": ["project_id", "entity_id", "verdict", "resolution", "resolved_by"],
         "optional_fields": ["journal_id"],
-        "enums": {"verdict": ["current", "historical", "retired", "superseded", "retracted", "dismissed"], "resolved_by": ["brain", "executor", "pi"]},
-        "examples": [{"description": "Retain an obsolete finding as history.", "call": {
-            "operation": "resolve_stale", "project_id": "prj_01ABC...", "entity_id": "clm_01XYZ...",
-            "verdict": "historical", "resolution": "Reviewed against the replacement experiment.", "resolved_by": "brain"}}],
+        "enums": {
+            "verdict": ["current", "historical", "retired", "superseded", "retracted", "dismissed"],
+            "resolved_by": ["brain", "executor", "pi"],
+        },
+        "examples": [
+            {
+                "description": "Retain an obsolete finding as history.",
+                "call": {
+                    "operation": "resolve_stale",
+                    "project_id": "prj_01ABC...",
+                    "entity_id": "clm_01XYZ...",
+                    "verdict": "historical",
+                    "resolution": "Reviewed against the replacement experiment.",
+                    "resolved_by": "brain",
+                },
+            }
+        ],
         "related_operations": ["flag_stale", "freshness", "pending_maintenance"],
         "notes": "Exact retries are idempotent; a new or changed verdict requires reflagging.",
     },
     "record_directive_dependency": {
-        "operation": "record_directive_dependency", "tool": "rka_execute", "category": "maintenance", "role_tag": "BRAIN",
+        "operation": "record_directive_dependency",
+        "tool": "rka_execute",
+        "category": "maintenance",
+        "role_tag": "BRAIN",
         "summary": "Declare explicit directive lifecycle dependence on a current decision.",
         "signature": "rka_execute(operation='record_directive_dependency', *, project_id, directive_id, decision_id, declared_by, reason)",
-        "required_fields": ["project_id", "directive_id", "decision_id", "declared_by", "reason"], "optional_fields": [],
+        "required_fields": ["project_id", "directive_id", "decision_id", "declared_by", "reason"],
+        "optional_fields": [],
         "enums": {"declared_by": ["brain", "executor", "pi"]},
-        "examples": [{"description": "Declare a scoped standing instruction.", "call": {
-            "operation": "record_directive_dependency", "project_id": "prj_01ABC...", "directive_id": "jrn_01XYZ...",
-            "decision_id": "dec_01XYZ...", "declared_by": "pi", "reason": "Applies only while this decision is in force."}}],
+        "examples": [
+            {
+                "description": "Declare a scoped standing instruction.",
+                "call": {
+                    "operation": "record_directive_dependency",
+                    "project_id": "prj_01ABC...",
+                    "directive_id": "jrn_01XYZ...",
+                    "decision_id": "dec_01XYZ...",
+                    "declared_by": "pi",
+                    "reason": "Applies only while this decision is in force.",
+                },
+            }
+        ],
         "related_operations": ["supersede_decision", "record_note", "pending_maintenance"],
         "notes": "Ordinary references never authorize automatic directive retirement. Declarations are append-only.",
     },
@@ -5219,11 +5548,11 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
         "enums": _e("staleness"),
         "examples": [
             {
-                "description": "Flag a finding as stale.",
+                "description": "Flag a claim as stale.",
                 "call": {
                     "operation": "flag_stale",
                     "project_id": "prj_01ABC...",
-                    "entity_id": "jrn_01XYZ...",
+                    "entity_id": "clm_01XYZ...",
                     "reason": "Superseded by new benchmark.",
                     "staleness": "red",
                 },
@@ -5269,10 +5598,12 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
         "required_fields": ["project_id"],
         "optional_fields": ["id", "manuscript_id", "include_archived"],
         "enums": {},
-        "examples": [{
-            "description": "List project-only planning branches.",
-            "call": {"operation": "planning_branches", "project_id": "prj_01ABC..."},
-        }],
+        "examples": [
+            {
+                "description": "List project-only planning branches.",
+                "call": {"operation": "planning_branches", "project_id": "prj_01ABC..."},
+            }
+        ],
         "related_operations": ["planning_resume", "planning_compare"],
         "notes": "These provisional artifacts never ratify canonical manuscript semantics.",
     },
@@ -5282,16 +5613,16 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
         "category": "manuscript_planning",
         "role_tag": "ANY",
         "summary": "Resume the selected branch at its exact persisted head.",
-        "signature": (
-            "rka_query(operation='planning_resume', *, project_id, manuscript_id=None)"
-        ),
+        "signature": ("rka_query(operation='planning_resume', *, project_id, manuscript_id=None)"),
         "required_fields": ["project_id"],
         "optional_fields": ["manuscript_id"],
         "enums": {},
-        "examples": [{
-            "description": "Resume project-only planning.",
-            "call": {"operation": "planning_resume", "project_id": "prj_01ABC..."},
-        }],
+        "examples": [
+            {
+                "description": "Resume project-only planning.",
+                "call": {"operation": "planning_resume", "project_id": "prj_01ABC..."},
+            }
+        ],
         "related_operations": ["planning_branches"],
         "notes": "Returns null when no selected branch exists for the context.",
     },
@@ -5308,15 +5639,17 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
         "required_fields": ["project_id", "base_branch_id", "other_branch_id"],
         "optional_fields": [],
         "enums": {},
-        "examples": [{
-            "description": "Compare an alternative against the primary framing.",
-            "call": {
-                "operation": "planning_compare",
-                "project_id": "prj_01ABC...",
-                "base_branch_id": "mpb_01BASE...",
-                "other_branch_id": "mpb_01OTHER...",
-            },
-        }],
+        "examples": [
+            {
+                "description": "Compare an alternative against the primary framing.",
+                "call": {
+                    "operation": "planning_compare",
+                    "project_id": "prj_01ABC...",
+                    "base_branch_id": "mpb_01BASE...",
+                    "other_branch_id": "mpb_01OTHER...",
+                },
+            }
+        ],
         "related_operations": ["planning_branches", "transition_planning_branch"],
         "notes": "Comparison never selects or mutates either branch.",
     },
@@ -5326,20 +5659,20 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
         "category": "manuscript_planning",
         "role_tag": "ANY",
         "summary": "Read all immutable versions and bindings for one planning artifact.",
-        "signature": (
-            "rka_query(operation='planning_artifact_versions', *, project_id, id)"
-        ),
+        "signature": ("rka_query(operation='planning_artifact_versions', *, project_id, id)"),
         "required_fields": ["project_id", "id"],
         "optional_fields": [],
         "enums": {},
-        "examples": [{
-            "description": "Inspect recoverable artifact history.",
-            "call": {
-                "operation": "planning_artifact_versions",
-                "project_id": "prj_01ABC...",
-                "id": "pla_01XYZ...",
-            },
-        }],
+        "examples": [
+            {
+                "description": "Inspect recoverable artifact history.",
+                "call": {
+                    "operation": "planning_artifact_versions",
+                    "project_id": "prj_01ABC...",
+                    "id": "pla_01XYZ...",
+                },
+            }
+        ],
         "related_operations": ["append_planning_artifact_version"],
         "notes": None,
     },
@@ -5349,20 +5682,20 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
         "category": "manuscript_planning",
         "role_tag": "ANY",
         "summary": "Read deterministic seed-to-contribution guidance and quick-reader slots.",
-        "signature": (
-            "rka_query(operation='planning_argument_workflow', *, project_id, id)"
-        ),
+        "signature": ("rka_query(operation='planning_argument_workflow', *, project_id, id)"),
         "required_fields": ["project_id", "id"],
         "optional_fields": [],
         "enums": {},
-        "examples": [{
-            "description": "Inspect stage blockers and the next useful decision.",
-            "call": {
-                "operation": "planning_argument_workflow",
-                "project_id": "prj_01ABC...",
-                "id": "mpb_01XYZ...",
-            },
-        }],
+        "examples": [
+            {
+                "description": "Inspect stage blockers and the next useful decision.",
+                "call": {
+                    "operation": "planning_argument_workflow",
+                    "project_id": "prj_01ABC...",
+                    "id": "mpb_01XYZ...",
+                },
+            }
+        ],
         "related_operations": [
             "planning_branches",
             "append_planning_artifact_version",
@@ -5375,20 +5708,20 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
         "category": "manuscript_planning",
         "role_tag": "ANY",
         "summary": "Read append-only RQ and contribution promotion lineage.",
-        "signature": (
-            "rka_query(operation='planning_promotions', *, project_id, id)"
-        ),
+        "signature": ("rka_query(operation='planning_promotions', *, project_id, id)"),
         "required_fields": ["project_id", "id"],
         "optional_fields": [],
         "enums": {},
-        "examples": [{
-            "description": "Audit all promotion actions for one branch.",
-            "call": {
-                "operation": "planning_promotions",
-                "project_id": "prj_01ABC...",
-                "id": "mpb_01XYZ...",
-            },
-        }],
+        "examples": [
+            {
+                "description": "Audit all promotion actions for one branch.",
+                "call": {
+                    "operation": "planning_promotions",
+                    "project_id": "prj_01ABC...",
+                    "id": "mpb_01XYZ...",
+                },
+            }
+        ],
         "related_operations": [
             "promote_planning_rq",
             "prepare_planning_contribution",
@@ -5402,20 +5735,20 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
         "category": "manuscript_planning",
         "role_tag": "ANY",
         "summary": "Resolve exact claim, experiment, observation, and locator readiness.",
-        "signature": (
-            "rka_query(operation='planning_evaluation_workflow', *, project_id, id)"
-        ),
+        "signature": ("rka_query(operation='planning_evaluation_workflow', *, project_id, id)"),
         "required_fields": ["project_id", "id"],
         "optional_fields": [],
         "enums": {},
-        "examples": [{
-            "description": "Inspect categorical evidence readiness and adverse outcomes.",
-            "call": {
-                "operation": "planning_evaluation_workflow",
-                "project_id": "prj_01ABC...",
-                "id": "mpb_01XYZ...",
-            },
-        }],
+        "examples": [
+            {
+                "description": "Inspect categorical evidence readiness and adverse outcomes.",
+                "call": {
+                    "operation": "planning_evaluation_workflow",
+                    "project_id": "prj_01ABC...",
+                    "id": "mpb_01XYZ...",
+                },
+            }
+        ],
         "related_operations": [
             "planning_evaluation_events",
             "create_planning_evaluation_mission",
@@ -5429,20 +5762,20 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
         "category": "manuscript_planning",
         "role_tag": "ANY",
         "summary": "Read immutable evaluation mission and result-unit action lineage.",
-        "signature": (
-            "rka_query(operation='planning_evaluation_events', *, project_id, id)"
-        ),
+        "signature": ("rka_query(operation='planning_evaluation_events', *, project_id, id)"),
         "required_fields": ["project_id", "id"],
         "optional_fields": [],
         "enums": {},
-        "examples": [{
-            "description": "Audit all canonical evaluation actions for one branch.",
-            "call": {
-                "operation": "planning_evaluation_events",
-                "project_id": "prj_01ABC...",
-                "id": "mpb_01XYZ...",
-            },
-        }],
+        "examples": [
+            {
+                "description": "Audit all canonical evaluation actions for one branch.",
+                "call": {
+                    "operation": "planning_evaluation_events",
+                    "project_id": "prj_01ABC...",
+                    "id": "mpb_01XYZ...",
+                },
+            }
+        ],
         "related_operations": ["planning_evaluation_workflow"],
         "notes": "The ledger is append-only and pins exact planning versions.",
     },
@@ -5459,17 +5792,19 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
         "required_fields": ["project_id", "name", "purpose", "created_by", "reason"],
         "optional_fields": ["manuscript_id", "parent_branch_id"],
         "enums": _e("planning_actor"),
-        "examples": [{
-            "description": "Fork a framing alternative.",
-            "call": {
-                "operation": "create_planning_branch",
-                "project_id": "prj_01ABC...",
-                "name": "mechanism-first",
-                "purpose": "Explore a mechanism-first paper framing.",
-                "created_by": "pi",
-                "reason": "Keep the alternative recoverable.",
-            },
-        }],
+        "examples": [
+            {
+                "description": "Fork a framing alternative.",
+                "call": {
+                    "operation": "create_planning_branch",
+                    "project_id": "prj_01ABC...",
+                    "name": "mechanism-first",
+                    "purpose": "Explore a mechanism-first paper framing.",
+                    "created_by": "pi",
+                    "reason": "Keep the alternative recoverable.",
+                },
+            }
+        ],
         "related_operations": ["planning_branches", "append_planning_artifact_version"],
         "notes": "The first branch in a context becomes selected; later branches start active.",
     },
@@ -5484,22 +5819,29 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
             "expected_revision, target_state, actor, reason)"
         ),
         "required_fields": [
-            "project_id", "id", "expected_revision", "target_state", "actor", "reason"
+            "project_id",
+            "id",
+            "expected_revision",
+            "target_state",
+            "actor",
+            "reason",
         ],
         "optional_fields": [],
         "enums": _e("planning_branch_state", "planning_actor"),
-        "examples": [{
-            "description": "Select a reviewed alternative.",
-            "call": {
-                "operation": "transition_planning_branch",
-                "project_id": "prj_01ABC...",
-                "id": "mpb_01XYZ...",
-                "expected_revision": 4,
-                "target_state": "selected",
-                "actor": "pi",
-                "reason": "This branch has the clearest argument.",
-            },
-        }],
+        "examples": [
+            {
+                "description": "Select a reviewed alternative.",
+                "call": {
+                    "operation": "transition_planning_branch",
+                    "project_id": "prj_01ABC...",
+                    "id": "mpb_01XYZ...",
+                    "expected_revision": 4,
+                    "target_state": "selected",
+                    "actor": "pi",
+                    "reason": "This branch has the clearest argument.",
+                },
+            }
+        ],
         "related_operations": ["planning_compare", "planning_resume"],
         "notes": "Select a replacement before archiving the currently selected branch.",
     },
@@ -5515,35 +5857,56 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
             "origin, created_by, reason, ...)"
         ),
         "required_fields": [
-            "project_id", "id", "expected_branch_revision", "local_key", "stage_type",
-            "summary", "payload", "origin", "created_by", "reason",
+            "project_id",
+            "id",
+            "expected_branch_revision",
+            "local_key",
+            "stage_type",
+            "summary",
+            "payload",
+            "origin",
+            "created_by",
+            "reason",
         ],
         "optional_fields": [
-            "expected_previous_version", "lifecycle", "provider", "model",
-            "context_hash", "unresolved_items", "readiness_state",
-            "readiness_missing", "readiness_notes", "promotion_target_type",
-            "promotion_target_id", "evidence_bindings",
+            "expected_previous_version",
+            "lifecycle",
+            "provider",
+            "model",
+            "context_hash",
+            "unresolved_items",
+            "readiness_state",
+            "readiness_missing",
+            "readiness_notes",
+            "promotion_target_type",
+            "promotion_target_id",
+            "evidence_bindings",
         ],
         "enums": _e(
-            "planning_stage", "planning_lifecycle", "planning_origin",
-            "planning_readiness", "planning_actor",
+            "planning_stage",
+            "planning_lifecycle",
+            "planning_origin",
+            "planning_readiness",
+            "planning_actor",
         ),
-        "examples": [{
-            "description": "Record the one-sentence insight with no evidence laundering.",
-            "call": {
-                "operation": "append_planning_artifact_version",
-                "project_id": "prj_01ABC...",
-                "id": "mpb_01XYZ...",
-                "expected_branch_revision": 1,
-                "local_key": "core-insight",
-                "stage_type": "seed",
-                "summary": "A composable timing primitive changes the security trade-off.",
-                "payload": {"insight": "Treat timing as a composable security primitive."},
-                "origin": "user",
-                "created_by": "pi",
-                "reason": "Preserve the initial insight before expansion.",
-            },
-        }],
+        "examples": [
+            {
+                "description": "Record the one-sentence insight with no evidence laundering.",
+                "call": {
+                    "operation": "append_planning_artifact_version",
+                    "project_id": "prj_01ABC...",
+                    "id": "mpb_01XYZ...",
+                    "expected_branch_revision": 1,
+                    "local_key": "core-insight",
+                    "stage_type": "seed",
+                    "summary": "A composable timing primitive changes the security trade-off.",
+                    "payload": {"insight": "Treat timing as a composable security primitive."},
+                    "origin": "user",
+                    "created_by": "pi",
+                    "reason": "Preserve the initial insight before expansion.",
+                },
+            }
+        ],
         "related_operations": ["planning_artifact_versions", "planning_compare"],
         "notes": (
             "origin='ai_suggested' additionally requires provider, model, and context_hash. "
@@ -5562,25 +5925,33 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
             "candidate_key, phase, reason, confirmed_by='pi')"
         ),
         "required_fields": [
-            "project_id", "id", "expected_branch_revision", "artifact_id",
-            "expected_artifact_version", "candidate_key", "phase", "reason",
+            "project_id",
+            "id",
+            "expected_branch_revision",
+            "artifact_id",
+            "expected_artifact_version",
+            "candidate_key",
+            "phase",
+            "reason",
         ],
         "optional_fields": ["confirmed_by"],
         "enums": {},
-        "examples": [{
-            "description": "Ratify the selected research question as a decision.",
-            "call": {
-                "operation": "promote_planning_rq",
-                "project_id": "prj_01ABC...",
-                "id": "mpb_01XYZ...",
-                "expected_branch_revision": 7,
-                "artifact_id": "pla_01RQ...",
-                "expected_artifact_version": 2,
-                "candidate_key": "rq-main",
-                "phase": "paper_framing",
-                "reason": "PI selected this bounded question.",
-            },
-        }],
+        "examples": [
+            {
+                "description": "Ratify the selected research question as a decision.",
+                "call": {
+                    "operation": "promote_planning_rq",
+                    "project_id": "prj_01ABC...",
+                    "id": "mpb_01XYZ...",
+                    "expected_branch_revision": 7,
+                    "artifact_id": "pla_01RQ...",
+                    "expected_artifact_version": 2,
+                    "candidate_key": "rq-main",
+                    "phase": "paper_framing",
+                    "reason": "PI selected this bounded question.",
+                },
+            }
+        ],
         "related_operations": ["planning_argument_workflow", "planning_promotions"],
         "notes": "Promotion is explicit, revision guarded, and rejects duplicate actions.",
     },
@@ -5596,27 +5967,35 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
             "candidate_key, manuscript_id, expected_manuscript_revision, reason, ...)"
         ),
         "required_fields": [
-            "project_id", "id", "expected_branch_revision", "artifact_id",
-            "expected_artifact_version", "candidate_key", "manuscript_id",
-            "expected_manuscript_revision", "reason",
+            "project_id",
+            "id",
+            "expected_branch_revision",
+            "artifact_id",
+            "expected_artifact_version",
+            "candidate_key",
+            "manuscript_id",
+            "expected_manuscript_revision",
+            "reason",
         ],
         "optional_fields": ["claim_local_key", "actor"],
         "enums": {},
-        "examples": [{
-            "description": "Prepare the exact candidate wording for review without applying it.",
-            "call": {
-                "operation": "prepare_planning_contribution",
-                "project_id": "prj_01ABC...",
-                "id": "mpb_01XYZ...",
-                "expected_branch_revision": 7,
-                "artifact_id": "pla_01RQ...",
-                "expected_artifact_version": 2,
-                "candidate_key": "contribution-main",
-                "manuscript_id": "man_01ABC...",
-                "expected_manuscript_revision": 3,
-                "reason": "Prepare exact wording for human review.",
-            },
-        }],
+        "examples": [
+            {
+                "description": "Prepare the exact candidate wording for review without applying it.",
+                "call": {
+                    "operation": "prepare_planning_contribution",
+                    "project_id": "prj_01ABC...",
+                    "id": "mpb_01XYZ...",
+                    "expected_branch_revision": 7,
+                    "artifact_id": "pla_01RQ...",
+                    "expected_artifact_version": 2,
+                    "candidate_key": "contribution-main",
+                    "manuscript_id": "man_01ABC...",
+                    "expected_manuscript_revision": 3,
+                    "reason": "Prepare exact wording for human review.",
+                },
+            }
+        ],
         "related_operations": [
             "semantic_patch_proposals",
             "apply_semantic_patch_proposal",
@@ -5637,31 +6016,41 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
             "proposal_id, decision_id, reason, confirmed_by='pi')"
         ),
         "required_fields": [
-            "project_id", "id", "expected_branch_revision", "artifact_id",
-            "expected_artifact_version", "candidate_key", "manuscript_id",
-            "claim_ref", "expected_manuscript_revision", "proposal_id",
-            "decision_id", "reason",
+            "project_id",
+            "id",
+            "expected_branch_revision",
+            "artifact_id",
+            "expected_artifact_version",
+            "candidate_key",
+            "manuscript_id",
+            "claim_ref",
+            "expected_manuscript_revision",
+            "proposal_id",
+            "decision_id",
+            "reason",
         ],
         "optional_fields": ["confirmed_by"],
         "enums": {},
-        "examples": [{
-            "description": "Bind the applied wording to an existing PI decision.",
-            "call": {
-                "operation": "ratify_planning_contribution",
-                "project_id": "prj_01ABC...",
-                "id": "mpb_01XYZ...",
-                "expected_branch_revision": 7,
-                "artifact_id": "pla_01RQ...",
-                "expected_artifact_version": 2,
-                "candidate_key": "contribution-main",
-                "manuscript_id": "man_01ABC...",
-                "claim_ref": "main-contribution",
-                "expected_manuscript_revision": 4,
-                "proposal_id": "spp_01ABC...",
-                "decision_id": "dec_01ABC...",
-                "reason": "PI ratified the exact applied wording.",
-            },
-        }],
+        "examples": [
+            {
+                "description": "Bind the applied wording to an existing PI decision.",
+                "call": {
+                    "operation": "ratify_planning_contribution",
+                    "project_id": "prj_01ABC...",
+                    "id": "mpb_01XYZ...",
+                    "expected_branch_revision": 7,
+                    "artifact_id": "pla_01RQ...",
+                    "expected_artifact_version": 2,
+                    "candidate_key": "contribution-main",
+                    "manuscript_id": "man_01ABC...",
+                    "claim_ref": "main-contribution",
+                    "expected_manuscript_revision": 4,
+                    "proposal_id": "spp_01ABC...",
+                    "decision_id": "dec_01ABC...",
+                    "reason": "PI ratified the exact applied wording.",
+                },
+            }
+        ],
         "related_operations": [
             "planning_promotions",
             "ratify_manuscript_claim",
@@ -5680,25 +6069,33 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
             "commitment_key, requirement_key, reason, ...)"
         ),
         "required_fields": [
-            "project_id", "id", "expected_branch_revision", "artifact_id",
-            "expected_artifact_version", "commitment_key", "requirement_key", "reason",
+            "project_id",
+            "id",
+            "expected_branch_revision",
+            "artifact_id",
+            "expected_artifact_version",
+            "commitment_key",
+            "requirement_key",
+            "reason",
         ],
         "optional_fields": ["phase", "motivated_by_decision", "actor"],
         "enums": {},
-        "examples": [{
-            "description": "Turn an unresolved primary-effect slot into executable work.",
-            "call": {
-                "operation": "create_planning_evaluation_mission",
-                "project_id": "prj_01ABC...",
-                "id": "mpb_01XYZ...",
-                "expected_branch_revision": 8,
-                "artifact_id": "pla_01EVAL...",
-                "expected_artifact_version": 2,
-                "commitment_key": "claim-primary-evaluation",
-                "requirement_key": "primary-effect",
-                "reason": "Collect the exact missing evidence.",
-            },
-        }],
+        "examples": [
+            {
+                "description": "Turn an unresolved primary-effect slot into executable work.",
+                "call": {
+                    "operation": "create_planning_evaluation_mission",
+                    "project_id": "prj_01ABC...",
+                    "id": "mpb_01XYZ...",
+                    "expected_branch_revision": 8,
+                    "artifact_id": "pla_01EVAL...",
+                    "expected_artifact_version": 2,
+                    "commitment_key": "claim-primary-evaluation",
+                    "requirement_key": "primary-effect",
+                    "reason": "Collect the exact missing evidence.",
+                },
+            }
+        ],
         "related_operations": ["planning_evaluation_workflow", "mission"],
         "notes": "Creation is idempotent for one artifact version and requirement.",
     },
@@ -5715,32 +6112,43 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
             "result_unit_local_key, location, title, artifact_ref, reason, ...)"
         ),
         "required_fields": [
-            "project_id", "id", "expected_branch_revision", "artifact_id",
-            "expected_artifact_version", "commitment_key", "manuscript_id",
-            "expected_manuscript_revision", "result_unit_local_key", "location",
-            "title", "artifact_ref", "reason",
+            "project_id",
+            "id",
+            "expected_branch_revision",
+            "artifact_id",
+            "expected_artifact_version",
+            "commitment_key",
+            "manuscript_id",
+            "expected_manuscript_revision",
+            "result_unit_local_key",
+            "location",
+            "title",
+            "artifact_ref",
+            "reason",
         ],
         "optional_fields": ["actor"],
         "enums": {},
-        "examples": [{
-            "description": "Prepare a result unit from exact located observations.",
-            "call": {
-                "operation": "prepare_planning_evaluation_result",
-                "project_id": "prj_01ABC...",
-                "id": "mpb_01XYZ...",
-                "expected_branch_revision": 9,
-                "artifact_id": "pla_01EVAL...",
-                "expected_artifact_version": 3,
-                "commitment_key": "claim-primary-evaluation",
-                "manuscript_id": "man_01ABC...",
-                "expected_manuscript_revision": 5,
-                "result_unit_local_key": "result-primary-effect",
-                "location": "sections/results.tex#primary-effect",
-                "title": "Primary effect",
-                "artifact_ref": "art_01RESULT...",
-                "reason": "Prepare the exact bounded result for review.",
-            },
-        }],
+        "examples": [
+            {
+                "description": "Prepare a result unit from exact located observations.",
+                "call": {
+                    "operation": "prepare_planning_evaluation_result",
+                    "project_id": "prj_01ABC...",
+                    "id": "mpb_01XYZ...",
+                    "expected_branch_revision": 9,
+                    "artifact_id": "pla_01EVAL...",
+                    "expected_artifact_version": 3,
+                    "commitment_key": "claim-primary-evaluation",
+                    "manuscript_id": "man_01ABC...",
+                    "expected_manuscript_revision": 5,
+                    "result_unit_local_key": "result-primary-effect",
+                    "location": "sections/results.tex#primary-effect",
+                    "title": "Primary effect",
+                    "artifact_ref": "art_01RESULT...",
+                    "reason": "Prepare the exact bounded result for review.",
+                },
+            }
+        ],
         "related_operations": [
             "planning_evaluation_workflow",
             "semantic_patch_proposals",
@@ -5759,36 +6167,51 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
             "project_id, id, expected_revision, action, reason, ...)"
         ),
         "required_fields": [
-            "project_id", "id", "expected_revision", "action", "reason",
-            "origin", "provider", "model", "boundary", "context_manifest_id",
+            "project_id",
+            "id",
+            "expected_revision",
+            "action",
+            "reason",
+            "origin",
+            "provider",
+            "model",
+            "boundary",
+            "context_manifest_id",
         ],
         "optional_fields": [
-            "unit_key", "patch", "children", "descendant_keys", "ordered_unit_keys",
+            "unit_key",
+            "patch",
+            "children",
+            "descendant_keys",
+            "ordered_unit_keys",
         ],
         "enums": {
             "action": list(_ENUMS["outline_action"]),
             "origin": list(_ENUMS["semantic_patch_ai_origin"]),
             "boundary": list(_ENUMS["semantic_patch_ai_boundary"]),
         },
-        "examples": [{
-            "description": "Prepare a complete-set reorder for semantic review.",
-            "call": {
-                "operation": "prepare_manuscript_outline_proposal",
-                "project_id": "prj_01ABC...",
-                "id": "man_01XYZ...",
-                "expected_revision": 6,
-                "action": "reorder",
-                "reason": "Lead with the mechanism for this audience.",
-                "origin": "host_agent",
-                "provider": "openai",
-                "model": "gpt-5.6",
-                "boundary": "host_conversation",
-                "context_manifest_id": "pcm_01ABC...",
-                "ordered_unit_keys": ["METHOD", "INTRO", "RESULT"],
-            },
-        }],
+        "examples": [
+            {
+                "description": "Prepare a complete-set reorder for semantic review.",
+                "call": {
+                    "operation": "prepare_manuscript_outline_proposal",
+                    "project_id": "prj_01ABC...",
+                    "id": "man_01XYZ...",
+                    "expected_revision": 6,
+                    "action": "reorder",
+                    "reason": "Lead with the mechanism for this audience.",
+                    "origin": "host_agent",
+                    "provider": "openai",
+                    "model": "gpt-5.6",
+                    "boundary": "host_conversation",
+                    "context_manifest_id": "pcm_01ABC...",
+                    "ordered_unit_keys": ["METHOD", "INTRO", "RESULT"],
+                },
+            }
+        ],
         "related_operations": [
-            "manuscript_outline", "semantic_patch_proposals",
+            "manuscript_outline",
+            "semantic_patch_proposals",
             "apply_semantic_patch_proposal",
         ],
         "notes": (
@@ -5810,16 +6233,19 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
         "required_fields": ["project_id"],
         "optional_fields": ["id", "status", "limit"],
         "enums": {"status": list(_ENUMS["semantic_patch_status"])},
-        "examples": [{
-            "description": "List proposals waiting for review.",
-            "call": {
-                "operation": "semantic_patch_proposals",
-                "project_id": "prj_01ABC...",
-                "status": "proposed",
-            },
-        }],
+        "examples": [
+            {
+                "description": "List proposals waiting for review.",
+                "call": {
+                    "operation": "semantic_patch_proposals",
+                    "project_id": "prj_01ABC...",
+                    "status": "proposed",
+                },
+            }
+        ],
         "related_operations": [
-            "create_semantic_patch_proposal", "apply_semantic_patch_proposal",
+            "create_semantic_patch_proposal",
+            "apply_semantic_patch_proposal",
             "reject_semantic_patch_proposal",
         ],
         "notes": "A proposed record has not mutated planning or manuscript state.",
@@ -5834,10 +6260,12 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
         "required_fields": ["project_id"],
         "optional_fields": [],
         "enums": {},
-        "examples": [{
-            "description": "Load the schema before generating a host-agent draft.",
-            "call": {"operation": "semantic_patch_schema", "project_id": "prj_01ABC..."},
-        }],
+        "examples": [
+            {
+                "description": "Load the schema before generating a host-agent draft.",
+                "call": {"operation": "semantic_patch_schema", "project_id": "prj_01ABC..."},
+            }
+        ],
         "related_operations": ["prepare_semantic_patch_context"],
         "notes": None,
     },
@@ -5853,26 +6281,32 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
         ),
         "required_fields": ["origin", "provider", "model", "boundary", "project_id"],
         "optional_fields": [
-            "selected_context", "include_source_closure", "targets", "constraints",
-            "omissions", "truncation_notes",
+            "selected_context",
+            "include_source_closure",
+            "targets",
+            "constraints",
+            "omissions",
+            "truncation_notes",
         ],
         "enums": {
             "origin": list(_ENUMS["semantic_patch_ai_origin"]),
             "boundary": list(_ENUMS["semantic_patch_ai_boundary"]),
         },
-        "examples": [{
-            "description": "Prepare selected RKA context for the current host conversation.",
-            "call": {
-                "operation": "prepare_semantic_patch_context",
-                "project_id": "prj_01ABC...",
-                "origin": "host_agent",
-                "provider": "chatgpt",
-                "model": "host-model",
-                "boundary": "host_conversation",
-                "selected_context": [{"entity_id": "clm_01XYZ...", "role": "support"}],
-                "targets": [{"target_type": "manuscript", "target_id": "man_01ABC..."}],
-            },
-        }],
+        "examples": [
+            {
+                "description": "Prepare selected RKA context for the current host conversation.",
+                "call": {
+                    "operation": "prepare_semantic_patch_context",
+                    "project_id": "prj_01ABC...",
+                    "origin": "host_agent",
+                    "provider": "chatgpt",
+                    "model": "host-model",
+                    "boundary": "host_conversation",
+                    "selected_context": [{"entity_id": "clm_01XYZ...", "role": "support"}],
+                    "targets": [{"target_type": "manuscript", "target_id": "man_01ABC..."}],
+                },
+            }
+        ],
         "related_operations": ["semantic_patch_schema", "create_semantic_patch_proposal"],
         "notes": (
             "Call this before generation and disclose every mutable target and referenced "
@@ -5890,8 +6324,16 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
             "origin, intent, reason, created_by, operations, ...)"
         ),
         "required_fields": [
-            "origin", "intent", "reason", "created_by", "operations", "project_id",
-            "provider", "model", "boundary", "context_manifest_id",
+            "origin",
+            "intent",
+            "reason",
+            "created_by",
+            "operations",
+            "project_id",
+            "provider",
+            "model",
+            "boundary",
+            "context_manifest_id",
         ],
         "optional_fields": [
             "supersedes_proposal_id",
@@ -5901,27 +6343,31 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
             "created_by": list(_ENUMS["semantic_patch_actor"]),
             "boundary": list(_ENUMS["semantic_patch_ai_boundary"]),
         },
-        "examples": [{
-            "description": "Propose a metadata change for review.",
-            "call": {
-                "operation": "create_semantic_patch_proposal",
-                "project_id": "prj_01ABC...",
-                "origin": "host_agent",
-                "intent": "Clarify the title.",
-                "reason": "Improve quick-reader comprehension.",
-                "created_by": "executor",
-                "provider": "openai",
-                "model": "gpt-5.6",
-                "boundary": "host_conversation",
-                "context_manifest_id": "pcm_01ABC...",
-                "operations": [{
-                    "operation": "manuscript_metadata_update",
-                    "manuscript_id": "man_01XYZ...",
-                    "expected_revision": 3,
-                    "title": "A clearer title",
-                }],
-            },
-        }],
+        "examples": [
+            {
+                "description": "Propose a metadata change for review.",
+                "call": {
+                    "operation": "create_semantic_patch_proposal",
+                    "project_id": "prj_01ABC...",
+                    "origin": "host_agent",
+                    "intent": "Clarify the title.",
+                    "reason": "Improve quick-reader comprehension.",
+                    "created_by": "executor",
+                    "provider": "openai",
+                    "model": "gpt-5.6",
+                    "boundary": "host_conversation",
+                    "context_manifest_id": "pcm_01ABC...",
+                    "operations": [
+                        {
+                            "operation": "manuscript_metadata_update",
+                            "manuscript_id": "man_01XYZ...",
+                            "expected_revision": 3,
+                            "title": "A clearer title",
+                        }
+                    ],
+                },
+            }
+        ],
         "related_operations": ["semantic_patch_proposals", "apply_semantic_patch_proposal"],
         "notes": (
             "No target is mutated until a separate explicit apply. Typed MCP callers "
@@ -5941,17 +6387,19 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
         "required_fields": ["expected_revision", "actor", "reason", "project_id", "id"],
         "optional_fields": [],
         "enums": {"actor": list(_ENUMS["semantic_patch_actor"])},
-        "examples": [{
-            "description": "Apply after reviewing the semantic diff and warnings.",
-            "call": {
-                "operation": "apply_semantic_patch_proposal",
-                "project_id": "prj_01ABC...",
-                "id": "spp_01XYZ...",
-                "expected_revision": 1,
-                "actor": "pi",
-                "reason": "Approved after preview.",
-            },
-        }],
+        "examples": [
+            {
+                "description": "Apply after reviewing the semantic diff and warnings.",
+                "call": {
+                    "operation": "apply_semantic_patch_proposal",
+                    "project_id": "prj_01ABC...",
+                    "id": "spp_01XYZ...",
+                    "expected_revision": 1,
+                    "actor": "pi",
+                    "reason": "Approved after preview.",
+                },
+            }
+        ],
         "related_operations": ["semantic_patch_proposals"],
         "notes": "A stale base becomes a preserved conflict; no target is partially changed.",
     },
@@ -5968,17 +6416,19 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
         "required_fields": ["expected_revision", "actor", "reason", "project_id", "id"],
         "optional_fields": [],
         "enums": {"actor": list(_ENUMS["semantic_patch_actor"])},
-        "examples": [{
-            "description": "Reject while preserving the audit record.",
-            "call": {
-                "operation": "reject_semantic_patch_proposal",
-                "project_id": "prj_01ABC...",
-                "id": "spp_01XYZ...",
-                "expected_revision": 1,
-                "actor": "pi",
-                "reason": "The framing is not suitable.",
-            },
-        }],
+        "examples": [
+            {
+                "description": "Reject while preserving the audit record.",
+                "call": {
+                    "operation": "reject_semantic_patch_proposal",
+                    "project_id": "prj_01ABC...",
+                    "id": "spp_01XYZ...",
+                    "expected_revision": 1,
+                    "actor": "pi",
+                    "reason": "The framing is not suitable.",
+                },
+            }
+        ],
         "related_operations": ["semantic_patch_proposals"],
         "notes": None,
     },
@@ -5994,19 +6444,26 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
         ),
         "required_fields": ["instruction", "created_by", "project_id"],
         "optional_fields": [
-            "selected_context", "targets", "include_source_closure", "constraints",
-            "omissions", "truncation_notes", "model",
+            "selected_context",
+            "targets",
+            "include_source_closure",
+            "constraints",
+            "omissions",
+            "truncation_notes",
+            "model",
         ],
         "enums": {"created_by": list(_ENUMS["semantic_patch_actor"])},
-        "examples": [{
-            "description": "Ask a local model for a proposal, not a direct edit.",
-            "call": {
-                "operation": "generate_lm_studio_semantic_patch",
-                "project_id": "prj_01ABC...",
-                "instruction": "Suggest a clearer one-paragraph spine.",
-                "created_by": "pi",
-            },
-        }],
+        "examples": [
+            {
+                "description": "Ask a local model for a proposal, not a direct edit.",
+                "call": {
+                    "operation": "generate_lm_studio_semantic_patch",
+                    "project_id": "prj_01ABC...",
+                    "instruction": "Suggest a clearer one-paragraph spine.",
+                    "created_by": "pi",
+                },
+            }
+        ],
         "related_operations": ["semantic_patch_proposals"],
         "notes": (
             "The endpoint must be loopback or Docker's exact host gateway; "
@@ -6121,6 +6578,157 @@ def list_operations_grouped() -> dict[str, list[dict[str, Any]]]:
 
 
 # ---------------------------------------------------------------------------
+# Result format (#183)
+# ---------------------------------------------------------------------------
+# How a SUCCESSFUL result of each Core operation is to be parsed. A failure
+# is always an MCP tool error (isError=true) whose text is a JSON object or an
+# "API error <status>: ..." line, whatever the operation. "json" results parse
+# with json.loads into an object or an array. "text" results are Markdown
+# prose for reading, not for parsing. tests/test_mcp/test_result_formats.py
+# checks these against live calls; add a new operation to exactly one set.
+JSON_RESULT_OPERATIONS: frozenset[str] = frozenset(
+    {
+        "add_evidence_locator",
+        "add_interpretation_hint",
+        "admit_source_interpretation",
+        "append_experiment_plan",
+        "calibration_metrics",
+        "capabilities",
+        "changes_since",
+        "claim_scope",
+        "claim_verification_pack",
+        "correct_note_attribution",
+        "create_experiment",
+        "create_experiment_run",
+        "create_interpretation_candidate",
+        "entity",
+        "execution_audits",
+        "experiment_observations",
+        "experiment_runs",
+        "experiments",
+        "health",
+        "hook_add",
+        "hook_delete",
+        "hook_disable",
+        "hook_enable",
+        "hook_executions",
+        "hooks",
+        "interpretation_candidates",
+        "link_literature_to_zotero",
+        "mission",
+        "note_attribution_history",
+        "note_write_receipt",
+        "portfolio_overview",
+        "present_decision",
+        "record_directive_dependency",
+        "record_execution_audit",
+        "record_experiment_observation",
+        "record_outcome",
+        "record_pi_selection",
+        "register_source",
+        "resolve_entities",
+        "resolve_stale",
+        "set_claim_scope",
+        "sources",
+        "submit_report",
+        "supersede_decision",
+        "transition_experiment",
+        "transition_experiment_run",
+        "triage_interpretation_candidate",
+        "report",
+    }
+)
+
+TEXT_RESULT_OPERATIONS: frozenset[str] = frozenset(
+    {
+        "advance_rq",
+        "assign_claims_to_cluster",
+        "batch_import",
+        "belief_as_of",
+        "bootstrap_review",
+        "bootstrap_workspace",
+        "bulk_update",
+        "changelog",
+        "checkpoints",
+        "claims",
+        "clusters",
+        "collect_report_context",
+        "context",
+        "contradictions",
+        "create_cluster",
+        "create_gate",
+        "create_mission",
+        "create_project",
+        "decision_tree",
+        "ego_graph",
+        "enrich_doi",
+        "evaluate_gate",
+        "eviction_sweep",
+        "evidence",
+        "extract_claims",
+        "flag_stale",
+        "freshness",
+        "graph",
+        "graph_mermaid",
+        "graph_stats",
+        "import_bibtex",
+        "ingest_document",
+        "integrity",
+        "journal",
+        "link_supersession",
+        "list_projects",
+        "literature",
+        "merge_clusters",
+        "mission_guard",
+        "multi_hop",
+        "orphan_supersedes",
+        "pending_maintenance",
+        "provenance",
+        "record_decision",
+        "record_literature",
+        "record_note",
+        "research_map",
+        "resolve_checkpoint",
+        "resolve_contradiction",
+        "review_claims",
+        "review_cluster",
+        "review_queue",
+        "scan_workspace",
+        "search",
+        "search_arxiv",
+        "search_semantic_scholar",
+        "split_cluster",
+        "staleness_impact",
+        "status",
+        "submit_checkpoint",
+        "update_decision",
+        "update_literature",
+        "update_mission",
+        "update_mission_status",
+        "update_note",
+        "update_status",
+        "workspace_scan",
+        "workspace_tree",
+        "process_paper",
+    }
+)
+
+
+def operation_result_format(operation: str) -> str:
+    """json, text, or unspecified for operations Core does not own."""
+    if operation in JSON_RESULT_OPERATIONS:
+        return "json"
+    if operation in TEXT_RESULT_OPERATIONS:
+        return "text"
+    return "unspecified"
+
+
+for _name, _entry in OPERATIONS_SCHEMA.items():
+    _entry["result_format"] = operation_result_format(_name)
+del _name, _entry
+
+
+# ---------------------------------------------------------------------------
 # Maturity — which operations belong in an agent's default choice space
 # ---------------------------------------------------------------------------
 # Measured 2026-08-23 against a five-month-old production store holding 5178
@@ -6130,30 +6738,36 @@ def list_operations_grouped() -> dict[str, list[dict[str, Any]]]:
 # Derived from category (plus a few named operations) rather than stamped on
 # all entries, so the rule stays auditable and one edit re-classifies a
 # subsystem once it starts carrying data.
-PREVIEW_CATEGORIES: frozenset[str] = frozenset({
-    "manuscript",           # 3 manuscripts, 0 units / 0 claims / 0 bindings
-    "manuscript_planning",  # 0 branches
-    "experiments",          # 0 experiments
-    "semantic_patches",     # 0 proposals
-    "hooks",                # 0 hooks
-})
+PREVIEW_CATEGORIES: frozenset[str] = frozenset(
+    {
+        "manuscript",  # 3 manuscripts, 0 units / 0 claims / 0 bindings
+        "manuscript_planning",  # 0 branches
+        "experiments",  # 0 experiments
+        "semantic_patches",  # 0 proposals
+        "hooks",  # 0 hooks
+    }
+)
 
 # Preview operations inside an otherwise-stable category.
-PREVIEW_OPERATIONS: frozenset[str] = frozenset({
-    # interpretation-candidate pipeline: 0 candidates in production
-    "interpretation_candidates",
-    "create_interpretation_candidate",
-    "triage_interpretation_candidate",
-    "add_interpretation_hint",
-    # claim-scope contracts: 0 scope versions in production
-    "claim_scope",
-    "set_claim_scope",
-    # new in this release; usage-readiness applies until it has been used
-    "portfolio_overview",
-    "claim_verification_pack",
-    # v2.4.0 removed the LLM path; this is a stub until it is re-wired
-    "generate_summary",
-})
+PREVIEW_OPERATIONS: frozenset[str] = frozenset(
+    {
+        # interpretation-candidate pipeline: 0 candidates in production
+        "interpretation_candidates",
+        "create_interpretation_candidate",
+        "triage_interpretation_candidate",
+        "add_interpretation_hint",
+        # claim-scope contracts: 0 scope versions in production
+        "claim_scope",
+        "set_claim_scope",
+        # new in this release; usage-readiness applies until it has been used
+        "portfolio_overview",
+        "claim_verification_pack",
+        "search_semantic_scholar",
+        "search_arxiv",
+        # v2.4.0 removed the LLM path; this is a stub until it is re-wired
+        "generate_summary",
+    }
+)
 
 
 # Explicit operation deprecations are a public compatibility signal, not a
@@ -6167,11 +6781,13 @@ PREVIEW_OPERATIONS: frozenset[str] = frozenset({
 # cannot accidentally look like a supported Core feature merely because a
 # developer forgot to add it to another hand-maintained list. The exact current
 # membership is locked in tests.
-WRITER_COMPATIBILITY_CATEGORIES: frozenset[str] = frozenset({
-    "manuscript",
-    "manuscript_planning",
-    "semantic_patches",
-})
+WRITER_COMPATIBILITY_CATEGORIES: frozenset[str] = frozenset(
+    {
+        "manuscript",
+        "manuscript_planning",
+        "semantic_patches",
+    }
+)
 WRITER_COMPATIBILITY_OPERATIONS: frozenset[str] = frozenset(
     op_name
     for op_name, entry in OPERATIONS_SCHEMA.items()
@@ -6200,8 +6816,7 @@ def _writer_compatibility_deprecation() -> dict[str, Any]:
 
 
 DEPRECATED_OPERATIONS: dict[str, dict[str, Any]] = {
-    op_name: _writer_compatibility_deprecation()
-    for op_name in WRITER_COMPATIBILITY_OPERATIONS
+    op_name: _writer_compatibility_deprecation() for op_name in WRITER_COMPATIBILITY_OPERATIONS
 }
 DEPRECATED_OPERATIONS["upsert_argument_spine"].update(
     {
@@ -6267,8 +6882,7 @@ def list_operations_compact(*, include_preview: bool = False) -> dict[str, list[
     enums, examples, related_operations from the response — those
     surfaces are now visible directly in the Pydantic-derived
     ``inputSchema`` of ``rka_query`` / ``rka_execute`` (v2.7.0
-    discriminated union), so the browse-mode index can collapse to
-    <250 tokens.
+    discriminated union), so the browse-mode index is names only.
 
     Callers wanting per-operation summary + examples pass the
     operation name explicitly: ``rka_describe('record_decision')``.
@@ -6287,24 +6901,19 @@ def list_operations_compact(*, include_preview: bool = False) -> dict[str, list[
     return out
 
 
-async def dispatch_describe(
-    operation: str | None, *, include_preview: bool = False
-) -> str:
+async def dispatch_describe(operation: str | None, *, include_preview: bool = False) -> str:
     """Render the rka_describe response as a JSON string.
 
     Behavior:
       - operation in OPERATIONS_SCHEMA -> return full schema as indented JSON.
       - operation is None or empty -> return the compact operations index
-        (v2.7.0 NO-COMPROMISE compromise-#3 mitigation: stripped to
-        operation name + ≤12-word summary, grouped by tool; target
-        <250 tokens total). Full per-op schema is reachable via
+        (operation names only, grouped by tool). Full per-op schema is reachable via
         ``rka_describe('<op_name>')`` or via the Pydantic-derived
         inputSchema FastMCP renders for ``rka_query`` / ``rka_execute``.
       - operation is unknown -> return ``{error, operation, did_you_mean}``.
     """
     if not operation:
-        # NO-COMPROMISE: shrink to under ~250 tokens by joining names
-        # into a single comma-separated string per tool. Full per-op
+        # Join names into a single comma-separated string per tool. Full per-op
         # schema is reachable via the FastMCP-rendered inputSchema or
         # via `rka_describe('<op_name>')`.
         compact = list_operations_compact(include_preview=include_preview)
@@ -6362,7 +6971,7 @@ async def dispatch_describe(
     op = operation.strip()
     entry = OPERATIONS_SCHEMA.get(op)
     if entry is None:
-        return json.dumps(
+        return error_result(
             {
                 "error": "unknown_operation",
                 "operation": operation,
@@ -6371,8 +6980,7 @@ async def dispatch_describe(
                     "Pass operation='' (empty string) to list every known "
                     "operation grouped by tool and category."
                 ),
-            },
-            indent=2,
+            }
         )
 
     deprecation = operation_deprecation(op)

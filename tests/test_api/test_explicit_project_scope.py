@@ -83,9 +83,7 @@ class TestExplicitScopeStillWorks:
 
     @pytest.mark.asyncio
     async def test_query_parameter_is_accepted(self, client: httpx.AsyncClient):
-        response = await client.post(
-            "/api/notes", json=NOTE, params={"project_id": "proj_default"}
-        )
+        response = await client.post("/api/notes", json=NOTE, params={"project_id": "proj_default"})
         assert response.status_code == 201
 
 

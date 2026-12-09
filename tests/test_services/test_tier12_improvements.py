@@ -46,18 +46,14 @@ class TestDecisionOrphanSupersedeGuard:
     @pytest.mark.asyncio
     async def test_update_to_superseded_without_successor_raises(self, db: Database):
         svc = DecisionService(db, project_id="proj_default")
-        dec = await svc.create(
-            DecisionCreate(question="q", phase="design", decided_by="brain")
-        )
+        dec = await svc.create(DecisionCreate(question="q", phase="design", decided_by="brain"))
         with pytest.raises(ValueError, match="supersede_decision"):
             await svc.update(dec.id, DecisionUpdate(status="superseded"))
 
     @pytest.mark.asyncio
     async def test_update_with_existing_pointer_is_allowed(self, db: Database):
         svc = DecisionService(db, project_id="proj_default")
-        old = await svc.create(
-            DecisionCreate(question="old", phase="design", decided_by="brain")
-        )
+        old = await svc.create(DecisionCreate(question="old", phase="design", decided_by="brain"))
         await svc.supersede_decision(
             old.id,
             DecisionCreate(question="new", phase="design", decided_by="brain"),
@@ -100,12 +96,17 @@ class TestPackProseRewriting:
     async def test_unknown_ids_in_prose_pass_through(self, db: Database):
         svc = self._svc(db)
         foreign = "dec_01ZZZZZZZZZZZZZZZZZZZZZZZZ"
-        row = {"id": "jrn_01CCCCCCCCCCCCCCCCCCCCCCCC", "project_id": "prj_src",
-               "content": f"references {foreign} from another project"}
+        row = {
+            "id": "jrn_01CCCCCCCCCCCCCCCCCCCCCCCC",
+            "project_id": "prj_src",
+            "content": f"references {foreign} from another project",
+        }
         out = svc._remap_row(
-            "journal", row,
+            "journal",
+            row,
             id_map={row["id"]: "jrn_01DDDDDDDDDDDDDDDDDDDDDDDD"},
-            source_project_id="prj_src", target_project_id="prj_tgt",
+            source_project_id="prj_src",
+            target_project_id="prj_tgt",
         )
         assert foreign in out["content"]
 
@@ -143,7 +144,10 @@ class TestMultiHopSeedProtection:
     @pytest.mark.asyncio
     async def test_seed_survives_cap(self, graph_with_contradiction: GraphService):
         result = await graph_with_contradiction.multi_hop_retrieval(
-            "", seeds=["clm_A"], max_depth=2, max_nodes=1,
+            "",
+            seeds=["clm_A"],
+            max_depth=2,
+            max_nodes=1,
         )
         ids = {n["id"] for n in result["nodes"]}
         assert "clm_A" in ids, "seed must never be displaced by expansion"
@@ -157,17 +161,14 @@ class TestMultiHopSeedProtection:
 class TestQueryStopwords:
     def test_framing_words_stripped(self, monkeypatch):
         monkeypatch.delenv("RKA_FTS_QUERY_MODE", raising=False)
-        q = SearchService._sanitize_fts_query(
-            "I want to write a report about embedding backends"
-        )
+        q = SearchService._sanitize_fts_query("I want to write a report about embedding backends")
         assert '"embedding" OR "backends"' == q
 
     def test_all_stopword_query_falls_through_unstripped(self, monkeypatch):
         monkeypatch.delenv("RKA_FTS_QUERY_MODE", raising=False)
         # Nothing but framing words: keep the words rather than emit an
         # empty (match-nothing) FTS expression.
-        assert SearchService._sanitize_fts_query("what is this") == \
-            '"what" OR "is" OR "this"'
+        assert SearchService._sanitize_fts_query("what is this") == '"what" OR "is" OR "this"'
 
     def test_domain_terms_survive(self, monkeypatch):
         monkeypatch.delenv("RKA_FTS_QUERY_MODE", raising=False)
@@ -201,9 +202,7 @@ class TestTagSearch:
         # 'harness' matches the second hyphen segment of 'eval-harness';
         # the journal CONTENT contains neither token, so FTS/LIKE cannot
         # find it — only the tag source can.
-        hits = await svc_with_tagged_entity._tag_search(
-            "harness", ["journal"], limit=10
-        )
+        hits = await svc_with_tagged_entity._tag_search("harness", ["journal"], limit=10)
         assert any(h.entity_id == "jrn_tagged" for h in hits)
         assert "eval-harness" in hits[0].snippet
 
@@ -213,9 +212,7 @@ class TestTagSearch:
         assert any(h.entity_id == "jrn_tagged" for h in results)
 
     @pytest.mark.asyncio
-    async def test_legacy_null_tag_is_default_project_only(
-        self, svc_with_tagged_entity
-    ):
+    async def test_legacy_null_tag_is_default_project_only(self, svc_with_tagged_entity):
         other = SearchService(
             db=svc_with_tagged_entity.db,
             embeddings=None,

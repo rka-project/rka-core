@@ -112,14 +112,10 @@ def test_first_save_skips_backup(tmp_path: Path):
 
 def test_subsequent_save_writes_prior_config_to_backup(tmp_path: Path):
     svc = EmbeddingConfigService(config_dir=tmp_path)
-    first = EmbeddingConfig(
-        backend="fastembed", config={"model_name": "first", "dim": 768}
-    )
+    first = EmbeddingConfig(backend="fastembed", config={"model_name": "first", "dim": 768})
     svc.save_config(first, actor="pi")
 
-    second = EmbeddingConfig(
-        backend="ollama", config={"base_url": "http://x", "model": "m"}
-    )
+    second = EmbeddingConfig(backend="ollama", config={"base_url": "http://x", "model": "m"})
     svc.save_config(second, actor="brain")
 
     # Backup should now hold the first config.
@@ -196,6 +192,7 @@ def test_save_validates_config_is_pydantic_model_instance(tmp_path: Path):
     svc = EmbeddingConfigService(config_dir=tmp_path)
     with pytest.raises(Exception):  # Pydantic ValidationError or similar
         EmbeddingConfig.model_validate({"backend": "magic-unknown", "config": {}})
+    assert not svc.config_path.exists()
 
 
 # ---------------------------------------------------------------------------

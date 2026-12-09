@@ -159,8 +159,7 @@ class OpenAICompatBackend:
             data = payload.get("data") or []
             if len(data) != len(inputs):
                 raise ValueError(
-                    "openai_compat returned "
-                    f"{len(data)} embeddings for {len(inputs)} inputs"
+                    f"openai_compat returned {len(data)} embeddings for {len(inputs)} inputs"
                 )
             indexed: dict[int, list[float]] = {}
             for item in data:
@@ -172,14 +171,10 @@ class OpenAICompatBackend:
                     or index >= len(inputs)
                     or index in indexed
                 ):
-                    raise ValueError(
-                        f"openai_compat returned invalid embedding index: {index!r}"
-                    )
+                    raise ValueError(f"openai_compat returned invalid embedding index: {index!r}")
                 vector = item.get("embedding")
                 if not isinstance(vector, list) or not vector:
-                    raise ValueError(
-                        f"openai_compat returned no vector for input index {index}"
-                    )
+                    raise ValueError(f"openai_compat returned no vector for input index {index}")
                 # T2.5 calibration: drift-check every vector, not only the
                 # first item in a batch.
                 self._dim = reconcile_dim(self._dim, len(vector))

@@ -72,6 +72,7 @@ class _LlmScanHealth:
     def record_success(self) -> None:
         self.consecutive_failures = 0
 
+
 # Backward-compat aliases for any code referencing the old private names
 _EXTENSION_CATEGORY = EXTENSION_CATEGORY
 _CATEGORY_TARGET = CATEGORY_TARGET
@@ -146,11 +147,20 @@ class WorkspaceService:
         for path in self.file_policy.walk(root, ignores=ignores, budget=budget):
             total_found += 1
             try:
-                with self.file_policy.snapshot(path, max_bytes=max_bytes, budget=budget) as snapshot:
+                with self.file_policy.snapshot(
+                    path, max_bytes=max_bytes, budget=budget
+                ) as snapshot:
                     scanned = await self._classify_file(
-                        snapshot, snapshot.parent, include_preview, capabilities, warnings, llm_health,
+                        snapshot,
+                        snapshot.parent,
+                        include_preview,
+                        capabilities,
+                        warnings,
+                        llm_health,
                     )
-                scanned = scanned.model_copy(update={"path": str(path), "relative_path": str(path.relative_to(root))})
+                scanned = scanned.model_copy(
+                    update={"path": str(path), "relative_path": str(path.relative_to(root))}
+                )
                 files.append(scanned)
             except FileAccessError as exc:
                 if exc.code == "file_access_busy":
@@ -185,13 +195,16 @@ class WorkspaceService:
     # ================================================================
 
     async def ingest(
-        self, request: WorkspaceIngestRequest,
+        self,
+        request: WorkspaceIngestRequest,
     ) -> WorkspaceIngestResponse:
         """Ingest files from a scan manifest into the knowledge base."""
         manifest = request.manifest
         root = self.file_policy.directory(manifest.root_path)
         if len(manifest.files) > MAX_SCAN_FILES:
-            raise FileAccessError("Manifest file limit exceeded", code="file_access_limit", status_code=413)
+            raise FileAccessError(
+                "Manifest file limit exceeded", code="file_access_limit", status_code=413
+            )
         # Validate every manifest path before any write, including dry-run/skip
         # entries. Request-supplied roots, path fields, and hashes grant no authority.
         for scanned in manifest.files:
@@ -213,26 +226,30 @@ class WorkspaceService:
                 continue
             if scanned.is_duplicate:
                 total_skipped += 1
-                results.append(IngestResult(
-                    relative_path=scanned.relative_path,
-                    category=scanned.category.value,
-                    ingestion_target=scanned.ingestion_target.value,
-                    success=True,
-                    error="Duplicate — already ingested",
-                ))
+                results.append(
+                    IngestResult(
+                        relative_path=scanned.relative_path,
+                        category=scanned.category.value,
+                        ingestion_target=scanned.ingestion_target.value,
+                        success=True,
+                        error="Duplicate — already ingested",
+                    )
+                )
                 continue
             if scanned.ingestion_target == IngestionTarget.skip:
                 total_skipped += 1
                 continue
 
             if request.dry_run:
-                results.append(IngestResult(
-                    relative_path=scanned.relative_path,
-                    category=scanned.category.value,
-                    ingestion_target=scanned.ingestion_target.value,
-                    success=True,
-                    entity_count=1,
-                ))
+                results.append(
+                    IngestResult(
+                        relative_path=scanned.relative_path,
+                        category=scanned.category.value,
+                        ingestion_target=scanned.ingestion_target.value,
+                        success=True,
+                        entity_count=1,
+                    )
+                )
                 total_created += 1
                 continue
 
@@ -286,11 +303,13 @@ class WorkspaceService:
             return BootstrapReview(
                 scan_id=scan_id,
                 total_entries_created=0,
-                suggestions=[ReviewSuggestion(
-                    priority="high",
-                    action="No entries found for this scan ID",
-                    details="Run rka_bootstrap_workspace first to ingest files.",
-                )],
+                suggestions=[
+                    ReviewSuggestion(
+                        priority="high",
+                        action="No entries found for this scan ID",
+                        details="Run rka_execute(operation='bootstrap_workspace') first to ingest files.",
+                    )
+                ],
             )
 
         entity_ids = [r["entity_id"] for r in rows]
@@ -306,21 +325,24 @@ class WorkspaceService:
         for eid in entity_ids:
             # Check journal entries
             jrow = await self.db.fetchone(
-                "SELECT type FROM journal WHERE id = ? AND project_id = ?", [eid, self.project_id],
+                "SELECT type FROM journal WHERE id = ? AND project_id = ?",
+                [eid, self.project_id],
             )
             if jrow:
                 type_counter[jrow["type"]] += 1
 
             # Check literature entries
             lrow = await self.db.fetchone(
-                "SELECT abstract FROM literature WHERE id = ? AND project_id = ?", [eid, self.project_id],
+                "SELECT abstract FROM literature WHERE id = ? AND project_id = ?",
+                [eid, self.project_id],
             )
             if lrow is not None and not lrow["abstract"]:
                 needs_attention.append(eid)
 
             # Gather tags
             tag_rows = await self.db.fetchall(
-                "SELECT tag FROM tags WHERE entity_id = ? AND project_id = ?", [eid, self.project_id],
+                "SELECT tag FROM tags WHERE entity_id = ? AND project_id = ?",
+                [eid, self.project_id],
             )
             for tr in tag_rows:
                 all_tags_counter[tr["tag"]] += 1
@@ -332,38 +354,46 @@ class WorkspaceService:
         suggestions: list[ReviewSuggestion] = []
 
         if needs_attention:
-            suggestions.append(ReviewSuggestion(
-                priority="high",
-                action=f"Enrich {len(needs_attention)} literature entries missing abstracts",
-                details=(
-                    f"IDs: {', '.join(needs_attention[:10])}"
-                    f"{' (and more)' if len(needs_attention) > 10 else ''}"
-                    f" — consider having Executor read these PDFs and summarize."
-                ),
-            ))
+            suggestions.append(
+                ReviewSuggestion(
+                    priority="high",
+                    action=f"Enrich {len(needs_attention)} literature entries missing abstracts",
+                    details=(
+                        f"IDs: {', '.join(needs_attention[:10])}"
+                        f"{' (and more)' if len(needs_attention) > 10 else ''}"
+                        f" — consider having Executor read these PDFs and summarize."
+                    ),
+                )
+            )
 
         if singleton_tags:
-            suggestions.append(ReviewSuggestion(
-                priority="medium",
-                action=f"Review {len(singleton_tags)} singleton tags for consolidation",
-                details=(
-                    f"Tags used only once: {', '.join(singleton_tags[:15])}"
-                    f" — merge similar tags or add them to related entries."
-                ),
-            ))
+            suggestions.append(
+                ReviewSuggestion(
+                    priority="medium",
+                    action=f"Review {len(singleton_tags)} singleton tags for consolidation",
+                    details=(
+                        f"Tags used only once: {', '.join(singleton_tags[:15])}"
+                        f" — merge similar tags or add them to related entries."
+                    ),
+                )
+            )
 
         if len(entity_ids) > 5:
-            suggestions.append(ReviewSuggestion(
-                priority="medium",
-                action="Create cross-references between related entries",
-                details="Scan for entries that share tags or topics and link them via related_decisions/related_literature.",
-            ))
+            suggestions.append(
+                ReviewSuggestion(
+                    priority="medium",
+                    action="Create cross-references between related entries",
+                    details="Scan for entries that share tags or topics and link them via related_decisions/related_literature.",
+                )
+            )
 
-        suggestions.append(ReviewSuggestion(
-            priority="low",
-            action="Create decisions from recurring themes",
-            details="Review entries for common themes that warrant formal decision records.",
-        ))
+        suggestions.append(
+            ReviewSuggestion(
+                priority="low",
+                action="Create decisions from recurring themes",
+                details="Review entries for common themes that warrant formal decision records.",
+            )
+        )
 
         # Optional LLM narrative
         narrative: str | None = None
@@ -381,24 +411,26 @@ class WorkspaceService:
                         f"{len(needs_attention)} entries need attention (missing abstracts)."
                     )
                 from rka.infra.llm import NarrativeSummary
+
                 result = await self.llm.extract(
                     NarrativeSummary,
-                    messages=[{
-                        "role": "user",
-                        "content": (
-                            "Produce a brief narrative overview of this research knowledge base bootstrap. "
-                            "Highlight themes, gaps, and priorities for reorganization.\n\n"
-                            + "\n".join(summary_parts)
-                        ),
-                    }],
+                    messages=[
+                        {
+                            "role": "user",
+                            "content": (
+                                "Produce a brief narrative overview of this research knowledge base bootstrap. "
+                                "Highlight themes, gaps, and priorities for reorganization.\n\n"
+                                + "\n".join(summary_parts)
+                            ),
+                        }
+                    ],
                 )
                 if result:
                     narrative = result.narrative
             except Exception as exc:
                 logger.warning("Review narrative generation failed: %s", exc)
                 narrative = (
-                    "Narrative unavailable: the configured language model did "
-                    f"not answer ({exc})."
+                    f"Narrative unavailable: the configured language model did not answer ({exc})."
                 )
 
         return BootstrapReview(
@@ -456,7 +488,9 @@ class WorkspaceService:
                 if capabilities.llm_available and self.llm:
                     try:
                         classification = await self.llm.classify_file(
-                            path.name, content[:2000], ext,
+                            path.name,
+                            content[:2000],
+                            ext,
                         )
                         if classification and classification.confidence > 0.7:
                             content_hint = ContentHint(classification.content_type)
@@ -467,8 +501,12 @@ class WorkspaceService:
                         llm_health.record_success()
                     except Exception as exc:
                         self._record_llm_failure(
-                            llm_health, capabilities, warnings,
-                            "classifying", path.name, exc,
+                            llm_health,
+                            capabilities,
+                            warnings,
+                            "classifying",
+                            path.name,
+                            exc,
                         )
 
         elif category == FileCategory.code:
@@ -497,8 +535,12 @@ class WorkspaceService:
                         llm_health.record_success()
                     except Exception as exc:
                         self._record_llm_failure(
-                            llm_health, capabilities, warnings,
-                            "reading PDF metadata from", path.name, exc,
+                            llm_health,
+                            capabilities,
+                            warnings,
+                            "reading PDF metadata from",
+                            path.name,
+                            exc,
                         )
 
         elif category == FileCategory.data:
@@ -550,8 +592,14 @@ class WorkspaceService:
         full_path = self.file_policy.relative_file(root_path, scanned.relative_path)
         with self.file_policy.snapshot(full_path, budget=budget) as snapshot:
             if self._hash_file(snapshot) != scanned.file_hash:
-                raise FileAccessError("File changed since scan; rescan before ingestion", code="file_changed", status_code=409)
-            return await self._ingest_snapshot(snapshot, scanned, phase, override_tags, source, scan_id)
+                raise FileAccessError(
+                    "File changed since scan; rescan before ingestion",
+                    code="file_changed",
+                    status_code=409,
+                )
+            return await self._ingest_snapshot(
+                snapshot, scanned, phase, override_tags, source, scan_id
+            )
 
     async def _ingest_snapshot(self, full_path, scanned, phase, override_tags, source, scan_id):
         tags = list(set(scanned.proposed_tags + override_tags))
@@ -559,19 +607,34 @@ class WorkspaceService:
         try:
             if scanned.ingestion_target == IngestionTarget.ingest_document:
                 return await self._ingest_as_document(
-                    full_path, scanned, phase, tags, source, scan_id,
+                    full_path,
+                    scanned,
+                    phase,
+                    tags,
+                    source,
+                    scan_id,
                 )
             elif scanned.ingestion_target == IngestionTarget.import_bibtex:
                 return await self._ingest_as_bibtex(
-                    full_path, scanned, scan_id,
+                    full_path,
+                    scanned,
+                    scan_id,
                 )
             elif scanned.ingestion_target == IngestionTarget.journal_entry:
                 return await self._ingest_as_journal(
-                    full_path, scanned, phase, tags, source, scan_id,
+                    full_path,
+                    scanned,
+                    phase,
+                    tags,
+                    source,
+                    scan_id,
                 )
             elif scanned.ingestion_target == IngestionTarget.literature_entry:
                 return await self._ingest_as_literature(
-                    full_path, scanned, tags, scan_id,
+                    full_path,
+                    scanned,
+                    tags,
+                    scan_id,
                 )
             else:
                 return IngestResult(
@@ -591,8 +654,13 @@ class WorkspaceService:
             )
 
     async def _ingest_as_document(
-        self, path: Path, scanned: ScannedFile,
-        phase: str | None, tags: list[str], source: str, scan_id: str,
+        self,
+        path: Path,
+        scanned: ScannedFile,
+        phase: str | None,
+        tags: list[str],
+        source: str,
+        scan_id: str,
     ) -> IngestResult:
         """Ingest a text-based file via academic.ingest_document()."""
         content, capture_mode = self._read_journal_text(path)
@@ -619,8 +687,12 @@ class WorkspaceService:
         # Log to bootstrap_log
         for eid in entity_ids:
             await self._log_bootstrap(
-                scan_id, scanned.file_hash, scanned.relative_path,
-                scanned.category.value, "journal", eid,
+                scan_id,
+                scanned.file_hash,
+                scanned.relative_path,
+                scanned.category.value,
+                "journal",
+                eid,
             )
 
         return IngestResult(
@@ -633,7 +705,10 @@ class WorkspaceService:
         )
 
     async def _ingest_as_bibtex(
-        self, path: Path, scanned: ScannedFile, scan_id: str,
+        self,
+        path: Path,
+        scanned: ScannedFile,
+        scan_id: str,
     ) -> IngestResult:
         """Ingest a BibTeX file via academic.import_bibtex()."""
         content = self._safe_read_text(path)
@@ -655,8 +730,12 @@ class WorkspaceService:
 
         for eid in entity_ids:
             await self._log_bootstrap(
-                scan_id, scanned.file_hash, scanned.relative_path,
-                scanned.category.value, "literature", eid,
+                scan_id,
+                scanned.file_hash,
+                scanned.relative_path,
+                scanned.category.value,
+                "literature",
+                eid,
             )
 
         return IngestResult(
@@ -669,8 +748,13 @@ class WorkspaceService:
         )
 
     async def _ingest_as_journal(
-        self, path: Path, scanned: ScannedFile,
-        phase: str | None, tags: list[str], source: str, scan_id: str,
+        self,
+        path: Path,
+        scanned: ScannedFile,
+        phase: str | None,
+        tags: list[str],
+        source: str,
+        scan_id: str,
     ) -> IngestResult:
         """Ingest a single file as one journal entry."""
         from rka.models.journal import JournalEntryCreate
@@ -722,8 +806,12 @@ class WorkspaceService:
         entry = await self.notes.create(data, actor=source)
 
         await self._log_bootstrap(
-            scan_id, scanned.file_hash, scanned.relative_path,
-            scanned.category.value, "journal", entry.id,
+            scan_id,
+            scanned.file_hash,
+            scanned.relative_path,
+            scanned.category.value,
+            "journal",
+            entry.id,
         )
 
         return IngestResult(
@@ -736,8 +824,11 @@ class WorkspaceService:
         )
 
     async def _ingest_as_literature(
-        self, path: Path, scanned: ScannedFile,
-        tags: list[str], scan_id: str,
+        self,
+        path: Path,
+        scanned: ScannedFile,
+        tags: list[str],
+        scan_id: str,
     ) -> IngestResult:
         """Ingest a PDF as a literature entry."""
         from rka.models.literature import LiteratureCreate
@@ -760,6 +851,8 @@ class WorkspaceService:
                 authors = meta.get("authors")
                 year = meta.get("year")
 
+        # No DOI is taken from the PDF, so this create cannot meet the
+        # per-project DOI conflict (LiteratureConflictError, #263).
         data = LiteratureCreate(
             title=title,
             authors=authors,
@@ -773,8 +866,12 @@ class WorkspaceService:
         lit = await self.lit.create(data, actor="system")
 
         await self._log_bootstrap(
-            scan_id, scanned.file_hash, scanned.relative_path,
-            scanned.category.value, "literature", lit.id,
+            scan_id,
+            scanned.file_hash,
+            scanned.relative_path,
+            scanned.category.value,
+            "literature",
+            lit.id,
         )
 
         return IngestResult(
@@ -791,8 +888,13 @@ class WorkspaceService:
     # ================================================================
 
     async def _log_bootstrap(
-        self, scan_id: str, file_hash: str, file_path: str,
-        category: str, entity_type: str, entity_id: str,
+        self,
+        scan_id: str,
+        file_hash: str,
+        file_path: str,
+        category: str,
+        entity_type: str,
+        entity_id: str,
     ) -> None:
         """Record a successful ingestion in the bootstrap_log table."""
         await self.db.execute(
@@ -802,6 +904,48 @@ class WorkspaceService:
             [scan_id, file_hash, file_path, category, entity_type, entity_id, self.project_id],
         )
         await self.db.commit()
+
+    async def log_bootstrap(
+        self,
+        scan_id: str,
+        file_hash: str,
+        file_path: str,
+        category: str,
+        entity_type: str,
+        entity_ids: list[str],
+    ) -> None:
+        """Record the entities one ingested file produced (host-side path).
+
+        One commit for the file, so it is never left half-logged.
+        """
+        if not entity_ids:
+            return
+        async with self.db.transaction():
+            for entity_id in entity_ids:
+                await self.db.execute(
+                    """INSERT INTO bootstrap_log
+                       (scan_id, file_hash, file_path, category, entity_type,
+                        entity_id, project_id)
+                       VALUES (?, ?, ?, ?, ?, ?, ?)""",
+                    [
+                        scan_id,
+                        file_hash,
+                        file_path,
+                        category,
+                        entity_type,
+                        entity_id,
+                        self.project_id,
+                    ],
+                )
+
+    async def logged_entities(self, file_hash: str) -> list[str]:
+        """Entities already recorded for this file content in this project."""
+        rows = await self.db.fetchall(
+            """SELECT entity_id FROM bootstrap_log
+               WHERE file_hash = ? AND project_id = ? ORDER BY id""",
+            [file_hash, self.project_id],
+        )
+        return [row["entity_id"] for row in rows]
 
     async def _check_duplicates(self, files: list[ScannedFile]) -> None:
         """Mark files that have already been ingested (by hash)."""

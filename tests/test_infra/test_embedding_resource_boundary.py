@@ -153,6 +153,7 @@ async def test_exact_byte_boundary_is_accepted(captured_backend):
 @pytest.mark.asyncio
 async def test_total_call_bytes_are_checked_before_inference(captured_backend):
     from dataclasses import replace
+
     backend, calls = captured_backend
     backend.resource_limits = replace(backend.resource_limits, max_call_bytes=32768)
     size = min(5000, backend.resource_limits.max_input_bytes - 2)
@@ -214,9 +215,14 @@ def test_http_16k_is_default_and_lower_saved_limits_preserve_space_identity(kind
     from dataclasses import asdict
     from rka.services.embedding_index import embedding_space_signature
 
-    config = {"backend": kind, "config": {
-        "base_url": "http://isolated.test", "model": "synthetic", "dim": 2,
-    }}
+    config = {
+        "backend": kind,
+        "config": {
+            "base_url": "http://isolated.test",
+            "model": "synthetic",
+            "dim": 2,
+        },
+    }
     defaults = make_backend(config).resource_limits
     assert asdict(defaults) == {**asdict(EmbeddingResourceLimits()), "max_input_bytes": 16384}
     signature = embedding_space_signature(config)
@@ -228,17 +234,29 @@ def test_http_16k_is_default_and_lower_saved_limits_preserve_space_identity(kind
     assert HTTPEmbeddingResourceLimits.from_config(asdict(limits)) == limits
 
 
-@pytest.mark.parametrize("bad", [
-    {"max_input_bytes": 16385}, {"max_input_bytes": True},
-    {"max_input_bytes": 0}, {"max_input_bytes": 16384.0},
-    {"max_input_bytes": "16384"}, {"max_input_bytes": float("inf")},
-    {"max_input_bytes": 16384, "max_batch_bytes": 8192},
-    {"max_input_bytes": 16384, "max_padding_bytes": 8192},
-    {"max_batch_bytes": 16385}, {"max_padding_bytes": 16385},
-    {"max_call_bytes": 262145}, {"max_batch_inputs": 9},
-    {"max_call_inputs": 129}, {"call_timeout_seconds": 121},
-    {"_input_ceiling": 1000000}, {"unknown": 1}, [], False,
-])
+@pytest.mark.parametrize(
+    "bad",
+    [
+        {"max_input_bytes": 16385},
+        {"max_input_bytes": True},
+        {"max_input_bytes": 0},
+        {"max_input_bytes": 16384.0},
+        {"max_input_bytes": "16384"},
+        {"max_input_bytes": float("inf")},
+        {"max_input_bytes": 16384, "max_batch_bytes": 8192},
+        {"max_input_bytes": 16384, "max_padding_bytes": 8192},
+        {"max_batch_bytes": 16385},
+        {"max_padding_bytes": 16385},
+        {"max_call_bytes": 262145},
+        {"max_batch_inputs": 9},
+        {"max_call_inputs": 129},
+        {"call_timeout_seconds": 121},
+        {"_input_ceiling": 1000000},
+        {"unknown": 1},
+        [],
+        False,
+    ],
+)
 def test_http_default_cannot_bypass_other_bounds(bad):
     with pytest.raises(ValueError, match="resource_limits"):
         HTTPEmbeddingResourceLimits.from_config(bad)
@@ -250,19 +268,33 @@ def test_native_does_not_accept_http_only_ceiling():
 
 
 @pytest.mark.parametrize("kind", ["openai_compat", "ollama"])
-@pytest.mark.parametrize("saved", [
-    {}, {"call_timeout_seconds": 60},
-    {"max_batch_bytes": 8192}, {"max_padding_bytes": 8192},
-    {"max_batch_bytes": 8192, "max_padding_bytes": 12000, "max_call_bytes": 8192},
-    {"max_input_bytes": 4096, "max_batch_bytes": 8192},
-])
+@pytest.mark.parametrize(
+    "saved",
+    [
+        {},
+        {"call_timeout_seconds": 60},
+        {"max_batch_bytes": 8192},
+        {"max_padding_bytes": 8192},
+        {"max_batch_bytes": 8192, "max_padding_bytes": 12000, "max_call_bytes": 8192},
+        {"max_input_bytes": 4096, "max_batch_bytes": 8192},
+    ],
+)
 def test_http_defaults_respect_existing_partial_config_budgets(kind, saved):
     original = dict(saved)
-    backend = make_backend({"backend": kind, "config": {
-        "base_url": "http://isolated.test", "model": "synthetic", "resource_limits": saved,
-    }})
-    expected = saved.get("max_input_bytes", min(16384, saved.get("max_batch_bytes", 16384),
-                                              saved.get("max_padding_bytes", 16384)))
+    backend = make_backend(
+        {
+            "backend": kind,
+            "config": {
+                "base_url": "http://isolated.test",
+                "model": "synthetic",
+                "resource_limits": saved,
+            },
+        }
+    )
+    expected = saved.get(
+        "max_input_bytes",
+        min(16384, saved.get("max_batch_bytes", 16384), saved.get("max_padding_bytes", 16384)),
+    )
     assert backend.resource_limits.max_input_bytes == expected
     assert saved == original  # do not rewrite the caller's persisted config
 
@@ -279,13 +311,12 @@ async def test_http_16k_exact_multibyte_input_and_aggregate_guards(cls, is_query
         calls.append(texts)
         if "prompt" in body:
             return httpx.Response(200, json={"embedding": [0.5, 0.5]})
-        return httpx.Response(200, json={"data": [
-            {"index": i, "embedding": [0.5, 0.5]} for i in range(len(texts))
-        ]})
+        return httpx.Response(
+            200, json={"data": [{"index": i, "embedding": [0.5, 0.5]} for i in range(len(texts))]}
+        )
 
     async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as client:
-        backend = cls(base_url="http://isolated.test", model="synthetic", dim=2,
-                      http_client=client)
+        backend = cls(base_url="http://isolated.test", model="synthetic", dim=2, http_client=client)
         exact = "界" * 5461 + "x"
         assert len(exact.encode()) == 16384
         assert await backend.embed(exact, is_query=is_query) == [0.5, 0.5]
@@ -306,8 +337,11 @@ async def test_http_16k_exact_multibyte_input_and_aggregate_guards(cls, is_query
 @pytest.mark.parametrize("is_query", [False, True])
 async def test_http_16k_template_expansion_still_counts(is_query):
     backend = OpenAICompatBackend(
-        base_url="http://isolated.test", model="synthetic", dim=2,
-        query_template="q: {text}", document_template="d: {text}",
+        base_url="http://isolated.test",
+        model="synthetic",
+        dim=2,
+        query_template="q: {text}",
+        document_template="d: {text}",
     )
     backend.validate_input("x" * 16381, is_query=is_query)
     with pytest.raises(RuntimeError, match="max_input_bytes=16384"):

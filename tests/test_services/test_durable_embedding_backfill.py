@@ -370,11 +370,17 @@ async def test_disabled_worker_is_not_reported_as_a_superseded_generation(db):
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("resource_limits,committed", [
-    (None, 1), ({"max_input_bytes": 8192}, 2),
-])
+@pytest.mark.parametrize(
+    "resource_limits,committed",
+    [
+        (None, 1),
+        ({"max_input_bytes": 8192}, 2),
+    ],
+)
 async def test_dead_worker_process_resumes_without_reembedding_committed_rows(
-    db, resource_limits, committed,
+    db,
+    resource_limits,
+    committed,
 ):
     import subprocess
     import sys

@@ -79,8 +79,7 @@ def test_rka_add_note_confidence_uses_annotated_literal() -> None:
     annotation = _resolved_annotation(fn, "confidence")
     values = _literal_values(annotation)
     assert values is not None, (
-        f"rka_add_note.confidence is not Annotated[Literal[...]] — "
-        f"got: {annotation!r}"
+        f"rka_add_note.confidence is not Annotated[Literal[...]] — got: {annotation!r}"
     )
     assert "hypothesis" in values
     assert "tested" in values
@@ -129,7 +128,10 @@ def test_rka_add_decision_kind_uses_annotated_literal() -> None:
     values = _literal_values(annotation)
     assert values is not None
     assert set(values) == {
-        "research_question", "design_choice", "decision", "operational",
+        "research_question",
+        "design_choice",
+        "decision",
+        "operational",
     }
 
 
@@ -151,7 +153,12 @@ def test_rka_update_mission_status_status_uses_annotated_literal() -> None:
     values = _literal_values(annotation)
     assert values is not None
     assert set(values) == {
-        "pending", "active", "complete", "partial", "blocked", "cancelled",
+        "pending",
+        "active",
+        "complete",
+        "partial",
+        "blocked",
+        "cancelled",
     }
 
 
@@ -219,8 +226,7 @@ def test_raise_with_detail_handles_multiple_validation_errors() -> None:
     body = {
         "detail": [
             {"loc": ["body", "type"], "msg": "missing", "type": "value_error"},
-            {"loc": ["body", "summary"], "msg": "field required",
-             "type": "missing"},
+            {"loc": ["body", "summary"], "msg": "field required", "type": "missing"},
         ]
     }
     response = _FakeResponse(422, body)
@@ -259,8 +265,7 @@ def test_raise_with_detail_strips_loc_prefix() -> None:
     loc path so `body.confidence` reads as `confidence`."""
     body = {
         "detail": [
-            {"loc": ["body", "mission_id"], "msg": "missing",
-             "input": None, "type": "missing"},
+            {"loc": ["body", "mission_id"], "msg": "missing", "input": None, "type": "missing"},
         ]
     }
     response = _FakeResponse(422, body)
@@ -282,9 +287,11 @@ def test_raise_with_detail_noop_on_success() -> None:
 def test_format_validation_detail_handles_non_dict_items() -> None:
     """If FastAPI's detail entry isn't a dict (unusual but possible
     under custom exception handlers), fall back to str()."""
-    out = mcp_server._format_validation_detail([
-        "raw-string entry",
-        {"loc": ["body", "x"], "msg": "ok", "input": "v"},
-    ])
+    out = mcp_server._format_validation_detail(
+        [
+            "raw-string entry",
+            {"loc": ["body", "x"], "msg": "ok", "input": "v"},
+        ]
+    )
     assert "raw-string entry" in out
     assert "x" in out

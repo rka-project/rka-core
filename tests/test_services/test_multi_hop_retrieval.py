@@ -81,12 +81,12 @@ async def small_graph(db: Database):
 
     # Edges
     edges = [
-        ("decision", "dec_seed", "motivated", "mission", "mis_a"),       # 1.0
-        ("mission", "mis_a", "produced", "journal", "jrn_a"),             # 0.5
-        ("decision", "dec_seed", "justified_by", "journal", "jrn_b"),     # 1.0
-        ("journal", "jrn_b", "references", "literature", "lit_x"),        # 0.7
-        ("journal", "jrn_a", "derived_from", "literature", "lit_x"),      # 1.0
-        ("decision", "dec_seed", "supersedes", "decision", "dec_old"),    # 0.3
+        ("decision", "dec_seed", "motivated", "mission", "mis_a"),  # 1.0
+        ("mission", "mis_a", "produced", "journal", "jrn_a"),  # 0.5
+        ("decision", "dec_seed", "justified_by", "journal", "jrn_b"),  # 1.0
+        ("journal", "jrn_b", "references", "literature", "lit_x"),  # 0.7
+        ("journal", "jrn_a", "derived_from", "literature", "lit_x"),  # 1.0
+        ("decision", "dec_seed", "supersedes", "decision", "dec_old"),  # 0.3
     ]
     for src_t, src_id, link, tgt_t, tgt_id in edges:
         await db.execute(
@@ -133,17 +133,13 @@ class TestMultiHopRetrieval:
         ego = await svc.get_ego_graph("dec_seed", depth=2, project_id=PROJECT_ID)
 
         for result in (multi, ego):
-            assert "dec_foreign_endpoint" not in {
-                node["id"] for node in result["nodes"]
-            }
+            assert "dec_foreign_endpoint" not in {node["id"] for node in result["nodes"]}
             assert all(
                 "dec_foreign_endpoint" not in {edge["source"], edge["target"]}
                 for edge in result["edges"]
             )
 
-    async def test_valid_interpretation_and_observation_anchors_survive(
-        self, small_graph
-    ):
+    async def test_valid_interpretation_and_observation_anchors_survive(self, small_graph):
         await small_graph.execute(
             """INSERT INTO interpretation_candidates
                (id, project_id, source_type, source_id, locator_kind,
@@ -203,8 +199,7 @@ class TestMultiHopRetrieval:
             ["proj_foreign_context_tag", "Foreign Context Tag", "system"],
         )
         await small_graph.execute(
-            "INSERT INTO tags (project_id, tag, entity_type, entity_id) "
-            "VALUES (?, ?, ?, ?)",
+            "INSERT INTO tags (project_id, tag, entity_type, entity_id) VALUES (?, ?, ?, ?)",
             ["proj_foreign_context_tag", "foreign-only", "decision", "dec_seed"],
         )
 
@@ -227,9 +222,7 @@ class TestMultiHopRetrieval:
         node = next(node for node in result["nodes"] if node["id"] == "dec_seed")
         assert "foreign-only" not in node["tags"]
 
-    async def test_foreign_or_missing_explicit_seed_is_not_a_placeholder(
-        self, small_graph
-    ):
+    async def test_foreign_or_missing_explicit_seed_is_not_a_placeholder(self, small_graph):
         await small_graph.execute(
             "INSERT INTO projects (id, name, created_by) VALUES (?, ?, ?)",
             ["proj_foreign_graph", "Foreign Graph", "system"],
@@ -273,9 +266,7 @@ class TestMultiHopRetrieval:
         )
         svc = GraphService(small_graph)
 
-        result = await svc.get_ego_graph(
-            "dec_foreign_ego", depth=2, project_id=PROJECT_ID
-        )
+        result = await svc.get_ego_graph("dec_foreign_ego", depth=2, project_id=PROJECT_ID)
 
         assert result == {"nodes": [], "edges": []}
 

@@ -84,18 +84,13 @@ async def test_note_update_replaces_and_removes_relation_sets(
     mission_service = MissionService(db, project_id=PROJECT_ID)
     note_service = NoteService(db, project_id=PROJECT_ID)
 
-    decisions = [
-        await _decision(decision_service, label)
-        for label in ("one", "two", "three")
-    ]
+    decisions = [await _decision(decision_service, label) for label in ("one", "two", "three")]
     literature = [
         await literature_service.create(LiteratureCreate(title=f"paper {label}"))
         for label in ("one", "two")
     ]
     missions = [
-        await mission_service.create(
-            MissionCreate(phase="execution", objective=f"mission {label}")
-        )
+        await mission_service.create(MissionCreate(phase="execution", objective=f"mission {label}"))
         for label in ("one", "two")
     ]
     note = await note_service.create(
@@ -127,13 +122,16 @@ async def test_note_update_replaces_and_removes_relation_sets(
         link_type="references",
         target_type="decision",
     ) == {decisions[1].id, decisions[2].id}
-    assert await _outgoing_ids(
-        db,
-        source_type="journal",
-        source_id=note.id,
-        link_type="cites",
-        target_type="literature",
-    ) == set()
+    assert (
+        await _outgoing_ids(
+            db,
+            source_type="journal",
+            source_id=note.id,
+            link_type="cites",
+            target_type="literature",
+        )
+        == set()
+    )
     assert await _incoming_ids(
         db,
         target_type="journal",
@@ -146,13 +144,16 @@ async def test_note_update_replaces_and_removes_relation_sets(
         note.id,
         JournalEntryUpdate(related_decisions=[]),
     )
-    assert await _outgoing_ids(
-        db,
-        source_type="journal",
-        source_id=note.id,
-        link_type="references",
-        target_type="decision",
-    ) == set()
+    assert (
+        await _outgoing_ids(
+            db,
+            source_type="journal",
+            source_id=note.id,
+            link_type="references",
+            target_type="decision",
+        )
+        == set()
+    )
 
 
 @pytest.mark.asyncio
@@ -186,24 +187,29 @@ async def test_decision_and_literature_updates_remove_stale_edges(
         decision.id,
         DecisionUpdate(related_journal=[], related_literature=[]),
     )
-    assert await _outgoing_ids(
-        db,
-        source_type="decision",
-        source_id=decision.id,
-        link_type="justified_by",
-        target_type="journal",
-    ) == set()
-    assert await _incoming_ids(
-        db,
-        target_type="decision",
-        target_id=decision.id,
-        link_type="informed_by",
-        source_type="literature",
-    ) == set()
+    assert (
+        await _outgoing_ids(
+            db,
+            source_type="decision",
+            source_id=decision.id,
+            link_type="justified_by",
+            target_type="journal",
+        )
+        == set()
+    )
+    assert (
+        await _incoming_ids(
+            db,
+            target_type="decision",
+            target_id=decision.id,
+            link_type="informed_by",
+            source_type="literature",
+        )
+        == set()
+    )
 
     decisions = [
-        await _decision(decision_service, label)
-        for label in ("literature-one", "literature-two")
+        await _decision(decision_service, label) for label in ("literature-one", "literature-two")
     ]
     item = await literature_service.create(
         LiteratureCreate(
@@ -226,13 +232,16 @@ async def test_decision_and_literature_updates_remove_stale_edges(
         item.id,
         LiteratureUpdate(related_decisions=[]),
     )
-    assert await _outgoing_ids(
-        db,
-        source_type="literature",
-        source_id=item.id,
-        link_type="informed_by",
-        target_type="decision",
-    ) == set()
+    assert (
+        await _outgoing_ids(
+            db,
+            source_type="literature",
+            source_id=item.id,
+            link_type="informed_by",
+            target_type="decision",
+        )
+        == set()
+    )
 
 
 @pytest.mark.asyncio
@@ -270,13 +279,16 @@ async def test_mission_motivation_replacement_and_blank_removal(
         MissionUpdate(motivated_by_decision=""),
     )
     assert (await mission_service.get(mission.id)).motivated_by_decision is None
-    assert await _incoming_ids(
-        db,
-        target_type="mission",
-        target_id=mission.id,
-        link_type="motivated",
-        source_type="decision",
-    ) == set()
+    assert (
+        await _incoming_ids(
+            db,
+            target_type="mission",
+            target_id=mission.id,
+            link_type="motivated",
+            source_type="decision",
+        )
+        == set()
+    )
 
 
 @pytest.mark.asyncio
@@ -304,22 +316,30 @@ async def test_note_create_failure_rolls_back_all_aggregate_rows(
             )
         )
 
-    assert await db.fetchone(
-        "SELECT id FROM journal WHERE content = 'atomiccreaterollbacktoken'"
-    ) is None
-    assert await db.fetchone(
-        "SELECT entity_id FROM tags WHERE tag = 'atomic-create-rollback'"
-    ) is None
-    assert await db.fetchone(
-        "SELECT id FROM entity_links WHERE target_id = ? AND link_type = 'references'",
-        [decision.id],
-    ) is None
-    assert await db.fetchone(
-        "SELECT id FROM fts_journal WHERE fts_journal MATCH 'atomiccreaterollbacktoken'"
-    ) is None
-    assert await db.fetchone(
-        "SELECT id FROM events WHERE summary LIKE '%atomiccreaterollbacktoken%'"
-    ) is None
+    assert (
+        await db.fetchone("SELECT id FROM journal WHERE content = 'atomiccreaterollbacktoken'")
+        is None
+    )
+    assert (
+        await db.fetchone("SELECT entity_id FROM tags WHERE tag = 'atomic-create-rollback'") is None
+    )
+    assert (
+        await db.fetchone(
+            "SELECT id FROM entity_links WHERE target_id = ? AND link_type = 'references'",
+            [decision.id],
+        )
+        is None
+    )
+    assert (
+        await db.fetchone(
+            "SELECT id FROM fts_journal WHERE fts_journal MATCH 'atomiccreaterollbacktoken'"
+        )
+        is None
+    )
+    assert (
+        await db.fetchone("SELECT id FROM events WHERE summary LIKE '%atomiccreaterollbacktoken%'")
+        is None
+    )
 
 
 @pytest.mark.asyncio
@@ -346,15 +366,21 @@ async def test_checkpoint_create_failure_rolls_back_row_and_event(
             )
         )
 
-    assert await db.fetchone(
-        """SELECT id FROM checkpoints
+    assert (
+        await db.fetchone(
+            """SELECT id FROM checkpoints
            WHERE description = 'atomiccheckpointcreaterollbacktoken'"""
-    ) is None
-    assert await db.fetchone(
-        """SELECT id FROM events
+        )
+        is None
+    )
+    assert (
+        await db.fetchone(
+            """SELECT id FROM events
            WHERE event_type = 'checkpoint_created'
              AND summary LIKE '%atomiccheckpointcreaterollbacktoken%'"""
-    ) is None
+        )
+        is None
+    )
 
 
 @pytest.mark.asyncio
@@ -370,9 +396,7 @@ async def test_checkpoint_create_rejects_foreign_mission_without_side_effects(
     foreign_mission = await MissionService(
         db,
         project_id=foreign_project,
-    ).create(
-        MissionCreate(phase="execution", objective="foreign mission")
-    )
+    ).create(MissionCreate(phase="execution", objective="foreign mission"))
     changes_before = db.conn.total_changes
 
     with pytest.raises(ValueError, match="mission .* not found"):
@@ -385,22 +409,31 @@ async def test_checkpoint_create_rejects_foreign_mission_without_side_effects(
         )
 
     assert db.conn.total_changes == changes_before
-    assert await db.fetchone(
-        "SELECT id FROM checkpoints WHERE mission_id = ?",
-        [foreign_mission.id],
-    ) is None
-    assert await db.fetchone(
-        """SELECT id FROM events
+    assert (
+        await db.fetchone(
+            "SELECT id FROM checkpoints WHERE mission_id = ?",
+            [foreign_mission.id],
+        )
+        is None
+    )
+    assert (
+        await db.fetchone(
+            """SELECT id FROM events
            WHERE project_id = ? AND entity_type = 'checkpoint'
              AND summary LIKE '%must not cross project scope%'""",
-        [PROJECT_ID],
-    ) is None
-    assert await db.fetchone(
-        """SELECT id FROM audit_log
+            [PROJECT_ID],
+        )
+        is None
+    )
+    assert (
+        await db.fetchone(
+            """SELECT id FROM audit_log
            WHERE project_id = ? AND entity_type = 'checkpoint'
              AND action = 'create'""",
-        [PROJECT_ID],
-    ) is None
+            [PROJECT_ID],
+        )
+        is None
+    )
 
 
 @pytest.mark.asyncio
@@ -418,9 +451,7 @@ async def test_checkpoint_resolve_rejects_unowned_target_before_linked_decision(
     foreign_mission = await MissionService(
         db,
         project_id=foreign_project,
-    ).create(
-        MissionCreate(phase="execution", objective="foreign mission")
-    )
+    ).create(MissionCreate(phase="execution", objective="foreign mission"))
     foreign_service = CheckpointService(db, project_id=foreign_project)
     foreign_checkpoint = await foreign_service.create(
         CheckpointCreate(
@@ -429,11 +460,7 @@ async def test_checkpoint_resolve_rejects_unowned_target_before_linked_decision(
             description="foreign checkpoint source",
         )
     )
-    target_id = (
-        "chk_missing_resolve"
-        if target_kind == "missing"
-        else foreign_checkpoint.id
-    )
+    target_id = "chk_missing_resolve" if target_kind == "missing" else foreign_checkpoint.id
     changes_before = db.conn.total_changes
 
     with pytest.raises(CheckpointNotFoundError, match="not found"):
@@ -457,23 +484,32 @@ async def test_checkpoint_resolve_rejects_unowned_target_before_linked_decision(
         "resolution": None,
         "linked_decision_id": None,
     }
-    assert await db.fetchone(
-        """SELECT id FROM decisions
+    assert (
+        await db.fetchone(
+            """SELECT id FROM decisions
            WHERE project_id = ? AND chosen = ?""",
-        [PROJECT_ID, "must not create an orphan decision"],
-    ) is None
-    assert await db.fetchone(
-        """SELECT id FROM events
+            [PROJECT_ID, "must not create an orphan decision"],
+        )
+        is None
+    )
+    assert (
+        await db.fetchone(
+            """SELECT id FROM events
            WHERE project_id = ? AND entity_type = 'checkpoint'
              AND entity_id = ? AND event_type = 'checkpoint_resolved'""",
-        [PROJECT_ID, target_id],
-    ) is None
-    assert await db.fetchone(
-        """SELECT id FROM audit_log
+            [PROJECT_ID, target_id],
+        )
+        is None
+    )
+    assert (
+        await db.fetchone(
+            """SELECT id FROM audit_log
            WHERE project_id = ? AND entity_type = 'checkpoint'
              AND entity_id = ? AND action = 'update'""",
-        [PROJECT_ID, target_id],
-    ) is None
+            [PROJECT_ID, target_id],
+        )
+        is None
+    )
 
 
 @pytest.mark.asyncio
@@ -518,16 +554,22 @@ async def test_checkpoint_resolve_failure_restores_checkpoint_and_linked_decisio
     assert restored.status == "open"
     assert restored.resolution is None
     assert restored.linked_decision_id is None
-    assert await db.fetchone(
-        """SELECT id FROM decisions
+    assert (
+        await db.fetchone(
+            """SELECT id FROM decisions
            WHERE question = 'atomiccheckpointresolverollbacktoken'"""
-    ) is None
-    assert await db.fetchone(
-        """SELECT id FROM events
+        )
+        is None
+    )
+    assert (
+        await db.fetchone(
+            """SELECT id FROM events
            WHERE event_type = 'checkpoint_resolved'
              AND entity_id = ?""",
-        [checkpoint.id],
-    ) is None
+            [checkpoint.id],
+        )
+        is None
+    )
 
 
 @pytest.mark.asyncio
@@ -573,9 +615,10 @@ async def test_note_update_failure_restores_row_edges_and_fts(
     assert await db.fetchone(
         "SELECT id FROM fts_journal WHERE fts_journal MATCH 'atomicbeforetoken'"
     ) == {"id": note.id}
-    assert await db.fetchone(
-        "SELECT id FROM fts_journal WHERE fts_journal MATCH 'atomicaftertoken'"
-    ) is None
+    assert (
+        await db.fetchone("SELECT id FROM fts_journal WHERE fts_journal MATCH 'atomicaftertoken'")
+        is None
+    )
 
 
 @pytest.mark.asyncio
@@ -612,28 +655,34 @@ async def test_report_materialization_failure_rolls_back_whole_report(
     restored = await mission_service.get(mission.id)
     assert restored.status == mission.status
     assert restored.report is None
-    assert await db.fetchall(
-        "SELECT id FROM journal WHERE related_mission = ? AND project_id = ?",
-        [mission.id, PROJECT_ID],
-    ) == []
-    assert await db.fetchone(
-        """SELECT id FROM events
+    assert (
+        await db.fetchall(
+            "SELECT id FROM journal WHERE related_mission = ? AND project_id = ?",
+            [mission.id, PROJECT_ID],
+        )
+        == []
+    )
+    assert (
+        await db.fetchone(
+            """SELECT id FROM events
            WHERE project_id = ? AND event_type = 'mission_completed'
              AND entity_id = ?""",
-        [PROJECT_ID, mission.id],
-    ) is None
+            [PROJECT_ID, mission.id],
+        )
+        is None
+    )
     audit_rows = await db.fetchall(
         "SELECT details FROM audit_log WHERE project_id = ? AND entity_id = ?",
         [PROJECT_ID, mission.id],
     )
     assert not any(
-        row["details"]
-        and json.loads(row["details"]).get("action") == "submit_report"
+        row["details"] and json.loads(row["details"]).get("action") == "submit_report"
         for row in audit_rows
     )
-    assert await db.fetchone(
-        "SELECT id FROM fts_journal WHERE fts_journal MATCH 'reportfirsttoken'"
-    ) is None
+    assert (
+        await db.fetchone("SELECT id FROM fts_journal WHERE fts_journal MATCH 'reportfirsttoken'")
+        is None
+    )
 
 
 @pytest.mark.asyncio

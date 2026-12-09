@@ -16,6 +16,11 @@ from rka.mcp.operation_args import (
     RecordExperimentObservationArgs,
 )
 from rka.mcp.verb_dispatch import dispatch_execute_typed, dispatch_query_typed
+from tests.test_mcp.shared_patch import patch_shared
+
+
+async def _no_session_start(_project_id: str | None) -> None:
+    return None
 
 
 @pytest.fixture
@@ -40,7 +45,12 @@ def captured_requests(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
             base_url="http://testserver",
         )
 
-    monkeypatch.setattr(server, "_client", client)
+    patch_shared(monkeypatch, "_client", client)
+    # These tests assert the exact requests a handler makes. The session_start
+    # hook fires on the first call for a project in each MCP process; it is
+    # covered in tests/test_mcp/test_session_start_hook.py and would otherwise
+    # appear here or not depending on which tests ran first.
+    patch_shared(monkeypatch, "_maybe_fire_session_start", _no_session_start)
     return captured
 
 
@@ -72,8 +82,7 @@ async def test_typed_reads_route_to_detail_and_filtered_list(
     await dispatch_query_typed(listed)
 
     experiment_requests = [
-        request for request in captured_requests
-        if request["path"].startswith("/api/experiment-")
+        request for request in captured_requests if request["path"].startswith("/api/experiment-")
     ]
     assert experiment_requests == [
         {
@@ -166,19 +175,11 @@ async def test_observation_value_contract_is_visible_before_execution() -> None:
     typed_schema = RecordExperimentObservationArgs.model_json_schema()
     properties = typed_schema["properties"]
 
-    assert "metric/comparison/test require one value" in properties["kind"][
-        "description"
-    ]
-    assert "Mutually exclusive with value_text" in properties["value_real"][
-        "description"
-    ]
-    assert "required for qualitative/failure" in properties["value_text"][
-        "description"
-    ]
+    assert "metric/comparison/test require one value" in properties["kind"]["description"]
+    assert "Mutually exclusive with value_text" in properties["value_real"]["description"]
+    assert "required for qualitative/failure" in properties["value_text"]["description"]
 
-    described = json.loads(
-        await server.rka_describe(operation="record_experiment_observation")
-    )
+    described = json.loads(await server.rka_describe(operation="record_experiment_observation"))
     assert "at most one of value_real and value_text" in described["notes"]
     assert "metric, comparison, and test require one" in described["notes"]
     assert "qualitative and failure require value_text" in described["notes"]

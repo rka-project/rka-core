@@ -73,7 +73,9 @@ class TestGateDirection:
         2.9.0 while the allowlist still read ("2.7", "2.8").
         """
         pyproject = (Path(__file__).resolve().parents[2] / "pyproject.toml").read_text()
-        line = next(candidate for candidate in pyproject.splitlines() if candidate.startswith("version"))
+        line = next(
+            candidate for candidate in pyproject.splitlines() if candidate.startswith("version")
+        )
         shipped = line.split("=", 1)[1].strip().strip('"').strip("'")
         parsed = bridge.parse_version(shipped)
         assert parsed is not None, f"unparseable version in pyproject.toml: {shipped!r}"

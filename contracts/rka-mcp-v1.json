@@ -148,6 +148,16 @@
         "tool": "rka_execute"
       },
       {
+        "category": "literature",
+        "operation": "search_arxiv",
+        "tool": "rka_execute"
+      },
+      {
+        "category": "literature",
+        "operation": "search_semantic_scholar",
+        "tool": "rka_execute"
+      },
+      {
         "category": "claims",
         "operation": "set_claim_scope",
         "tool": "rka_execute"
@@ -388,12 +398,12 @@
   },
   "operation_counts": {
     "core_maturity": {
-      "preview": 26,
+      "preview": 28,
       "stable": 89
     },
     "ownership": {
       "agentic-unsupported": 5,
-      "core": 115,
+      "core": 117,
       "core-legacy": 1,
       "writer-compatibility": 43
     }
@@ -10606,60 +10616,9 @@
         "type": "object"
       }
     },
-    "rka_help": {
-      "input_schema": {
-        "properties": {
-          "name": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "name"
-        ],
-        "type": "object"
-      },
-      "output_schema": {
-        "properties": {
-          "result": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "result"
-        ],
-        "type": "object"
-      }
-    },
     "rka_list_skills": {
       "input_schema": {
         "properties": {},
-        "type": "object"
-      },
-      "output_schema": {
-        "properties": {
-          "result": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "result"
-        ],
-        "type": "object"
-      }
-    },
-    "rka_load_tools": {
-      "input_schema": {
-        "properties": {
-          "names": {
-            "items": {
-              "type": "string"
-            },
-            "type": "array"
-          }
-        },
-        "required": [
-          "names"
-        ],
         "type": "object"
       },
       "output_schema": {

@@ -532,14 +532,13 @@ class ManuscriptPlanningService(BaseService):
             candidates = [
                 item
                 for item in by_stage[stage]
-                if item["version"]["lifecycle"]
-                not in {"parked", "superseded", "archived"}
+                if item["version"]["lifecycle"] not in {"parked", "superseded", "archived"}
             ]
-            selected = [
-                item for item in candidates if item["version"]["lifecycle"] == "selected"
-            ]
-            current = selected[0] if len(selected) == 1 else (
-                candidates[0] if len(candidates) == 1 else None
+            selected = [item for item in candidates if item["version"]["lifecycle"] == "selected"]
+            current = (
+                selected[0]
+                if len(selected) == 1
+                else (candidates[0] if len(candidates) == 1 else None)
             )
             blockers: list[str] = []
             warnings: list[str] = []
@@ -551,8 +550,7 @@ class ManuscriptPlanningService(BaseService):
             ]
             if missing_prerequisites:
                 blockers.append(
-                    "Prerequisite stages are not ready: "
-                    + ", ".join(missing_prerequisites)
+                    "Prerequisite stages are not ready: " + ", ".join(missing_prerequisites)
                 )
             if len(selected) > 1:
                 blockers.append("Multiple artifacts are marked selected for this stage")
@@ -579,9 +577,7 @@ class ManuscriptPlanningService(BaseService):
                         for reference in upstream:
                             head = selected_heads.get(str(reference["stage_type"]))
                             if head is None:
-                                upstream_conflicts.append(
-                                    {"reference": reference, "current": None}
-                                )
+                                upstream_conflicts.append({"reference": reference, "current": None})
                                 continue
                             head_version = head["version"]
                             if (
@@ -622,8 +618,7 @@ class ManuscriptPlanningService(BaseService):
                     "prerequisites": prerequisites,
                     "dependents": [
                         candidate_stage
-                        for candidate_stage, candidate_prerequisites
-                        in _ARGUMENT_STAGE_PREREQUISITES.items()
+                        for candidate_stage, candidate_prerequisites in _ARGUMENT_STAGE_PREREQUISITES.items()
                         if stage in candidate_prerequisites
                     ],
                     "current_artifact": current,
@@ -695,11 +690,9 @@ class ManuscriptPlanningService(BaseService):
             if item["stage_type"] == "evaluation"
             and item["version"]["lifecycle"] not in {"parked", "superseded", "archived"}
         ]
-        selected = [
-            item for item in candidates if item["version"]["lifecycle"] == "selected"
-        ]
-        artifact = selected[0] if len(selected) == 1 else (
-            candidates[0] if len(candidates) == 1 else None
+        selected = [item for item in candidates if item["version"]["lifecycle"] == "selected"]
+        artifact = (
+            selected[0] if len(selected) == 1 else (candidates[0] if len(candidates) == 1 else None)
         )
         blockers: list[str] = []
         warnings: list[str] = []
@@ -846,7 +839,10 @@ class ManuscriptPlanningService(BaseService):
             claim_view["prohibited_wording"] = parse_json_field(
                 claim_view.get("prohibited_wording"), []
             )
-            if branch.get("manuscript_id") and claim_view["manuscript_id"] != branch["manuscript_id"]:
+            if (
+                branch.get("manuscript_id")
+                and claim_view["manuscript_id"] != branch["manuscript_id"]
+            ):
                 blockers.append("The claim belongs to a different manuscript")
             if claim_view["state"] != "active":
                 blockers.append("The evaluated manuscript claim is not active")
@@ -976,9 +972,7 @@ class ManuscriptPlanningService(BaseService):
                     f"Requirement {requirement['local_key']} has an invalid exact experiment plan"
                 )
         elif requirement.get("required"):
-            blockers.append(
-                f"Requirement {requirement['local_key']} has no exact experiment plan"
-            )
+            blockers.append(f"Requirement {requirement['local_key']} has no exact experiment plan")
 
         observations: list[dict[str, Any]] = []
         conclusive = 0
@@ -1047,13 +1041,9 @@ class ManuscriptPlanningService(BaseService):
                 f"Requirement {requirement['local_key']} lacks conclusive located evidence"
             )
         if requirement.get("required") and not requirement.get("acceptance_criteria"):
-            blockers.append(
-                f"Requirement {requirement['local_key']} lacks acceptance criteria"
-            )
+            blockers.append(f"Requirement {requirement['local_key']} lacks acceptance criteria")
         if requirement.get("required") and not requirement.get("failure_criteria"):
-            blockers.append(
-                f"Requirement {requirement['local_key']} lacks falsification criteria"
-            )
+            blockers.append(f"Requirement {requirement['local_key']} lacks falsification criteria")
         return {
             "requirement": dict(requirement),
             "plan": plan_view,
@@ -1111,9 +1101,7 @@ class ManuscriptPlanningService(BaseService):
                 action="rq_promoted",
             )
             bindings = artifact["version"]["evidence_bindings"]
-            decision = await DecisionService(
-                self.db, project_id=self.project_id
-            ).create(
+            decision = await DecisionService(self.db, project_id=self.project_id).create(
                 DecisionCreate(
                     question=str(candidate["question"]),
                     chosen=str(candidate["question"]),
@@ -1471,9 +1459,7 @@ class ManuscriptPlanningService(BaseService):
                 if requirement.get("experiment_id")
                 else "Create and review an exact experiment plan before execution."
             )
-            mission = await MissionService(
-                self.db, project_id=self.project_id
-            ).create(
+            mission = await MissionService(self.db, project_id=self.project_id).create(
                 MissionCreate(
                     phase=data.phase,
                     objective=requirement.get("missing_evidence") or requirement["description"],
@@ -1498,11 +1484,11 @@ class ManuscriptPlanningService(BaseService):
                     scope_boundaries="\n".join(commitment.get("conditions", [])) or None,
                     checkpoint_triggers=(
                         "Failure/falsification criteria:\n" + "\n".join(failures)
-                        if failures else None
+                        if failures
+                        else None
                     ),
                     motivated_by_decision=(
-                        data.motivated_by_decision
-                        or commitment["research_question_refs"][0]
+                        data.motivated_by_decision or commitment["research_question_refs"][0]
                     ),
                     tags=[
                         "workbench:evaluation",
@@ -1573,9 +1559,7 @@ class ManuscriptPlanningService(BaseService):
                 events=events,
             )
             if projected["verdict"] == "Blocked":
-                raise ValueError(
-                    "result proposal is blocked: " + "; ".join(projected["blockers"])
-                )
+                raise ValueError("result proposal is blocked: " + "; ".join(projected["blockers"]))
             located = [
                 observation
                 for requirement in projected["requirements"]
@@ -1636,21 +1620,16 @@ class ManuscriptPlanningService(BaseService):
                 raise PlanningConflictError("the exact evaluated claim is no longer current")
             unit_links = list(claim_spec.get("unit_links") or [])
             unit_links = [
-                link
-                for link in unit_links
-                if link.get("unit_key") != data.result_unit_local_key
+                link for link in unit_links if link.get("unit_key") != data.result_unit_local_key
             ]
-            unit_links.append(
-                {"unit_key": data.result_unit_local_key, "relationship": "tests"}
-            )
+            unit_links.append({"unit_key": data.result_unit_local_key, "relationship": "tests"})
             claim_spec["unit_links"] = unit_links
 
             existing_unit = next(
                 (
                     item
                     for item in units
-                    if (item.get("unit_id") or item.get("local_key"))
-                    == data.result_unit_local_key
+                    if (item.get("unit_id") or item.get("local_key")) == data.result_unit_local_key
                 ),
                 None,
             )
@@ -1666,9 +1645,7 @@ class ManuscriptPlanningService(BaseService):
                 "title": data.title,
                 "artifact_ref": data.artifact_ref,
                 "allowed_interpretation": commitment["allowed_interpretation"],
-                "prohibited_interpretation": "; ".join(
-                    commitment["prohibited_interpretation"]
-                ),
+                "prohibited_interpretation": "; ".join(commitment["prohibited_interpretation"]),
                 "sequence": sequence,
                 "status": "planned",
                 "evidence_ids": claim_spec.get("evidence_ids", []),
@@ -1677,8 +1654,7 @@ class ManuscriptPlanningService(BaseService):
             }
             units = [
                 result_spec
-                if (item.get("unit_id") or item.get("local_key"))
-                == data.result_unit_local_key
+                if (item.get("unit_id") or item.get("local_key")) == data.result_unit_local_key
                 else item
                 for item in units
             ]
@@ -1701,12 +1677,8 @@ class ManuscriptPlanningService(BaseService):
                     ],
                 )
             )
-            observation_ids = [
-                item["binding"]["observation_id"] for item in located
-            ]
-            locator_ids = [
-                locator["id"] for item in located for locator in item["locators"]
-            ]
+            observation_ids = [item["binding"]["observation_id"] for item in located]
+            locator_ids = [locator["id"] for item in located for locator in item["locators"]]
             event = await self._insert_evaluation_event(
                 branch=branch,
                 artifact=artifact,
@@ -1746,14 +1718,10 @@ class ManuscriptPlanningService(BaseService):
         unit would contradict the binding's explicit claim effect.
         """
         misaligned = [
-            item
-            for item in located
-            if item["binding"]["claim_effect"] != "supports_as_worded"
+            item for item in located if item["binding"]["claim_effect"] != "supports_as_worded"
         ]
         if misaligned:
-            effects = sorted(
-                {item["binding"]["claim_effect"] for item in misaligned}
-            )
+            effects = sorted({item["binding"]["claim_effect"] for item in misaligned})
             raise ValueError(
                 "result proposal requires evidence aligned with the current claim; "
                 "revise or replace the claim and evaluation contract for: "
@@ -1865,9 +1833,7 @@ class ManuscriptPlanningService(BaseService):
             raise ValueError("evaluation action is blocked by unresolved or missing items")
         findings = self._stage_contract_findings("evaluation", version)
         if findings:
-            raise ValueError(
-                "evaluation contract is not action-ready: " + "; ".join(findings)
-            )
+            raise ValueError("evaluation contract is not action-ready: " + "; ".join(findings))
         commitment = next(
             (
                 item
@@ -1877,9 +1843,7 @@ class ManuscriptPlanningService(BaseService):
             None,
         )
         if commitment is None:
-            raise PlanningNotFoundError(
-                f"evaluation commitment {commitment_key!r} not found"
-            )
+            raise PlanningNotFoundError(f"evaluation commitment {commitment_key!r} not found")
         if commitment.get("disposition") != "selected":
             raise ValueError("evaluation commitment must be selected before canonical action")
         return branch, artifact, commitment
@@ -2030,9 +1994,7 @@ class ManuscriptPlanningService(BaseService):
             None,
         )
         if candidate is None:
-            raise PlanningNotFoundError(
-                f"{candidate_kind} candidate {candidate_key!r} not found"
-            )
+            raise PlanningNotFoundError(f"{candidate_kind} candidate {candidate_key!r} not found")
         if candidate.get("disposition") != "selected":
             raise ValueError("candidate must be selected before promotion")
         findings = self._stage_contract_findings("rq_contribution", version)
@@ -2062,9 +2024,7 @@ class ManuscriptPlanningService(BaseService):
             ],
         )
         if row is not None:
-            raise PlanningConflictError(
-                f"candidate already has a {action.replace('_', ' ')} event"
-            )
+            raise PlanningConflictError(f"candidate already has a {action.replace('_', ' ')} event")
 
     async def _promotion_artifact(self, event: Mapping[str, Any]) -> dict[str, Any]:
         artifact = await self.db.fetchone(
@@ -2282,9 +2242,7 @@ class ManuscriptPlanningService(BaseService):
         add_slot("response", paragraph_payload.get("response"), paragraph)
         if challenge:
             pairs = challenge["version"]["payload"].get("pairs", [])
-            text = " ".join(
-                f"{pair['challenge']} -> {pair['innovation']}" for pair in pairs
-            )
+            text = " ".join(f"{pair['challenge']} -> {pair['innovation']}" for pair in pairs)
             add_slot("challenge_innovation", text, challenge)
         else:
             add_slot(

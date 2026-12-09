@@ -17,13 +17,13 @@ from rka.services.base import BaseService
 logger = logging.getLogger(__name__)
 
 
-
 class ArtifactService(BaseService):
     """Manages file artifacts and figure extraction pipeline."""
 
     def __init__(self, *args, file_policy=None, **kwargs):
         super().__init__(*args, **kwargs)
         from rka.infra.file_access import FileAccessPolicy
+
         self.file_policy = file_policy if file_policy is not None else FileAccessPolicy()
 
     async def register(
@@ -259,9 +259,12 @@ class ArtifactService(BaseService):
     async def _extract_from_image(self, artifact_id: str, filepath: str) -> list[dict]:
         """Extract figure data from an image file."""
         from rka.infra.llm import LLMUnavailableError
+
         figures = []
         if not self.llm:
-            raise LLMUnavailableError("ArtifactService figure extraction requires a configured LLM.")
+            raise LLMUnavailableError(
+                "ArtifactService figure extraction requires a configured LLM."
+            )
 
         # Read basic info
         path = Path(filepath)

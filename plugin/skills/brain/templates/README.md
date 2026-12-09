@@ -52,9 +52,9 @@ Write both tags on every saved note: the kind tag (`rwf-gap-note`,
 `rwf-hypothesis-test`, `rwf-stop-pivot`) and the set tag `rwf-v0`. Tags are
 matched by `search` token by token on hyphen-delimited segments, so the query
 `rwf stop pivot` scoped to journal entries surfaces every Stop / Pivot Note.
-Do not rely on `journal` `filters.tags` for this; through Core 3.0.1 that
-filter is not applied (rka-project/rka-core#170 tracks the fix). `search`
-works on every version; see the retrieval notes in `executor/workflows.md`.
+`journal` with `filters.tags` (exact tag names, every listed tag required)
+also lists them; before Core 3.1.0 that filter was ignored, so use `search`
+against an older backend. See the retrieval notes in `executor/workflows.md`.
 
 ## Evidence-status boundary
 
@@ -96,10 +96,11 @@ The protocol is one set of files; only the way a client reaches them differs.
 - **Any stdio MCP client (Claude Desktop, Codex, others).** Nothing is
   installed on disk for the client. Where the client exposes MCP prompts,
   `brain_skill`, `executor_skill` and `pi_skill` return the role `SKILL.md`.
-  Everywhere, `rka_load_tools(["rka_read_skill", "rka_start_session"])` brings
-  the two adapter tools online; `rka_start_session("executor")` returns the
-  role guide, and `rka_read_skill("brain", "templates/gap-note.md")` returns a
-  template. References must stay inside the `brain` skill directory, which is
+  Everywhere, `rka_read_skill` is a startup tool and needs no loading step:
+  `rka_read_skill("executor")` returns the role guide, and
+  `rka_read_skill("brain", "templates/gap-note.md")` returns a template. The
+  optional `rka_start_session` helper is published only when the server
+  starts with `RKA_SKILL_TOOLS=1`. References must stay inside the `brain` skill directory, which is
   why the templates live there.
 - **Codex native skill folders are not shipped.** Codex documents repo-level
   `.agents/skills` directories and `$HOME/.agents/skills` for personal skills,

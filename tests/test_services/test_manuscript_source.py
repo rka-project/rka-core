@@ -112,9 +112,7 @@ async def test_prepare_then_apply_is_atomic_mode_preserving_and_recoverable(
     db_with_project,
     tmp_path: Path,
 ) -> None:
-    service, _, manuscript_id, workspace, unit_id = await _source_fixture(
-        db_with_project, tmp_path
-    )
+    service, _, manuscript_id, workspace, unit_id = await _source_fixture(db_with_project, tmp_path)
     before = _markdown(unit_id, "Old bounded prose.")
     after = _markdown(unit_id, "New bounded prose.")
     source = workspace / "main.md"
@@ -146,9 +144,7 @@ async def test_prepare_then_apply_is_atomic_mode_preserving_and_recoverable(
     assert applied["status"] == "applied"
     assert source.read_text() == after
     assert source.stat().st_mode & 0o777 == 0o640
-    recovery = Path(db_with_project.db_path).resolve().parent / applied[
-        "recovery_manifest_path"
-    ]
+    recovery = Path(db_with_project.db_path).resolve().parent / applied["recovery_manifest_path"]
     payload = json.loads(recovery.read_text())
     assert payload["before_content_hash"] == _hash(before)
     assert payload["after_content_hash"] == _hash(after)
@@ -157,9 +153,7 @@ async def test_prepare_then_apply_is_atomic_mode_preserving_and_recoverable(
     displaced_relative = applied["events"][-1]["details"]["displaced_source_path"]
     assert displaced_relative == service._source_swap_name(proposal["id"])
     assert applied["events"][-1]["details"]["source_recovery_state"] == "retained"
-    assert applied["events"][-1]["details"]["source_recovery_last_observed"] == (
-        "reviewed_base"
-    )
+    assert applied["events"][-1]["details"]["source_recovery_last_observed"] == ("reviewed_base")
     assert (workspace / displaced_relative).read_text() == before
 
 
@@ -169,9 +163,7 @@ async def test_preopened_external_descriptor_remains_linked_after_apply(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    service, _, manuscript_id, workspace, unit_id = await _source_fixture(
-        db_with_project, tmp_path
-    )
+    service, _, manuscript_id, workspace, unit_id = await _source_fixture(db_with_project, tmp_path)
     before = _markdown(unit_id, "Base inode opened by an external editor.")
     after = _markdown(unit_id, "Reviewed proposal installed at the public target.")
     external = _markdown(unit_id, "External bytes written through the pre-opened inode.")
@@ -223,15 +215,11 @@ async def test_preopened_external_descriptor_remains_linked_after_apply(
         assert os.fstat(editor_fd).st_ino == retained.stat().st_ino
         assert os.fstat(editor_fd).st_nlink >= 1
         assert retained.read_text() == external
-        assert applied["events"][-1]["details"]["source_recovery_state"] == (
-            "retained"
+        assert applied["events"][-1]["details"]["source_recovery_state"] == ("retained")
+        assert applied["events"][-1]["details"]["source_recovery_last_observed"] == "unclassified"
+        recovery = (
+            Path(db_with_project.db_path).resolve().parent / applied["recovery_manifest_path"]
         )
-        assert applied["events"][-1]["details"][
-            "source_recovery_last_observed"
-        ] == "unclassified"
-        recovery = Path(db_with_project.db_path).resolve().parent / applied[
-            "recovery_manifest_path"
-        ]
         assert (recovery.parent / "before.bin").read_text() == before
         assert json.loads(recovery.read_text())["displaced_source_path"] == swap_name
     finally:
@@ -244,9 +232,7 @@ async def test_apply_creates_a_missing_source_with_no_clobber_link(
     db_with_project,
     tmp_path: Path,
 ) -> None:
-    service, _, manuscript_id, workspace, unit_id = await _source_fixture(
-        db_with_project, tmp_path
-    )
+    service, _, manuscript_id, workspace, unit_id = await _source_fixture(db_with_project, tmp_path)
     after = _markdown(unit_id, "Create a previously missing source.")
     source = workspace / "main.md"
     proposal = await service.create_proposal(
@@ -271,15 +257,11 @@ async def test_apply_creates_a_missing_source_with_no_clobber_link(
     )
     assert applied["status"] == "applied"
     assert source.read_text() == after
-    recovery = Path(db_with_project.db_path).resolve().parent / applied[
-        "recovery_manifest_path"
-    ]
+    recovery = Path(db_with_project.db_path).resolve().parent / applied["recovery_manifest_path"]
     assert json.loads(recovery.read_text())["before_existed"] is False
     assert not (recovery.parent / "before.bin").exists()
     assert applied["events"][-1]["details"]["source_recovery_state"] == "missing"
-    assert applied["events"][-1]["details"]["source_recovery_last_observed"] == (
-        "missing"
-    )
+    assert applied["events"][-1]["details"]["source_recovery_last_observed"] == ("missing")
 
 
 @pytest.mark.asyncio
@@ -287,9 +269,7 @@ async def test_missing_source_restart_retains_preexisting_proposal_inode(
     db_with_project,
     tmp_path: Path,
 ) -> None:
-    service, _, manuscript_id, workspace, unit_id = await _source_fixture(
-        db_with_project, tmp_path
-    )
+    service, _, manuscript_id, workspace, unit_id = await _source_fixture(db_with_project, tmp_path)
     after = _markdown(unit_id, "Crash-interrupted missing-file proposal.")
     source = workspace / "main.md"
     proposal = await service.create_proposal(
@@ -334,9 +314,7 @@ async def test_missing_source_restart_retains_preexisting_proposal_inode(
     assert retained.read_text() == after
     assert source.stat().st_ino == retained.stat().st_ino
     assert applied["events"][-1]["details"]["source_recovery_state"] == "retained"
-    assert applied["events"][-1]["details"]["source_recovery_last_observed"] == (
-        "proposal"
-    )
+    assert applied["events"][-1]["details"]["source_recovery_last_observed"] == ("proposal")
     assert applied["events"][-1]["details"]["displaced_source_path"] is None
     assert applied["events"][-1]["details"]["retained_source_path"] == swap_name
 
@@ -347,9 +325,7 @@ async def test_external_file_appearing_at_missing_source_commit_is_preserved(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    service, _, manuscript_id, workspace, unit_id = await _source_fixture(
-        db_with_project, tmp_path
-    )
+    service, _, manuscript_id, workspace, unit_id = await _source_fixture(db_with_project, tmp_path)
     proposed = _markdown(unit_id, "Proposed missing source.")
     external = _markdown(unit_id, "External source won the creation race.")
     source = workspace / "main.md"
@@ -423,9 +399,7 @@ async def test_external_edit_creates_durable_conflict_without_overwrite(
     db_with_project,
     tmp_path: Path,
 ) -> None:
-    service, _, manuscript_id, workspace, unit_id = await _source_fixture(
-        db_with_project, tmp_path
-    )
+    service, _, manuscript_id, workspace, unit_id = await _source_fixture(db_with_project, tmp_path)
     before = _markdown(unit_id, "Initial prose.")
     proposed = _markdown(unit_id, "Proposed prose.")
     external = _markdown(unit_id, "Externally edited prose.")
@@ -458,10 +432,7 @@ async def test_external_edit_creates_durable_conflict_without_overwrite(
     assert conflicted["status"] == "conflicted"
     assert conflicted["events"][-1]["details"]["file_written"] is False
     assert conflicted["events"][-1]["details"]["transient_exchange"] is False
-    assert (
-        conflicted["events"][-1]["details"]["transient_exchange_state"]
-        == "not_observed"
-    )
+    assert conflicted["events"][-1]["details"]["transient_exchange_state"] == "not_observed"
     assert conflicted["events"][-1]["details"]["final_target_preserved"] is True
     assert conflicted["events"][-1]["details"]["current_content_hash"] == _hash(external)
 
@@ -472,9 +443,7 @@ async def test_retry_completes_ledger_after_replace_before_transition_failure(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    service, _, manuscript_id, workspace, unit_id = await _source_fixture(
-        db_with_project, tmp_path
-    )
+    service, _, manuscript_id, workspace, unit_id = await _source_fixture(db_with_project, tmp_path)
     before = _markdown(unit_id, "Before interrupted apply.")
     after = _markdown(unit_id, "After interrupted apply.")
     source = workspace / "main.md"
@@ -530,9 +499,7 @@ async def test_same_file_concurrent_applies_yield_without_event_loop_deadlock(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    service, _, manuscript_id, workspace, unit_id = await _source_fixture(
-        db_with_project, tmp_path
-    )
+    service, _, manuscript_id, workspace, unit_id = await _source_fixture(db_with_project, tmp_path)
     before = _markdown(unit_id, "Before concurrent applies.")
     first_after = _markdown(unit_id, "First concurrent proposal.")
     second_after = _markdown(unit_id, "Second concurrent proposal.")
@@ -570,13 +537,9 @@ async def test_same_file_concurrent_applies_yield_without_event_loop_deadlock(
         actor="web_ui",
         reason="Apply one of two concurrent proposals.",
     )
-    first_task = asyncio.create_task(
-        service.apply_proposal(proposals[0]["id"], transition)
-    )
+    first_task = asyncio.create_task(service.apply_proposal(proposals[0]["id"], transition))
     await asyncio.wait_for(entered.wait(), timeout=1)
-    second_task = asyncio.create_task(
-        service.apply_proposal(proposals[1]["id"], transition)
-    )
+    second_task = asyncio.create_task(service.apply_proposal(proposals[1]["id"], transition))
     await asyncio.sleep(0.05)
     assert not second_task.done()
     release.set()
@@ -598,9 +561,7 @@ async def test_apply_serializes_reject_and_supersede_after_filesystem_commit(
     monkeypatch: pytest.MonkeyPatch,
     closing_action: str,
 ) -> None:
-    service, _, manuscript_id, workspace, unit_id = await _source_fixture(
-        db_with_project, tmp_path
-    )
+    service, _, manuscript_id, workspace, unit_id = await _source_fixture(db_with_project, tmp_path)
     before = _markdown(unit_id, "Before terminal-state race.")
     after = _markdown(unit_id, "Applied content wins the serialized race.")
     source = workspace / "main.md"
@@ -678,9 +639,7 @@ async def test_external_edit_after_recovery_is_preserved_before_final_replace(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    service, _, manuscript_id, workspace, unit_id = await _source_fixture(
-        db_with_project, tmp_path
-    )
+    service, _, manuscript_id, workspace, unit_id = await _source_fixture(db_with_project, tmp_path)
     before = _markdown(unit_id, "Before late external edit.")
     proposed = _markdown(unit_id, "Proposed content.")
     external = _markdown(unit_id, "External edit after recovery.")
@@ -721,15 +680,10 @@ async def test_external_edit_after_recovery_is_preserved_before_final_replace(
     assert source.read_text() == external
     conflicted = await service.get_proposal(proposal["id"])
     assert conflicted["status"] == "conflicted"
-    assert conflicted["events"][-1]["details"]["current_content_hash"] == _hash(
-        external
-    )
+    assert conflicted["events"][-1]["details"]["current_content_hash"] == _hash(external)
     assert conflicted["events"][-1]["details"]["file_written"] is True
     assert conflicted["events"][-1]["details"]["transient_exchange"] is True
-    assert (
-        conflicted["events"][-1]["details"]["transient_exchange_state"]
-        == "observed"
-    )
+    assert conflicted["events"][-1]["details"]["transient_exchange_state"] == "observed"
     assert conflicted["events"][-1]["details"]["final_target_preserved"] is True
     recovery = service._recovery_manifest_path(conflicted)
     assert (recovery.parent / "before.bin").read_text() == before
@@ -741,9 +695,7 @@ async def test_retry_reconciles_failure_after_replace_before_directory_fsync(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    service, _, manuscript_id, workspace, unit_id = await _source_fixture(
-        db_with_project, tmp_path
-    )
+    service, _, manuscript_id, workspace, unit_id = await _source_fixture(db_with_project, tmp_path)
     before = _markdown(unit_id, "Before directory fsync failure.")
     after = _markdown(unit_id, "After directory fsync failure.")
     source = workspace / "main.md"
@@ -813,9 +765,7 @@ async def test_retry_fsyncs_restored_external_source_before_terminal_conflict(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    service, _, manuscript_id, workspace, unit_id = await _source_fixture(
-        db_with_project, tmp_path
-    )
+    service, _, manuscript_id, workspace, unit_id = await _source_fixture(db_with_project, tmp_path)
     before = _markdown(unit_id, "Base before rollback durability failure.")
     after = _markdown(unit_id, "Proposal involved in rollback durability failure.")
     external = _markdown(unit_id, "External object restored before fsync failure.")
@@ -842,9 +792,7 @@ async def test_retry_fsyncs_restored_external_source_before_terminal_conflict(
             source.write_text(external)
         original_exchange(*args, **kwargs)
 
-    monkeypatch.setattr(
-        service, "_atomic_exchange_at", inject_external_before_exchange
-    )
+    monkeypatch.setattr(service, "_atomic_exchange_at", inject_external_before_exchange)
     original_fsync = os.fsync
     workspace_stat = workspace.stat()
     source_directory_fsyncs = 0
@@ -868,9 +816,7 @@ async def test_retry_fsyncs_restored_external_source_before_terminal_conflict(
         actor="web_ui",
         reason="Preserve and durably restore the external source.",
     )
-    with pytest.raises(
-        ManuscriptSourceSecurityError, match="could not be rolled back safely"
-    ):
+    with pytest.raises(ManuscriptSourceSecurityError, match="could not be rolled back safely"):
         await service.apply_proposal(proposal["id"], transition)
     assert source.read_text() == external
     assert (await service.get_proposal(proposal["id"]))["status"] == "proposed"
@@ -905,9 +851,7 @@ async def test_terminal_conflict_retains_every_preexisting_recovery_inode(
     tmp_path: Path,
     swap_state: str,
 ) -> None:
-    service, _, manuscript_id, workspace, unit_id = await _source_fixture(
-        db_with_project, tmp_path
-    )
+    service, _, manuscript_id, workspace, unit_id = await _source_fixture(db_with_project, tmp_path)
     before = _markdown(unit_id, "Base before conflict-side swap cleanup.")
     after = _markdown(unit_id, "Proposal retained at the deterministic swap name.")
     external = _markdown(unit_id, "External source already restored at target.")
@@ -943,24 +887,16 @@ async def test_terminal_conflict_retains_every_preexisting_recovery_inode(
     assert conflicted["status"] == "conflicted"
     if swap_state == "proposed":
         assert swap.read_text() == after
-        assert conflicted["events"][-1]["details"]["source_recovery_state"] == (
-            "retained"
-        )
-        assert conflicted["events"][-1]["details"][
-            "source_recovery_last_observed"
-        ] == "proposal"
+        assert conflicted["events"][-1]["details"]["source_recovery_state"] == ("retained")
+        assert conflicted["events"][-1]["details"]["source_recovery_last_observed"] == "proposal"
         assert conflicted["events"][-1]["details"]["retained_source_path"] == swap.name
     else:
         assert swap.read_text() == unexpected
-        assert conflicted["events"][-1]["details"]["source_recovery_state"] == (
-            "retained"
+        assert conflicted["events"][-1]["details"]["source_recovery_state"] == ("retained")
+        assert (
+            conflicted["events"][-1]["details"]["source_recovery_last_observed"] == "unclassified"
         )
-        assert conflicted["events"][-1]["details"][
-            "source_recovery_last_observed"
-        ] == "unclassified"
-        assert conflicted["events"][-1]["details"]["retained_source_path"] == (
-            swap.name
-        )
+        assert conflicted["events"][-1]["details"]["retained_source_path"] == (swap.name)
     assert source.read_text() == external
 
 
@@ -969,9 +905,7 @@ async def test_restart_base_equivalent_target_never_unlinks_retained_inode(
     db_with_project,
     tmp_path: Path,
 ) -> None:
-    service, _, manuscript_id, workspace, unit_id = await _source_fixture(
-        db_with_project, tmp_path
-    )
+    service, _, manuscript_id, workspace, unit_id = await _source_fixture(db_with_project, tmp_path)
     before = _markdown(unit_id, "Reviewed base before an interrupted exchange.")
     after = _markdown(unit_id, "Proposal visible at the interrupted commit point.")
     late = _markdown(unit_id, "Late bytes written through the displaced descriptor.")
@@ -1026,12 +960,8 @@ async def test_restart_base_equivalent_target_never_unlinks_retained_inode(
     conflicted = await service.get_proposal(proposal["id"])
     assert conflicted["status"] == "conflicted"
     assert conflicted["events"][-1]["details"]["source_recovery_state"] == "retained"
-    assert conflicted["events"][-1]["details"]["source_recovery_last_observed"] == (
-        "reviewed_base"
-    )
-    assert conflicted["events"][-1]["details"]["transient_exchange_state"] == (
-        "possible"
-    )
+    assert conflicted["events"][-1]["details"]["source_recovery_last_observed"] == ("reviewed_base")
+    assert conflicted["events"][-1]["details"]["transient_exchange_state"] == ("possible")
 
 
 @pytest.mark.asyncio
@@ -1039,9 +969,7 @@ async def test_restart_proposal_equivalent_retained_inode_stays_linked(
     db_with_project,
     tmp_path: Path,
 ) -> None:
-    service, _, manuscript_id, workspace, unit_id = await _source_fixture(
-        db_with_project, tmp_path
-    )
+    service, _, manuscript_id, workspace, unit_id = await _source_fixture(db_with_project, tmp_path)
     before = _markdown(unit_id, "Base opened before a crash-interrupted apply.")
     after = _markdown(unit_id, "Proposal bytes later mirrored through that descriptor.")
     late = _markdown(unit_id, "Late distinct bytes remain reachable after reconciliation.")
@@ -1105,9 +1033,7 @@ async def test_restart_external_target_with_retained_base_terminalizes(
     monkeypatch: pytest.MonkeyPatch,
     closing_action: str,
 ) -> None:
-    service, _, manuscript_id, workspace, unit_id = await _source_fixture(
-        db_with_project, tmp_path
-    )
+    service, _, manuscript_id, workspace, unit_id = await _source_fixture(db_with_project, tmp_path)
     before = _markdown(unit_id, "Base retained beside an interrupted proposal.")
     after = _markdown(unit_id, "Proposal visible before the process interruption.")
     external = _markdown(unit_id, "External target installed after the interruption.")
@@ -1195,9 +1121,7 @@ async def test_restart_external_target_with_retained_base_terminalizes(
     assert source.read_text() == external
     assert (workspace / swap_name).read_text() == before
     assert prior["events"][-1]["details"]["source_recovery_state"] == "retained"
-    assert prior["events"][-1]["details"]["source_recovery_last_observed"] == (
-        "reviewed_base"
-    )
+    assert prior["events"][-1]["details"]["source_recovery_last_observed"] == ("reviewed_base")
     assert prior["events"][-1]["details"]["retained_source_path"] == swap_name
 
 
@@ -1208,9 +1132,7 @@ async def test_oversized_retained_inode_does_not_block_terminal_transition(
     tmp_path: Path,
     closing_action: str,
 ) -> None:
-    service, _, manuscript_id, workspace, unit_id = await _source_fixture(
-        db_with_project, tmp_path
-    )
+    service, _, manuscript_id, workspace, unit_id = await _source_fixture(db_with_project, tmp_path)
     before = _markdown(unit_id, "Base before an oversized late descriptor write.")
     after = _markdown(unit_id, "Proposal associated with oversized recovery bytes.")
     external = _markdown(unit_id, "External public target remains authoritative.")
@@ -1294,9 +1216,7 @@ async def test_unsafe_hidden_recovery_never_replaces_public_source(
     tmp_path: Path,
     unsafe_kind: str,
 ) -> None:
-    service, _, manuscript_id, workspace, unit_id = await _source_fixture(
-        db_with_project, tmp_path
-    )
+    service, _, manuscript_id, workspace, unit_id = await _source_fixture(db_with_project, tmp_path)
     before = _markdown(unit_id, "Base before unsafe restart recovery.")
     after = _markdown(unit_id, "Public proposal must remain a regular file.")
     source = workspace / "main.md"
@@ -1384,9 +1304,7 @@ async def test_atomic_replace_never_unlinks_an_unowned_source_swap(
     db_with_project,
     tmp_path: Path,
 ) -> None:
-    service, _, manuscript_id, workspace, unit_id = await _source_fixture(
-        db_with_project, tmp_path
-    )
+    service, _, manuscript_id, workspace, unit_id = await _source_fixture(db_with_project, tmp_path)
     before = _markdown(unit_id, "Base before an unowned recovery object.")
     after = _markdown(unit_id, "Proposal must not delete the unowned object.")
     unexpected = _markdown(unit_id, "Unowned recovery bytes remain inspectable.")
@@ -1424,9 +1342,7 @@ async def test_proposal_swap_mutation_at_exchange_is_restored_and_retained(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    service, _, manuscript_id, workspace, unit_id = await _source_fixture(
-        db_with_project, tmp_path
-    )
+    service, _, manuscript_id, workspace, unit_id = await _source_fixture(db_with_project, tmp_path)
     before = _markdown(unit_id, "Base before proposal-swap mutation.")
     after = _markdown(unit_id, "Proposal before boundary mutation.")
     external = _markdown(unit_id, "External bytes injected into the proposal inode.")
@@ -1475,12 +1391,8 @@ async def test_proposal_swap_mutation_at_exchange_is_restored_and_retained(
     assert retained.read_text() == external
     conflicted = await service.get_proposal(proposal["id"])
     assert conflicted["status"] == "conflicted"
-    assert conflicted["events"][-1]["details"]["source_recovery_state"] == (
-        "retained"
-    )
-    assert conflicted["events"][-1]["details"][
-        "source_recovery_last_observed"
-    ] == "unclassified"
+    assert conflicted["events"][-1]["details"]["source_recovery_state"] == ("retained")
+    assert conflicted["events"][-1]["details"]["source_recovery_last_observed"] == "unclassified"
     assert conflicted["events"][-1]["details"]["retained_source_path"] == swap_name
 
 
@@ -1492,9 +1404,7 @@ async def test_reject_and_supersede_fsync_prior_rollback_state_before_closing(
     monkeypatch: pytest.MonkeyPatch,
     closing_action: str,
 ) -> None:
-    service, _, manuscript_id, workspace, unit_id = await _source_fixture(
-        db_with_project, tmp_path
-    )
+    service, _, manuscript_id, workspace, unit_id = await _source_fixture(db_with_project, tmp_path)
     before = _markdown(unit_id, "Base before rollback-aware terminal close.")
     after = _markdown(unit_id, "Proposal left at swap after rollback.")
     external = _markdown(unit_id, "External target restored before terminal close.")
@@ -1564,9 +1474,7 @@ async def test_reject_and_supersede_fsync_prior_rollback_state_before_closing(
     assert swap.read_text() == after
     prior = await service.get_proposal(proposal["id"])
     assert prior["events"][-1]["details"]["source_recovery_state"] == "retained"
-    assert prior["events"][-1]["details"]["source_recovery_last_observed"] == (
-        "proposal"
-    )
+    assert prior["events"][-1]["details"]["source_recovery_last_observed"] == ("proposal")
     assert prior["events"][-1]["details"]["retained_source_path"] == swap.name
 
 
@@ -1578,9 +1486,7 @@ async def test_recovery_hierarchy_retries_every_parent_directory_fsync(
     monkeypatch: pytest.MonkeyPatch,
     failure_index: int,
 ) -> None:
-    service, _, manuscript_id, workspace, unit_id = await _source_fixture(
-        db_with_project, tmp_path
-    )
+    service, _, manuscript_id, workspace, unit_id = await _source_fixture(db_with_project, tmp_path)
     before = _markdown(unit_id, "Base for durable recovery hierarchy.")
     after = _markdown(unit_id, "Proposed durable recovery hierarchy.")
     source = workspace / "main.md"
@@ -1634,9 +1540,7 @@ async def test_retry_finishes_interrupted_exchange_with_exact_base_in_swap(
     db_with_project,
     tmp_path: Path,
 ) -> None:
-    service, _, manuscript_id, workspace, unit_id = await _source_fixture(
-        db_with_project, tmp_path
-    )
+    service, _, manuscript_id, workspace, unit_id = await _source_fixture(db_with_project, tmp_path)
     before = _markdown(unit_id, "Base retained by interrupted exchange.")
     after = _markdown(unit_id, "Proposed content visible after interrupted exchange.")
     source = workspace / "main.md"
@@ -1682,9 +1586,7 @@ async def test_retry_restores_external_file_displaced_by_interrupted_exchange(
     db_with_project,
     tmp_path: Path,
 ) -> None:
-    service, _, manuscript_id, workspace, unit_id = await _source_fixture(
-        db_with_project, tmp_path
-    )
+    service, _, manuscript_id, workspace, unit_id = await _source_fixture(db_with_project, tmp_path)
     before = _markdown(unit_id, "Base before interrupted external race.")
     after = _markdown(unit_id, "Proposed content after interrupted external race.")
     external = _markdown(unit_id, "External content displaced at the exchange point.")
@@ -1727,12 +1629,8 @@ async def test_retry_restores_external_file_displaced_by_interrupted_exchange(
     conflicted = await service.get_proposal(proposal["id"])
     assert conflicted["status"] == "conflicted"
     assert (workspace / swap_name).read_text() == after
-    assert conflicted["events"][-1]["details"]["source_recovery_state"] == (
-        "retained"
-    )
-    assert conflicted["events"][-1]["details"][
-        "source_recovery_last_observed"
-    ] == "proposal"
+    assert conflicted["events"][-1]["details"]["source_recovery_state"] == ("retained")
+    assert conflicted["events"][-1]["details"]["source_recovery_last_observed"] == "proposal"
 
 
 @pytest.mark.asyncio
@@ -1740,20 +1638,14 @@ async def test_markdown_and_latex_anchors_round_trip_and_invalid_links_block(
     db_with_project,
     tmp_path: Path,
 ) -> None:
-    service, _, manuscript_id, workspace, unit_id = await _source_fixture(
-        db_with_project, tmp_path
-    )
+    service, _, manuscript_id, workspace, unit_id = await _source_fixture(db_with_project, tmp_path)
     markdown = _markdown(unit_id, "Bounded prose.")
     (workspace / "main.md").write_text(markdown)
     snapshot = await service.read_file(manuscript_id, "main.md")
     assert snapshot["anchors"][0]["unit_id"] == unit_id
     assert not [item for item in snapshot["findings"] if item["severity"] == "error"]
 
-    latex = (
-        f"% rka:unit {unit_id} begin\n"
-        "Bounded \\LaTeX{} prose.\n"
-        f"% rka:unit {unit_id} end\n"
-    )
+    latex = f"% rka:unit {unit_id} begin\nBounded \\LaTeX{{}} prose.\n% rka:unit {unit_id} end\n"
     (workspace / "main.tex").write_text(latex)
     latex_snapshot = await service.read_file(manuscript_id, "main.tex")
     assert latex_snapshot["source_format"] == "latex"
@@ -1779,9 +1671,7 @@ async def test_path_traversal_symlink_and_unconfigured_root_fail_closed(
     db_with_project,
     tmp_path: Path,
 ) -> None:
-    service, config, manuscript_id, workspace, _ = await _source_fixture(
-        db_with_project, tmp_path
-    )
+    service, config, manuscript_id, workspace, _ = await _source_fixture(db_with_project, tmp_path)
     with pytest.raises(ManuscriptSourceSecurityError):
         await service.read_file(manuscript_id, "../secret.md")
 
@@ -1811,9 +1701,7 @@ async def test_symlinked_workspace_ref_fails_closed(
     db_with_project,
     tmp_path: Path,
 ) -> None:
-    service, _, manuscript_id, workspace, unit_id = await _source_fixture(
-        db_with_project, tmp_path
-    )
+    service, _, manuscript_id, workspace, unit_id = await _source_fixture(db_with_project, tmp_path)
     (workspace / "main.md").write_text(_markdown(unit_id, "Bounded prose."))
     alias = tmp_path / "workspace-alias"
     alias.symlink_to(workspace, target_is_directory=True)
@@ -1832,9 +1720,7 @@ async def test_symlinked_recovery_directory_fails_before_source_write(
     db_with_project,
     tmp_path: Path,
 ) -> None:
-    service, _, manuscript_id, workspace, unit_id = await _source_fixture(
-        db_with_project, tmp_path
-    )
+    service, _, manuscript_id, workspace, unit_id = await _source_fixture(db_with_project, tmp_path)
     before = _markdown(unit_id, "Before unsafe recovery path.")
     after = _markdown(unit_id, "After unsafe recovery path.")
     source = workspace / "main.md"
@@ -1854,9 +1740,7 @@ async def test_symlinked_recovery_directory_fails_before_source_write(
     external.mkdir()
     marker = external / "keep.bin"
     marker.write_bytes(b"keep")
-    recovery_root = Path(db_with_project.db_path).resolve().parent / (
-        "manuscript-source-recovery"
-    )
+    recovery_root = Path(db_with_project.db_path).resolve().parent / ("manuscript-source-recovery")
     recovery_root.mkdir(exist_ok=True)
     (recovery_root / "proj_default").symlink_to(external, target_is_directory=True)
 
@@ -1878,17 +1762,16 @@ async def test_overview_separates_quick_reader_from_private_risk(
     db_with_project,
     tmp_path: Path,
 ) -> None:
-    service, _, manuscript_id, workspace, unit_id = await _source_fixture(
-        db_with_project, tmp_path
-    )
+    service, _, manuscript_id, workspace, unit_id = await _source_fixture(db_with_project, tmp_path)
     (workspace / "main.md").write_text(_markdown(unit_id, "Bounded prose."))
     overview = await service.get_overview(manuscript_id)
     assert overview["quick_reader"][0]["anchor_state"] == "linked"
     assert overview["quick_reader"][0]["quick_reader_role"] == "Problem in one sentence."
     assert overview["public_private_boundary"]["draft_source"] == "public authoring artifact"
-    assert "never copied automatically" in overview["public_private_boundary"][
-        "private_reviewer_risks"
-    ]
+    assert (
+        "never copied automatically"
+        in overview["public_private_boundary"]["private_reviewer_risks"]
+    )
 
 
 @pytest.mark.asyncio
@@ -1896,9 +1779,7 @@ async def test_overview_projects_unallocated_claim_adverse_evidence_privately(
     db_with_project,
     tmp_path: Path,
 ) -> None:
-    service, _, manuscript_id, workspace, unit_id = await _source_fixture(
-        db_with_project, tmp_path
-    )
+    service, _, manuscript_id, workspace, unit_id = await _source_fixture(db_with_project, tmp_path)
     support_id = await _evidence_claim(db_with_project, "Measured bounded support.")
     qualifier_id = await _evidence_claim(db_with_project, "Observed boundary condition.")
     counterevidence_id = await _evidence_claim(db_with_project, "Observed adverse case.")
@@ -1965,9 +1846,7 @@ async def test_direct_source_reads_reject_invalid_utf8_and_configured_oversize(
     db_with_project,
     tmp_path: Path,
 ) -> None:
-    service, config, manuscript_id, workspace, _ = await _source_fixture(
-        db_with_project, tmp_path
-    )
+    service, config, manuscript_id, workspace, _ = await _source_fixture(db_with_project, tmp_path)
     (workspace / "invalid.md").write_bytes(b"\xff\xfe")
     with pytest.raises(ValueError, match="valid UTF-8"):
         await service.read_file(manuscript_id, "invalid.md")
@@ -1987,9 +1866,7 @@ async def test_provenance_comments_must_match_current_unit_bindings(
     db_with_project,
     tmp_path: Path,
 ) -> None:
-    service, _, manuscript_id, workspace, unit_id = await _source_fixture(
-        db_with_project, tmp_path
-    )
+    service, _, manuscript_id, workspace, unit_id = await _source_fixture(db_with_project, tmp_path)
     journal_id = generate_id("journal")
     evidence_id = generate_id("claim")
     manuscript_claim_id = generate_id("manuscript_claim")
@@ -2098,9 +1975,7 @@ async def test_ai_source_proposal_requires_current_target_manifest(
     db_with_project,
     tmp_path: Path,
 ) -> None:
-    service, _, manuscript_id, workspace, unit_id = await _source_fixture(
-        db_with_project, tmp_path
-    )
+    service, _, manuscript_id, workspace, unit_id = await _source_fixture(db_with_project, tmp_path)
     before = _markdown(unit_id, "Before AI proposal.")
     (workspace / "main.md").write_text(before)
     patches = SemanticPatchService(db_with_project, project_id="proj_default")
@@ -2163,9 +2038,7 @@ async def test_knowledge_pack_omits_local_source_candidate_and_ledger(
     db_with_project,
     tmp_path: Path,
 ) -> None:
-    service, _, manuscript_id, workspace, unit_id = await _source_fixture(
-        db_with_project, tmp_path
-    )
+    service, _, manuscript_id, workspace, unit_id = await _source_fixture(db_with_project, tmp_path)
     before = _markdown(unit_id, "Portable semantic context only.")
     sentinel = "LOCAL-CANDIDATE-MUST-NOT-ENTER-KNOWLEDGE-PACK"
     (workspace / "main.md").write_text(before)

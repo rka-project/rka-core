@@ -238,7 +238,9 @@ class ClaimService(BaseService):
     async def update(self, claim_id: str, data: ClaimUpdate) -> Claim:
         dump = data.model_dump(exclude_none=True)
         if dump.get("stale") is False:
-            raise ValueError("stale=false is unsupported; use resolve_stale for audited review; structural invalidation requires re-distillation")
+            raise ValueError(
+                "stale=false is unsupported; use resolve_stale for audited review; structural invalidation requires re-distillation"
+            )
         if not dump:
             current = await self.get(claim_id)
             if current is None:
@@ -768,9 +770,7 @@ class ClaimService(BaseService):
         text = compose_document("claim", row)
         if not text:
             return {"outcome": "skipped", "reason": "empty"}
-        await self.embeddings.embed_and_store(
-            "claim", claim_id, text, project_id=self.project_id
-        )
+        await self.embeddings.embed_and_store("claim", claim_id, text, project_id=self.project_id)
         return {"outcome": "updated", "char_count": len(text)}
 
     async def _flag_for_review(self, item_id: str, item_type: str, issues: list[str]) -> None:

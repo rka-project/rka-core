@@ -18,8 +18,17 @@ async def seeded_db(db: Database) -> Database:
     await db.execute(
         """INSERT INTO journal (id, type, content, source, confidence, phase, related_decisions, related_literature, related_mission)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-        ["jrn_001", "finding", "Observation X", "pi", "hypothesis", "phase_1",
-         json.dumps(["dec_001"]), json.dumps(["lit_001"]), "mis_001"],
+        [
+            "jrn_001",
+            "finding",
+            "Observation X",
+            "pi",
+            "hypothesis",
+            "phase_1",
+            json.dumps(["dec_001"]),
+            json.dumps(["lit_001"]),
+            "mis_001",
+        ],
     )
     # Journal with supersedes
     await db.execute(
@@ -31,8 +40,16 @@ async def seeded_db(db: Database) -> Database:
     await db.execute(
         """INSERT INTO decisions (id, question, rationale, decided_by, status, phase, related_missions, related_literature)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?)""",
-        ["dec_001", "Which approach?", "Reason", "brain", "active", "phase_1",
-         json.dumps(["mis_001"]), json.dumps(["lit_001"])],
+        [
+            "dec_001",
+            "Which approach?",
+            "Reason",
+            "brain",
+            "active",
+            "phase_1",
+            json.dumps(["mis_001"]),
+            json.dumps(["lit_001"]),
+        ],
     )
     # Decision with parent
     await db.execute(
@@ -68,9 +85,7 @@ class TestBackfill:
     @pytest.mark.asyncio
     async def test_creates_supersedes_link(self, seeded_db: Database):
         await backfill_entity_links(seeded_db)
-        rows = await seeded_db.fetchall(
-            "SELECT * FROM entity_links WHERE link_type = 'supersedes'"
-        )
+        rows = await seeded_db.fetchall("SELECT * FROM entity_links WHERE link_type = 'supersedes'")
         assert len(rows) >= 1
         assert rows[0]["source_id"] == "jrn_002"
         assert rows[0]["target_id"] == "jrn_001"

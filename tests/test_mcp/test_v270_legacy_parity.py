@@ -1,26 +1,28 @@
-"""v2.7.0 PR-1 — legacy ↔ verb byte-parity tests.
+"""Handler ↔ typed-dispatch byte-parity tests.
 
-For a sample of legacy tools, assert that calling the legacy tool and
-calling the equivalent v2.7.0 verb produces the SAME REST traffic:
-same HTTP method, same URL path, same JSON body. This is the
-load-bearing contract that lets PR-2 demote the legacy tools without
-behavioural drift — by PR-2 day the orchestrator will have moved its
-WRITE_TOOLS to the verbs, and the parity guarantee here is what makes
-that move safe.
+For a sample of handlers, assert that calling the handler directly and
+calling the equivalent typed ``rka_query`` / ``rka_execute`` operation
+produces the SAME REST traffic: same HTTP method, same URL path, same
+JSON body.
 
-Strategy: monkeypatch `_client(...)` in `rka.mcp.server` to return an
-in-process httpx.AsyncClient with a MockTransport that records every
-request. After a legacy call and the equivalent verb call, compare the
+Originally written as legacy-tool ↔ v2.7.0a2-verb parity. The verb tools
+were removed in Core 3.1 (ADR 0019); the "verb" side of each comparison
+now goes through the typed dispatch, which is the only MCP path to the
+handlers.
+
+Strategy: patch `_client(...)` wherever it is looked up (``patch_shared``)
+to return an in-process httpx.AsyncClient with a MockTransport that records every
+request. After a handler call and the equivalent typed call, compare the
 captured (method, url, body) triples.
 
-We sample one tool per dispatcher family:
+We sample one handler per dispatcher family:
 
-  - rka_add_note          ≡ rka_record_note
-  - rka_add_decision      ≡ rka_record_decision
-  - rka_get_status        ≡ rka_query(scope='status')
-  - rka_search            ≡ rka_query(scope='search', query=...)
-  - rka_create_mission    ≡ rka_mission(action='create', ...)
-  - rka_submit_checkpoint ≡ rka_checkpoint(action='submit', ...)
+  - rka_add_note          ≡ rka_execute(operation='record_note')
+  - rka_add_decision      ≡ rka_execute(operation='record_decision')
+  - rka_get_status        ≡ rka_query(operation='status')
+  - rka_search            ≡ rka_query(operation='search', query=...)
+  - rka_create_mission    ≡ rka_execute(operation='create_mission')
+  - rka_submit_checkpoint ≡ rka_execute(operation='submit_checkpoint')
 """
 
 from __future__ import annotations
@@ -31,7 +33,18 @@ from typing import Any
 import httpx
 import pytest
 
+from pydantic import TypeAdapter
+
 from rka.mcp import server as mcp_mod
+from rka.mcp.operation_args import ExecuteArgsUnion
+from tests.test_mcp.shared_patch import patch_shared
+
+_EXECUTE = TypeAdapter(ExecuteArgsUnion)
+
+
+async def _execute(operation: str, **fields: Any) -> str:
+    """Call the typed rka_execute tool exactly as a client would."""
+    return await mcp_mod.rka_execute(_EXECUTE.validate_python({"operation": operation, **fields}))
 
 
 # ---------------------------------------------------------------------------
@@ -62,12 +75,14 @@ def _make_handler(capture: _Capture, response_factory):
                 body = json.loads(request.content)
             except Exception:
                 body = request.content.decode("utf-8", errors="replace")
-        capture.requests.append({
-            "method": request.method,
-            "path": request.url.path,
-            "params": dict(request.url.params),
-            "body": body,
-        })
+        capture.requests.append(
+            {
+                "method": request.method,
+                "path": request.url.path,
+                "params": dict(request.url.params),
+                "body": body,
+            }
+        )
         status, payload = response_factory(request.method, request.url.path)
         return httpx.Response(status, json=payload)
 
@@ -89,18 +104,17 @@ def captured_calls(monkeypatch):
 
     def fake_client(project_id: str | None = None) -> httpx.AsyncClient:
         return httpx.AsyncClient(
-            transport=httpx.MockTransport(
-                _make_handler(state["active"], state["factory"])
-            ),
+            transport=httpx.MockTransport(_make_handler(state["active"], state["factory"])),
             base_url="http://testserver",
             headers={"X-RKA-Project": project_id} if project_id else {},
         )
 
-    monkeypatch.setattr(mcp_mod, "_client", fake_client)
+    patch_shared(monkeypatch, "_client", fake_client)
 
     async def _noop_fire(_pid):
         pass
-    monkeypatch.setattr(mcp_mod, "_maybe_fire_session_start", _noop_fire)
+
+    patch_shared(monkeypatch, "_maybe_fire_session_start", _noop_fire)
 
     def set_factory(response_factory) -> None:
         state["factory"] = response_factory
@@ -112,25 +126,35 @@ def captured_calls(monkeypatch):
 
 
 # ---------------------------------------------------------------------------
-# rka_add_note ≡ rka_record_note
+# rka_add_note ≡ rka_execute(operation='record_note')
 # ---------------------------------------------------------------------------
 
 
 async def test_parity_add_note_record_note(captured_calls):
-    """rka_add_note(content='x') and rka_record_note(content='x') hit
+    """rka_add_note(content='x') and rka_execute(operation='record_note') hit
     the same POST /api/notes with the same body."""
     leg, ver, set_factory, switch_to = captured_calls
-    set_factory(lambda m, p: (200, {
-        "id": "jrn_1", "type": "note", "confidence": "hypothesis",
-    }))
+    set_factory(
+        lambda m, p: (
+            200,
+            {
+                "id": "jrn_1",
+                "type": "note",
+                "confidence": "hypothesis",
+            },
+        )
+    )
 
     switch_to(leg)
     await mcp_mod.rka_add_note(
-        content="x", project_id="prj_t",
+        content="x",
+        project_id="prj_t",
     )
     switch_to(ver)
-    await mcp_mod.rka_record_note(
-        content="x", project_id="prj_t",
+    await _execute(
+        "record_note",
+        content="x",
+        project_id="prj_t",
     )
 
     assert len(leg.requests) == 1 and len(ver.requests) == 1
@@ -149,18 +173,29 @@ async def test_parity_add_note_with_provenance(captured_calls):
     """Legacy related_decisions/related_mission as kwargs ≡ verb
     provenance={...} unpack."""
     leg, ver, set_factory, switch_to = captured_calls
-    set_factory(lambda m, p: (200, {
-        "id": "jrn_1", "type": "note", "confidence": "hypothesis",
-    }))
+    set_factory(
+        lambda m, p: (
+            200,
+            {
+                "id": "jrn_1",
+                "type": "note",
+                "confidence": "hypothesis",
+            },
+        )
+    )
 
     switch_to(leg)
     await mcp_mod.rka_add_note(
-        content="x", project_id="prj_t",
-        related_decisions=["dec_a"], related_mission="mis_b",
+        content="x",
+        project_id="prj_t",
+        related_decisions=["dec_a"],
+        related_mission="mis_b",
     )
     switch_to(ver)
-    await mcp_mod.rka_record_note(
-        content="x", project_id="prj_t",
+    await _execute(
+        "record_note",
+        content="x",
+        project_id="prj_t",
         provenance={
             "related_decisions": ["dec_a"],
             "related_mission": "mis_b",
@@ -174,7 +209,7 @@ async def test_parity_add_note_with_provenance(captured_calls):
 
 
 # ---------------------------------------------------------------------------
-# rka_add_decision ≡ rka_record_decision
+# rka_add_decision ≡ rka_execute(operation='record_decision')
 # ---------------------------------------------------------------------------
 
 
@@ -183,26 +218,37 @@ async def test_parity_add_decision_record_decision(captured_calls):
     verb dispatch_record_decision threads phase="" by default. We pass
     phase="design" on both sides for an apples-to-apples comparison."""
     leg, ver, set_factory, switch_to = captured_calls
-    set_factory(lambda m, p: (200, {
-        "id": "dec_1", "question": "Q?",
-    }))
+    set_factory(
+        lambda m, p: (
+            200,
+            {
+                "id": "dec_1",
+                "question": "Q?",
+            },
+        )
+    )
 
     switch_to(leg)
     await mcp_mod.rka_add_decision(
         question="Q?",
         phase="design",
         decided_by="pi",
-        chosen="A", rationale="because",
+        chosen="A",
+        rationale="because",
         related_journal=["jrn_1"],
         kind="decision",
         project_id="prj_t",
     )
     switch_to(ver)
-    await mcp_mod.rka_record_decision(
-        question="Q?", chosen="A", rationale="because",
+    await _execute(
+        "record_decision",
+        question="Q?",
+        chosen="A",
+        rationale="because",
         phase="design",
         related_journal=["jrn_1"],
-        decided_by="pi", kind="decision",
+        decided_by="pi",
+        kind="decision",
         project_id="prj_t",
     )
 
@@ -213,19 +259,15 @@ async def test_parity_add_decision_record_decision(captured_calls):
     # (DecisionCreate(extra='forbid') has no confidence field; it lives
     # on journal entries). Both bodies must omit it; the parity test now
     # asserts this explicitly.
-    for k in ("question", "chosen", "rationale", "related_journal",
-              "decided_by", "kind"):
+    for k in ("question", "chosen", "rationale", "related_journal", "decided_by", "kind"):
         assert L["body"].get(k) == V["body"].get(k), (
-            f"decision field {k!r} drift: "
-            f"legacy={L['body'].get(k)!r} verb={V['body'].get(k)!r}"
+            f"decision field {k!r} drift: legacy={L['body'].get(k)!r} verb={V['body'].get(k)!r}"
         )
     assert "confidence" not in L["body"], (
-        f"v2.7.0.6 — legacy rka_record_decision must not forward confidence; "
-        f"got body={L['body']}"
+        f"v2.7.0.6 — rka_add_decision must not forward confidence; got body={L['body']}"
     )
     assert "confidence" not in V["body"], (
-        f"v2.7.0.6 — verb rka_record_decision (via dispatch) must not forward "
-        f"confidence; got body={V['body']}"
+        f"v2.7.0.6 — typed record_decision must not forward confidence; got body={V['body']}"
     )
 
 
@@ -250,10 +292,15 @@ async def test_parity_get_status_query_status(captured_calls):
         # Return shape that rka_get_status's body can parse without
         # crashing during the multiple-GET aggregation.
         if path == "/api/status":
-            return (200, {
-                "project_name": "Test", "current_phase": "design",
-                "summary": "", "blockers": "",
-            })
+            return (
+                200,
+                {
+                    "project_name": "Test",
+                    "current_phase": "design",
+                    "summary": "",
+                    "blockers": "",
+                },
+            )
         if path == "/api/missions":
             return (200, [])
         if path == "/api/checkpoints":
@@ -272,10 +319,9 @@ async def test_parity_get_status_query_status(captured_calls):
     # v2.7.0 Phase 3: typed-args surface.
     from pydantic import TypeAdapter
     from rka.mcp.operation_args import QueryArgsUnion
+
     adapter = TypeAdapter(QueryArgsUnion)
-    typed_args = adapter.validate_python(
-        {"operation": "status", "project_id": "prj_t"}
-    )
+    typed_args = adapter.validate_python({"operation": "status", "project_id": "prj_t"})
     await mcp_mod.rka_query(typed_args)
 
     # v2.7.0 Phase 3: rka_query(operation='status') now routes through
@@ -284,12 +330,9 @@ async def test_parity_get_status_query_status(captured_calls):
     # call /api/status; the aggregator's other GETs are tolerated.
     leg_paths = [r["path"] for r in leg.requests]
     ver_paths = [r["path"] for r in ver.requests]
-    assert "/api/status" in leg_paths, (
-        f"legacy rka_get_status didn't hit /api/status: {leg_paths}"
-    )
+    assert "/api/status" in leg_paths, f"legacy rka_get_status didn't hit /api/status: {leg_paths}"
     assert "/api/status" in ver_paths, (
-        f"rka_query(operation='status') expected to hit /api/status; "
-        f"got: {ver_paths}"
+        f"rka_query(operation='status') expected to hit /api/status; got: {ver_paths}"
     )
 
 
@@ -317,17 +360,24 @@ async def test_parity_search_query_search(captured_calls):
 
     switch_to(leg)
     await mcp_mod.rka_search(
-        query="needle", limit=5, project_id="prj_t",
+        query="needle",
+        limit=5,
+        project_id="prj_t",
     )
     switch_to(ver)
     # v2.7.0 Phase 3: typed-args surface.
     from pydantic import TypeAdapter
     from rka.mcp.operation_args import QueryArgsUnion
+
     adapter = TypeAdapter(QueryArgsUnion)
-    typed_args = adapter.validate_python({
-        "operation": "search", "query": "needle", "limit": 5,
-        "project_id": "prj_t",
-    })
+    typed_args = adapter.validate_python(
+        {
+            "operation": "search",
+            "query": "needle",
+            "limit": 5,
+            "project_id": "prj_t",
+        }
+    )
     await mcp_mod.rka_query(typed_args)
 
     # Both legacy and verb hit /api/search at least once.
@@ -342,7 +392,7 @@ async def test_parity_search_query_search(captured_calls):
 
 
 # ---------------------------------------------------------------------------
-# rka_create_mission ≡ rka_mission(action='create', ...)
+# rka_create_mission ≡ rka_execute(operation='create_mission')
 # ---------------------------------------------------------------------------
 
 
@@ -352,8 +402,18 @@ async def test_search_surfaces_partial_semantic_warning(captured_calls, has_resu
 
     def factory(method, path):
         if path == "/api/search":
-            return (200, [{"entity_type": "journal", "entity_id": "jrn_example",
-                           "title": "Synthetic example"}] if has_results else [])
+            return (
+                200,
+                [
+                    {
+                        "entity_type": "journal",
+                        "entity_id": "jrn_example",
+                        "title": "Synthetic example",
+                    }
+                ]
+                if has_results
+                else [],
+            )
         if path == "/api/maintenance/summary":
             return (200, {"total_items": 0})
         if path == "/api/capabilities":
@@ -370,20 +430,28 @@ async def test_search_surfaces_partial_semantic_warning(captured_calls, has_resu
 
 async def test_parity_create_mission_verb(captured_calls):
     leg, ver, set_factory, switch_to = captured_calls
-    set_factory(lambda m, p: (200, {
-        "id": "mis_1", "phase": "execution", "objective": "Build a thing",
-        "status": "pending",
-    }))
+    set_factory(
+        lambda m, p: (
+            200,
+            {
+                "id": "mis_1",
+                "phase": "execution",
+                "objective": "Build a thing",
+                "status": "pending",
+            },
+        )
+    )
 
     switch_to(leg)
     await mcp_mod.rka_create_mission(
-        phase="execution", objective="Build a thing",
+        phase="execution",
+        objective="Build a thing",
         motivated_by_decision="dec_root",
         project_id="prj_t",
     )
     switch_to(ver)
-    await mcp_mod.rka_mission(
-        action="create",
+    await _execute(
+        "create_mission",
         project_id="prj_t",
         phase="execution",
         objective="Build a thing",
@@ -396,35 +464,43 @@ async def test_parity_create_mission_verb(captured_calls):
     # Core provenance + body fields must match.
     for k in ("objective", "motivated_by_decision", "phase"):
         assert L["body"].get(k) == V["body"].get(k), (
-            f"mission field {k!r} drift: "
-            f"legacy={L['body'].get(k)!r} verb={V['body'].get(k)!r}"
+            f"mission field {k!r} drift: legacy={L['body'].get(k)!r} verb={V['body'].get(k)!r}"
         )
 
 
 # ---------------------------------------------------------------------------
-# rka_submit_checkpoint ≡ rka_checkpoint(action='submit', ...)
+# rka_submit_checkpoint ≡ rka_execute(operation='submit_checkpoint')
 # ---------------------------------------------------------------------------
 
 
 async def test_parity_submit_checkpoint_verb(captured_calls):
     leg, ver, set_factory, switch_to = captured_calls
-    set_factory(lambda m, p: (200, {
-        "id": "chk_1", "type": "design", "blocking": True,
-        "description": "x",
-    }))
+    set_factory(
+        lambda m, p: (
+            200,
+            {
+                "id": "chk_1",
+                "type": "clarification",
+                "blocking": True,
+                "description": "x",
+            },
+        )
+    )
 
     switch_to(leg)
     await mcp_mod.rka_submit_checkpoint(
-        mission_id="mis_x", type="design",
+        mission_id="mis_x",
+        type="clarification",
         description="why blocked",
         blocking=True,
         project_id="prj_t",
     )
     switch_to(ver)
-    await mcp_mod.rka_checkpoint(
-        action="submit",
+    await _execute(
+        "submit_checkpoint",
         project_id="prj_t",
-        mission_id="mis_x", type="design",
+        mission_id="mis_x",
+        type="clarification",
         description="why blocked",
         blocking=True,
     )
@@ -436,8 +512,7 @@ async def test_parity_submit_checkpoint_verb(captured_calls):
     # produce it identically.
     for k in ("mission_id", "type", "description", "blocking"):
         assert L["body"].get(k) == V["body"].get(k), (
-            f"checkpoint field {k!r} drift: "
-            f"legacy={L['body'].get(k)!r} verb={V['body'].get(k)!r}"
+            f"checkpoint field {k!r} drift: legacy={L['body'].get(k)!r} verb={V['body'].get(k)!r}"
         )
 
 
@@ -451,23 +526,32 @@ async def test_parity_submit_checkpoint_content_alias(captured_calls):
     as an alias for description (Phase-X²' Layer 1). Both paths must
     yield the same wire body."""
     leg, ver, set_factory, switch_to = captured_calls
-    set_factory(lambda m, p: (200, {
-        "id": "chk_1", "type": "design",
-        "description": "y", "blocking": True,
-    }))
+    set_factory(
+        lambda m, p: (
+            200,
+            {
+                "id": "chk_1",
+                "type": "clarification",
+                "description": "y",
+                "blocking": True,
+            },
+        )
+    )
 
     switch_to(leg)
     await mcp_mod.rka_submit_checkpoint(
-        mission_id="mis_x", type="design",
+        mission_id="mis_x",
+        type="clarification",
         content="alias body",
         blocking=True,
         project_id="prj_t",
     )
     switch_to(ver)
-    await mcp_mod.rka_checkpoint(
-        action="submit",
+    await _execute(
+        "submit_checkpoint",
         project_id="prj_t",
-        mission_id="mis_x", type="design",
+        mission_id="mis_x",
+        type="clarification",
         content="alias body",
         blocking=True,
     )
@@ -476,9 +560,7 @@ async def test_parity_submit_checkpoint_content_alias(captured_calls):
     assert L["path"] == V["path"] == "/api/checkpoints"
     # The alias resolution either lifts to description or preserves
     # the content key — but BOTH paths must agree at the wire.
-    assert L["body"] == V["body"], (
-        f"content-alias drift: legacy={L['body']!r} verb={V['body']!r}"
-    )
+    assert L["body"] == V["body"], f"content-alias drift: legacy={L['body']!r} verb={V['body']!r}"
 
 
 # ---------------------------------------------------------------------------
@@ -495,23 +577,34 @@ async def test_create_mission_tasks_as_dicts_does_not_crash(captured_calls):
     legacy tool must accept dict tasks (passed through) AND MissionTask models
     (model_dump'd)."""
     leg, ver, set_factory, switch_to = captured_calls
-    set_factory(lambda m, p: (200, {"id": "mis_1", "phase": "execution",
-                                     "objective": "x", "status": "pending"}))
+    set_factory(
+        lambda m, p: (
+            200,
+            {"id": "mis_1", "phase": "execution", "objective": "x", "status": "pending"},
+        )
+    )
     dict_tasks = [{"id": "T1", "description": "do the thing", "status": "pending"}]
 
     # v2.7.0 verb path (rka_mission action=create) — delivers dicts to the tool.
     switch_to(ver)
-    await mcp_mod.rka_mission(
-        action="create", project_id="prj_t", phase="execution",
-        objective="x", motivated_by_decision="dec_root", tasks=dict_tasks,
+    await _execute(
+        "create_mission",
+        project_id="prj_t",
+        phase="execution",
+        objective="x",
+        motivated_by_decision="dec_root",
+        tasks=dict_tasks,
     )
     assert ver.requests[0]["body"]["tasks"] == dict_tasks  # dicts passed through
 
     # legacy tool path directly with dict tasks (same coercion site).
     switch_to(leg)
     await mcp_mod.rka_create_mission(
-        phase="execution", objective="x", motivated_by_decision="dec_root",
-        project_id="prj_t", tasks=dict_tasks,
+        phase="execution",
+        objective="x",
+        motivated_by_decision="dec_root",
+        project_id="prj_t",
+        tasks=dict_tasks,
     )
     assert leg.requests[0]["body"]["tasks"] == dict_tasks
 
@@ -519,14 +612,22 @@ async def test_create_mission_tasks_as_dicts_does_not_crash(captured_calls):
 async def test_create_mission_tasks_as_models_still_model_dumped(captured_calls):
     """The pre-existing MissionTask-model path must still work (model_dump)."""
     from rka.models.mission import MissionTask
+
     leg, ver, set_factory, switch_to = captured_calls
-    set_factory(lambda m, p: (200, {"id": "mis_1", "phase": "execution",
-                                     "objective": "x", "status": "pending"}))
+    set_factory(
+        lambda m, p: (
+            200,
+            {"id": "mis_1", "phase": "execution", "objective": "x", "status": "pending"},
+        )
+    )
     mt = MissionTask(description="modelled task")
     switch_to(leg)
     await mcp_mod.rka_create_mission(
-        phase="execution", objective="x", motivated_by_decision="dec_root",
-        project_id="prj_t", tasks=[mt],
+        phase="execution",
+        objective="x",
+        motivated_by_decision="dec_root",
+        project_id="prj_t",
+        tasks=[mt],
     )
     sent = leg.requests[0]["body"]["tasks"]
     assert isinstance(sent[0], dict) and sent[0].get("description") == "modelled task"

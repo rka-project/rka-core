@@ -50,6 +50,7 @@ class _Recorder:
         async def fake(**kwargs: Any) -> str:
             self.calls.append((name, kwargs))
             return return_value or f"ok:{name}"
+
         return fake
 
 
@@ -111,12 +112,13 @@ async def test_dispatch_query_routes_to_legacy_tool(
     """Each rka_query scope routes through verb_dispatch.dispatch_query
     to the documented legacy tool."""
     await verb_dispatch.dispatch_query(
-        scope, project_id="prj_test", **extra_kw,
+        scope,
+        project_id="prj_test",
+        **extra_kw,
     )
     tools_called = [t for t, _ in recorder.calls]
     assert expected_tool in tools_called, (
-        f"scope={scope!r} expected to route to {expected_tool!r}, "
-        f"got: {tools_called}"
+        f"scope={scope!r} expected to route to {expected_tool!r}, got: {tools_called}"
     )
 
 
@@ -126,14 +128,14 @@ async def test_dispatch_query_search_requires_query(
     """scope='search' without query yields a structured error and
     does NOT call any legacy tool."""
     out = await verb_dispatch.dispatch_query(
-        "search", project_id="prj_test",
+        "search",
+        project_id="prj_test",
     )
     parsed = json.loads(out)
     assert parsed["error"] == "missing_field"
     assert "query" in parsed["message"]
     assert recorder.calls == [], (
-        f"dispatch_query(search) without query must not dispatch; "
-        f"got: {recorder.calls}"
+        f"dispatch_query(search) without query must not dispatch; got: {recorder.calls}"
     )
 
 
@@ -142,7 +144,8 @@ async def test_dispatch_query_entity_requires_id(
 ) -> None:
     """scope='entity' without id is rejected pre-flight."""
     out = await verb_dispatch.dispatch_query(
-        "entity", project_id="prj_test",
+        "entity",
+        project_id="prj_test",
     )
     parsed = json.loads(out)
     assert parsed["error"] == "missing_field"
@@ -154,7 +157,8 @@ async def test_dispatch_query_unknown_scope_returns_error(
 ) -> None:
     """Unknown scopes surface as invalid_scope JSON (no dispatch)."""
     out = await verb_dispatch.dispatch_query(
-        "no_such_scope", project_id="prj_test",
+        "no_such_scope",
+        project_id="prj_test",
     )
     parsed = json.loads(out)
     assert parsed["error"] == "invalid_scope"
@@ -168,7 +172,8 @@ async def test_dispatch_query_threads_project_id(
     """The project_id kwarg flows through to the legacy call (v2.6
     contract preserved at the verb tier)."""
     await verb_dispatch.dispatch_query(
-        "status", project_id="prj_specific_test",
+        "status",
+        project_id="prj_specific_test",
     )
     assert recorder.calls
     _, captured_kw = recorder.calls[-1]
@@ -265,9 +270,7 @@ async def test_dispatch_record_note_pi_requires_verbatim_input(
     parsed = json.loads(out)
     assert parsed["error"] == "missing_provenance"
     assert "verbatim_input" in parsed["message"]
-    assert recorder.calls == [], (
-        "record_note(source='pi') without verbatim_input must not dispatch"
-    )
+    assert recorder.calls == [], "record_note(source='pi') without verbatim_input must not dispatch"
 
 
 async def test_dispatch_record_note_pi_with_verbatim_input_passes(
@@ -343,7 +346,9 @@ async def test_dispatch_record_note_unknown_action(
 ) -> None:
     """Unknown action surfaces as invalid_action."""
     out = await verb_dispatch.dispatch_record_note(
-        "x", project_id="prj_test", source="brain",
+        "x",
+        project_id="prj_test",
+        source="brain",
         action="not_a_real_mode",
     )
     parsed = json.loads(out)
@@ -362,7 +367,9 @@ async def test_dispatch_record_decision_rejects_missing_related_journal(
     """Provenance discipline preserved from Phase-X²: a decision must
     cite at least one journal entry."""
     out = await verb_dispatch.dispatch_record_decision(
-        "Q?", "A", "because",
+        "Q?",
+        "A",
+        "because",
         project_id="prj_test",
         decided_by="brain",
         kind="decision",
@@ -379,7 +386,9 @@ async def test_dispatch_record_decision_rejects_empty_related_journal(
 ) -> None:
     """Empty list is structurally distinct from None — must also fail."""
     out = await verb_dispatch.dispatch_record_decision(
-        "Q?", "A", "because",
+        "Q?",
+        "A",
+        "because",
         project_id="prj_test",
         decided_by="brain",
         kind="decision",
@@ -395,7 +404,9 @@ async def test_dispatch_record_decision_provenance_kw_provides_related_journal(
 ) -> None:
     """Graft A: related_journal can come via provenance={...}."""
     await verb_dispatch.dispatch_record_decision(
-        "Q?", "A", "because",
+        "Q?",
+        "A",
+        "because",
         project_id="prj_test",
         decided_by="brain",
         kind="decision",
@@ -411,7 +422,9 @@ async def test_dispatch_record_decision_supersede_routes_to_supersede(
 ) -> None:
     """supersedes_decision_id flips the route to rka_supersede_decision."""
     await verb_dispatch.dispatch_record_decision(
-        "Q?", "A", "because",
+        "Q?",
+        "A",
+        "because",
         project_id="prj_test",
         decided_by="brain",
         kind="decision",
@@ -435,7 +448,9 @@ async def test_dispatch_record_decision_supersede_forwards_all_provenance(
     related_journal non-empty.
     """
     await verb_dispatch.dispatch_record_decision(
-        "Reframed Q?", "Option B", "switching",
+        "Reframed Q?",
+        "Option B",
+        "switching",
         project_id="prj_test",
         decided_by="pi",
         kind="design_choice",
@@ -451,9 +466,7 @@ async def test_dispatch_record_decision_supersede_forwards_all_provenance(
         status="active",
     )
     # Find the captured supersede call.
-    supersede_calls = [
-        kw for tool, kw in recorder.calls if tool == "rka_supersede_decision"
-    ]
+    supersede_calls = [kw for tool, kw in recorder.calls if tool == "rka_supersede_decision"]
     assert len(supersede_calls) == 1
     kw = supersede_calls[0]
     assert kw["old_decision_id"] == "dec_old"
@@ -501,9 +514,7 @@ async def test_dispatch_review_supersede_decision_forwards_related_journal(
     await verb_dispatch.dispatch_review(
         "supersede_decision", project_id="prj_test", payload=payload
     )
-    supersede_calls = [
-        kw for tool, kw in recorder.calls if tool == "rka_supersede_decision"
-    ]
+    supersede_calls = [kw for tool, kw in recorder.calls if tool == "rka_supersede_decision"]
     assert len(supersede_calls) == 1
     kw = supersede_calls[0]
     assert kw["related_journal"] == ["jrn_required"]
@@ -520,7 +531,9 @@ async def test_dispatch_record_decision_create_routes_to_add(
     recorder: _Recorder,
 ) -> None:
     await verb_dispatch.dispatch_record_decision(
-        "Q?", "A", "because",
+        "Q?",
+        "A",
+        "because",
         project_id="prj_test",
         decided_by="brain",
         kind="decision",
@@ -541,13 +554,22 @@ async def test_dispatch_record_literature_default_title_routes_to_add(
     await verb_dispatch.dispatch_record_literature(
         project_id="prj_test",
         title="A Paper",
-        bibtex=None, search_query=None, search_source=None,
-        doi=None, authors=None, year_min=None, venue=None,
-        status="to_read", abstract=None, url=None, tags=None,
-        related_decisions=None, action=None,
-        lit_id=None, manuscript_id=None, zotero_key=None,
-        pdf_path=None, annotations=None, summary=None,
-        add_to_library=False, limit=10,
+        bibtex=None,
+        doi=None,
+        authors=None,
+        venue=None,
+        status="to_read",
+        abstract=None,
+        url=None,
+        tags=None,
+        related_decisions=None,
+        action=None,
+        lit_id=None,
+        manuscript_id=None,
+        zotero_key=None,
+        pdf_path=None,
+        annotations=None,
+        summary=None,
     )
     tools = [t for t, _ in recorder.calls]
     assert "rka_add_literature" in tools
@@ -560,35 +582,24 @@ async def test_dispatch_record_literature_bibtex_routes_to_import(
         project_id="prj_test",
         title=None,
         bibtex="@article{foo,title={Bar}}",
-        search_query=None, search_source=None,
-        doi=None, authors=None, year_min=None, venue=None,
-        status="to_read", abstract=None, url=None, tags=None,
-        related_decisions=None, action=None,
-        lit_id=None, manuscript_id=None, zotero_key=None,
-        pdf_path=None, annotations=None, summary=None,
-        add_to_library=False, limit=10,
+        doi=None,
+        authors=None,
+        venue=None,
+        status="to_read",
+        abstract=None,
+        url=None,
+        tags=None,
+        related_decisions=None,
+        action=None,
+        lit_id=None,
+        manuscript_id=None,
+        zotero_key=None,
+        pdf_path=None,
+        annotations=None,
+        summary=None,
     )
     tools = [t for t, _ in recorder.calls]
     assert "rka_import_bibtex" in tools
-
-
-async def test_dispatch_record_literature_search_s2(
-    recorder: _Recorder,
-) -> None:
-    await verb_dispatch.dispatch_record_literature(
-        project_id="prj_test",
-        title=None, bibtex=None,
-        search_query="transformer paper",
-        search_source="semantic_scholar",
-        doi=None, authors=None, year_min=None, venue=None,
-        status="to_read", abstract=None, url=None, tags=None,
-        related_decisions=None, action=None,
-        lit_id=None, manuscript_id=None, zotero_key=None,
-        pdf_path=None, annotations=None, summary=None,
-        add_to_library=False, limit=10,
-    )
-    tools = [t for t, _ in recorder.calls]
-    assert "rka_search_semantic_scholar" in tools
 
 
 async def test_dispatch_record_literature_action_explicit_wins(
@@ -598,15 +609,22 @@ async def test_dispatch_record_literature_action_explicit_wins(
     await verb_dispatch.dispatch_record_literature(
         project_id="prj_test",
         title="ignored title",
-        bibtex=None, search_query=None, search_source=None,
-        doi=None, authors=None, year_min=None, venue=None,
-        status="to_read", abstract=None, url=None, tags=None,
+        bibtex=None,
+        doi=None,
+        authors=None,
+        venue=None,
+        status="to_read",
+        abstract=None,
+        url=None,
+        tags=None,
         related_decisions=None,
         action="link_zotero",
         lit_id="lit_abc",
-        manuscript_id=None, zotero_key=None, pdf_path=None,
-        annotations=None, summary=None,
-        add_to_library=False, limit=10,
+        manuscript_id=None,
+        zotero_key=None,
+        pdf_path=None,
+        annotations=None,
+        summary=None,
     )
     tools = [t for t, _ in recorder.calls]
     assert "rka_link_literature_to_zotero" in tools
@@ -616,16 +634,26 @@ async def test_dispatch_record_literature_action_explicit_wins(
 async def test_dispatch_record_literature_missing_required_field(
     recorder: _Recorder,
 ) -> None:
-    """No title, no bibtex, no doi, no search_query → missing_field."""
+    """No title, no bibtex, no doi → missing_field."""
     out = await verb_dispatch.dispatch_record_literature(
         project_id="prj_test",
-        title=None, bibtex=None, search_query=None, search_source=None,
-        doi=None, authors=None, year_min=None, venue=None,
-        status="to_read", abstract=None, url=None, tags=None,
-        related_decisions=None, action=None,
-        lit_id=None, manuscript_id=None, zotero_key=None,
-        pdf_path=None, annotations=None, summary=None,
-        add_to_library=False, limit=10,
+        title=None,
+        bibtex=None,
+        doi=None,
+        authors=None,
+        venue=None,
+        status="to_read",
+        abstract=None,
+        url=None,
+        tags=None,
+        related_decisions=None,
+        action=None,
+        lit_id=None,
+        manuscript_id=None,
+        zotero_key=None,
+        pdf_path=None,
+        annotations=None,
+        summary=None,
     )
     parsed = json.loads(out)
     assert parsed["error"] == "missing_field"
@@ -633,187 +661,35 @@ async def test_dispatch_record_literature_missing_required_field(
 
 
 # ---------------------------------------------------------------------------
-# v2.7.0a2 — Decision 2: import_top_n threads to search legacy tools.
+# Default add passes the paper's year through.
 # ---------------------------------------------------------------------------
 
 
-async def test_dispatch_record_literature_import_top_n_threaded_to_s2(
+async def test_dispatch_record_literature_default_add_passes_the_year(
     recorder: _Recorder,
 ) -> None:
-    """import_top_n flows through to rka_search_semantic_scholar so the
-    legacy tool can cap the import slice (Decision 2 / Option C)."""
-    await verb_dispatch.dispatch_record_literature(
-        project_id="prj_test",
-        title=None, bibtex=None,
-        search_query="transformer",
-        search_source="semantic_scholar",
-        doi=None, authors=None, year_min=None, venue=None,
-        status="to_read", abstract=None, url=None, tags=None,
-        related_decisions=None, action=None,
-        lit_id=None, manuscript_id=None, zotero_key=None,
-        pdf_path=None, annotations=None, summary=None,
-        add_to_library=True,
-        import_top_n=3,
-        limit=10,
-    )
-    calls = {t: kw for t, kw in recorder.calls}
-    assert "rka_search_semantic_scholar" in calls
-    kw = calls["rka_search_semantic_scholar"]
-    assert kw["import_top_n"] == 3
-    assert kw["add_to_library"] is True
-
-
-async def test_dispatch_record_literature_import_top_n_threaded_to_arxiv(
-    recorder: _Recorder,
-) -> None:
-    """import_top_n flows through to rka_search_arxiv on arxiv mode."""
-    await verb_dispatch.dispatch_record_literature(
-        project_id="prj_test",
-        title=None, bibtex=None,
-        search_query="transformer",
-        search_source="arxiv",
-        doi=None, authors=None, year_min=None, venue=None,
-        status="to_read", abstract=None, url=None, tags=None,
-        related_decisions=None, action=None,
-        lit_id=None, manuscript_id=None, zotero_key=None,
-        pdf_path=None, annotations=None, summary=None,
-        add_to_library=True,
-        import_top_n=5,
-        limit=10,
-    )
-    calls = {t: kw for t, kw in recorder.calls}
-    assert "rka_search_arxiv" in calls
-    assert calls["rka_search_arxiv"]["import_top_n"] == 5
-
-
-async def test_dispatch_record_literature_import_top_n_none_default(
-    recorder: _Recorder,
-) -> None:
-    """Without import_top_n, the legacy tool receives None — preserving
-    the pre-v2.7.0a2 'import all returned' default."""
-    await verb_dispatch.dispatch_record_literature(
-        project_id="prj_test",
-        title=None, bibtex=None,
-        search_query="t",
-        search_source="semantic_scholar",
-        doi=None, authors=None, year_min=None, venue=None,
-        status="to_read", abstract=None, url=None, tags=None,
-        related_decisions=None, action=None,
-        lit_id=None, manuscript_id=None, zotero_key=None,
-        pdf_path=None, annotations=None, summary=None,
-        add_to_library=True, limit=10,
-    )
-    calls = {t: kw for t, kw in recorder.calls}
-    assert calls["rka_search_semantic_scholar"]["import_top_n"] is None
-
-
-# ---------------------------------------------------------------------------
-# v2.7.0a2 — Decision 3: year → year_min deprecation alias.
-# ---------------------------------------------------------------------------
-
-
-async def test_dispatch_record_literature_year_min_threaded_to_s2(
-    recorder: _Recorder,
-) -> None:
-    """year_min flows through to rka_search_semantic_scholar — fixing
-    the T4-surfaced silent-drop bug (Decision 3 / Option A)."""
-    await verb_dispatch.dispatch_record_literature(
-        project_id="prj_test",
-        title=None, bibtex=None,
-        search_query="t",
-        search_source="semantic_scholar",
-        doi=None, authors=None, year_min=2023, venue=None,
-        status="to_read", abstract=None, url=None, tags=None,
-        related_decisions=None, action=None,
-        lit_id=None, manuscript_id=None, zotero_key=None,
-        pdf_path=None, annotations=None, summary=None,
-        add_to_library=False, limit=10,
-    )
-    calls = {t: kw for t, kw in recorder.calls}
-    assert calls["rka_search_semantic_scholar"]["year_min"] == 2023
-
-
-async def test_dispatch_record_literature_year_min_threaded_to_arxiv(
-    recorder: _Recorder,
-) -> None:
-    """year_min flows through to rka_search_arxiv."""
-    await verb_dispatch.dispatch_record_literature(
-        project_id="prj_test",
-        title=None, bibtex=None,
-        search_query="t",
-        search_source="arxiv",
-        doi=None, authors=None, year_min=2024, venue=None,
-        status="to_read", abstract=None, url=None, tags=None,
-        related_decisions=None, action=None,
-        lit_id=None, manuscript_id=None, zotero_key=None,
-        pdf_path=None, annotations=None, summary=None,
-        add_to_library=False, limit=10,
-    )
-    calls = {t: kw for t, kw in recorder.calls}
-    assert calls["rka_search_arxiv"]["year_min"] == 2024
-
-
-async def test_dispatch_record_literature_legacy_year_alias_backfills_year_min(
-    recorder: _Recorder,
-) -> None:
-    """Decision 3 backwards-compat: callers passing the deprecated
-    `year=` still get year_min populated for one release."""
-    await verb_dispatch.dispatch_record_literature(
-        project_id="prj_test",
-        title=None, bibtex=None,
-        search_query="t",
-        search_source="semantic_scholar",
-        doi=None, authors=None, year_min=None, venue=None,
-        status="to_read", abstract=None, url=None, tags=None,
-        related_decisions=None, action=None,
-        lit_id=None, manuscript_id=None, zotero_key=None,
-        pdf_path=None, annotations=None, summary=None,
-        add_to_library=False, limit=10,
-        year=2022,
-    )
-    calls = {t: kw for t, kw in recorder.calls}
-    assert calls["rka_search_semantic_scholar"]["year_min"] == 2022
-
-
-async def test_dispatch_record_literature_year_and_year_min_conflict_rejected(
-    recorder: _Recorder,
-) -> None:
-    """Decision 3: passing BOTH year (deprecated) AND year_min raises
-    conflicting_args so callers don't silently drop the wrong one."""
-    out = await verb_dispatch.dispatch_record_literature(
-        project_id="prj_test",
-        title=None, bibtex=None,
-        search_query="t",
-        search_source="semantic_scholar",
-        doi=None, authors=None, year_min=2023, venue=None,
-        status="to_read", abstract=None, url=None, tags=None,
-        related_decisions=None, action=None,
-        lit_id=None, manuscript_id=None, zotero_key=None,
-        pdf_path=None, annotations=None, summary=None,
-        add_to_library=False, limit=10,
-        year=2022,
-    )
-    parsed = json.loads(out)
-    assert parsed["error"] == "conflicting_args"
-    assert recorder.calls == []
-
-
-async def test_dispatch_record_literature_default_add_uses_year_min_as_pub_year(
-    recorder: _Recorder,
-) -> None:
-    """On default-add mode (title-based), year_min populates the
-    paper's publication year (single-paper year is the floor of its
-    own year set)."""
+    """On default-add mode (title-based), ``year`` is the paper's
+    publication year."""
     await verb_dispatch.dispatch_record_literature(
         project_id="prj_test",
         title="A Paper",
-        bibtex=None, search_query=None, search_source=None,
-        doi=None, authors=None, year_min=2023, venue=None,
-        status="to_read", abstract=None, url=None, tags=None,
-        related_decisions=None, action=None,
-        lit_id=None, manuscript_id=None, zotero_key=None,
-        pdf_path=None, annotations=None, summary=None,
-        add_to_library=False, limit=10,
+        bibtex=None,
+        doi=None,
+        authors=None,
+        year=2023,
+        venue=None,
+        status="to_read",
+        abstract=None,
+        url=None,
+        tags=None,
+        related_decisions=None,
+        action=None,
+        lit_id=None,
+        manuscript_id=None,
+        zotero_key=None,
+        pdf_path=None,
+        annotations=None,
+        summary=None,
     )
     calls = {t: kw for t, kw in recorder.calls}
     assert "rka_add_literature" in calls
@@ -900,7 +776,8 @@ async def test_dispatch_mission_unknown_action(
     recorder: _Recorder,
 ) -> None:
     out = await verb_dispatch.dispatch_mission(
-        "no_such_action", project_id="prj_test",
+        "no_such_action",
+        project_id="prj_test",
     )
     parsed = json.loads(out)
     assert parsed["error"] == "invalid_action"
@@ -996,7 +873,8 @@ async def test_dispatch_checkpoint_unknown_action(
     recorder: _Recorder,
 ) -> None:
     out = await verb_dispatch.dispatch_checkpoint(
-        "no_such_action", project_id="prj_test",
+        "no_such_action",
+        project_id="prj_test",
     )
     parsed = json.loads(out)
     assert parsed["error"] == "invalid_action"
@@ -1102,15 +980,6 @@ async def test_dispatch_session_digest_requires_project_id(
 ) -> None:
     """digest is project-scoped despite being session-flavored."""
     out = await verb_dispatch.dispatch_session("digest")
-    parsed = json.loads(out)
-    assert parsed["error"] == "missing_field"
-    assert "project_id" in parsed["message"]
-
-
-async def test_dispatch_session_generate_claude_md_requires_project_id(
-    recorder: _Recorder,
-) -> None:
-    out = await verb_dispatch.dispatch_session("generate_claude_md")
     parsed = json.loads(out)
     assert parsed["error"] == "missing_field"
     assert "project_id" in parsed["message"]

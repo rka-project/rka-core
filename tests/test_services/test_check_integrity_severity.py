@@ -59,8 +59,7 @@ class TestCheckIntegrityCarriesSeverity:
         svc = KnowledgePackService(db, project_id="proj_severity_orphan")
         issues = await svc.check_integrity("proj_severity_orphan")
         assert any(
-            i["category"] == "orphaned_entity_link_targets"
-            and i["severity"] == "critical"
+            i["category"] == "orphaned_entity_link_targets" and i["severity"] == "critical"
             for i in issues
         ), f"expected orphaned_entity_link_targets/critical; got {issues}"
 
@@ -91,8 +90,7 @@ class TestCheckIntegrityCarriesSeverity:
         svc = KnowledgePackService(db, project_id="proj_severity_count")
         issues = await svc.check_integrity("proj_severity_count")
         assert any(
-            i["category"] == "claim_count_mismatch" and i["severity"] == "warning"
-            for i in issues
+            i["category"] == "claim_count_mismatch" and i["severity"] == "warning" for i in issues
         ), f"expected claim_count_mismatch/warning; got {issues}"
 
     async def test_clean_db_returns_empty_issue_list(self, db):
@@ -126,9 +124,9 @@ class TestCheckIntegrityCarriesSeverity:
         )
         await db.commit()
 
-        issues = await KnowledgePackService(
-            db, project_id="proj_typed_edge"
-        ).check_integrity("proj_typed_edge")
+        issues = await KnowledgePackService(db, project_id="proj_typed_edge").check_integrity(
+            "proj_typed_edge"
+        )
         assert any(
             issue["category"] == "orphaned_entity_link_targets"
             and "lnk_wrong_declared_type" in issue["ids"]
@@ -166,9 +164,9 @@ class TestCheckIntegrityCarriesSeverity:
         )
         await db.commit()
 
-        issues = await KnowledgePackService(
-            db, project_id="proj_edge_owner"
-        ).check_integrity("proj_edge_owner")
+        issues = await KnowledgePackService(db, project_id="proj_edge_owner").check_integrity(
+            "proj_edge_owner"
+        )
         assert any(
             issue["category"] == "orphaned_entity_link_targets"
             and "lnk_cross_project_target" in issue["ids"]
@@ -221,9 +219,9 @@ class TestCheckIntegrityCarriesSeverity:
         )
         await db.commit()
 
-        issues = await KnowledgePackService(
-            db, project_id="proj_claim_edge_owner"
-        ).check_integrity("proj_claim_edge_owner")
+        issues = await KnowledgePackService(db, project_id="proj_claim_edge_owner").check_integrity(
+            "proj_claim_edge_owner"
+        )
         assert any(
             issue["category"] == "orphaned_claim_edge_sources"
             and "clmedge_cross_project_source" in issue["ids"]
@@ -273,9 +271,9 @@ class TestCheckIntegrityCarriesSeverity:
         )
         await db.commit()
 
-        issues = await KnowledgePackService(
-            db, project_id="proj_member_owner"
-        ).check_integrity("proj_member_owner")
+        issues = await KnowledgePackService(db, project_id="proj_member_owner").check_integrity(
+            "proj_member_owner"
+        )
         assert any(
             issue["category"] == "orphaned_claim_edge_clusters"
             and "clmedge_cross_project_cluster" in issue["ids"]
@@ -297,7 +295,8 @@ class TestImportRollbackUsesSeverityField:
         import json
         import zipfile
         from rka.services.knowledge_pack import (
-            KnowledgePackIntegrityError, PACK_SCHEMA_VERSION,
+            KnowledgePackIntegrityError,
+            PACK_SCHEMA_VERSION,
         )
 
         pack_path = tmp_path / "synthetic-orphan.rka-pack.zip"
@@ -305,24 +304,35 @@ class TestImportRollbackUsesSeverityField:
             "pack_format_version": PACK_SCHEMA_VERSION,
             "schema_version": 21,
             "project": {
-                "id": "proj_orphan_sev_src", "name": "Orphan Sev Source",
-                "description": "synthetic", "created_by": "system",
+                "id": "proj_orphan_sev_src",
+                "name": "Orphan Sev Source",
+                "description": "synthetic",
+                "created_by": "system",
             },
             "project_state": None,
             "tables": {
-                "journal": [{
-                    "id": "jrn_sev_orphan", "type": "note",
-                    "content": "rollback me.", "source": "pi",
-                    "confidence": "tested", "status": "active",
-                    "project_id": "proj_orphan_sev_src",
-                }],
-                "entity_links": [{
-                    "id": "lnk_sev_orphan",
-                    "source_type": "journal", "source_id": "jrn_sev_orphan",
-                    "link_type": "references",
-                    "target_type": "decision", "target_id": "dec_does_not_exist",
-                    "project_id": "proj_orphan_sev_src",
-                }],
+                "journal": [
+                    {
+                        "id": "jrn_sev_orphan",
+                        "type": "note",
+                        "content": "rollback me.",
+                        "source": "pi",
+                        "confidence": "tested",
+                        "status": "active",
+                        "project_id": "proj_orphan_sev_src",
+                    }
+                ],
+                "entity_links": [
+                    {
+                        "id": "lnk_sev_orphan",
+                        "source_type": "journal",
+                        "source_id": "jrn_sev_orphan",
+                        "link_type": "references",
+                        "target_type": "decision",
+                        "target_id": "dec_does_not_exist",
+                        "project_id": "proj_orphan_sev_src",
+                    }
+                ],
             },
             "table_counts": {"journal": 1, "entity_links": 1},
         }
@@ -345,13 +355,12 @@ class TestImportRollbackUsesSeverityField:
 
         # No rows for the target project survived.
         rows = await db.fetchall(
-            "SELECT id FROM projects WHERE id = ?", ["proj_orphan_sev_dst"],
+            "SELECT id FROM projects WHERE id = ?",
+            ["proj_orphan_sev_dst"],
         )
         assert rows == []
 
-    async def test_foreign_project_endpoint_cannot_satisfy_import(
-        self, db, tmp_path: Path
-    ):
+    async def test_foreign_project_endpoint_cannot_satisfy_import(self, db, tmp_path: Path):
         """A globally existing id cannot validate an imported local edge."""
         import json
         import zipfile
@@ -385,33 +394,33 @@ class TestImportRollbackUsesSeverityField:
             },
             "project_state": None,
             "tables": {
-                "journal": [{
-                    "id": "jrn_foreign_edge_src",
-                    "type": "note",
-                    "content": "source",
-                    "source": "pi",
-                    "confidence": "tested",
-                    "status": "active",
-                    "project_id": "proj_foreign_edge_src",
-                }],
-                "entity_links": [{
-                    "id": "lnk_foreign_edge",
-                    "source_type": "journal",
-                    "source_id": "jrn_foreign_edge_src",
-                    "link_type": "references",
-                    "target_type": "decision",
-                    "target_id": "dec_foreign_edge_existing",
-                    "project_id": "proj_foreign_edge_src",
-                }],
+                "journal": [
+                    {
+                        "id": "jrn_foreign_edge_src",
+                        "type": "note",
+                        "content": "source",
+                        "source": "pi",
+                        "confidence": "tested",
+                        "status": "active",
+                        "project_id": "proj_foreign_edge_src",
+                    }
+                ],
+                "entity_links": [
+                    {
+                        "id": "lnk_foreign_edge",
+                        "source_type": "journal",
+                        "source_id": "jrn_foreign_edge_src",
+                        "link_type": "references",
+                        "target_type": "decision",
+                        "target_id": "dec_foreign_edge_existing",
+                        "project_id": "proj_foreign_edge_src",
+                    }
+                ],
             },
             "table_counts": {"journal": 1, "entity_links": 1},
         }
-        with zipfile.ZipFile(
-            pack_path, "w", compression=zipfile.ZIP_DEFLATED
-        ) as archive:
-            archive.writestr(
-                "manifest.json", json.dumps(manifest, indent=2, sort_keys=True)
-            )
+        with zipfile.ZipFile(pack_path, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+            archive.writestr("manifest.json", json.dumps(manifest, indent=2, sort_keys=True))
 
         with open(pack_path, "rb") as pack_file:
             with pytest.raises(KnowledgePackIntegrityError) as exc_info:
@@ -422,14 +431,13 @@ class TestImportRollbackUsesSeverityField:
                 )
 
         assert any(
-            issue["category"] == "orphaned_entity_link_targets"
-            for issue in exc_info.value.issues
+            issue["category"] == "orphaned_entity_link_targets" for issue in exc_info.value.issues
         )
         assert await db.fetchone(
             """SELECT id FROM decisions
                WHERE id = 'dec_foreign_edge_existing'
                  AND project_id = 'proj_foreign_edge_existing'"""
         ) == {"id": "dec_foreign_edge_existing"}
-        assert await db.fetchone(
-            "SELECT 1 FROM projects WHERE id = 'proj_foreign_edge_dst'"
-        ) is None
+        assert (
+            await db.fetchone("SELECT 1 FROM projects WHERE id = 'proj_foreign_edge_dst'") is None
+        )

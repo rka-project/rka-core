@@ -95,9 +95,7 @@ async def test_get_and_lists_project_both_contradiction_endpoints(db) -> None:
         )
     )
     cluster_claims = await service.list(cluster_id=cluster.id)
-    assert [(claim.id, claim.contradicted) for claim in cluster_claims] == [
-        (target.id, True)
-    ]
+    assert [(claim.id, claim.contradicted) for claim in cluster_claims] == [(target.id, True)]
 
 
 @pytest.mark.asyncio

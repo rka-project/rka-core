@@ -27,9 +27,14 @@ def embedding_warning(embedding: dict) -> str:
 
 def embedding_summary(embedding: dict) -> str:
     available = embedding.get("available")
-    state = "✓ available" if available is True else (
-        f"✗ unavailable ({embedding.get('reason_unavailable') or 'unknown'})"
-        if available is False else "unknown"
+    state = (
+        "✓ available"
+        if available is True
+        else (
+            f"✗ unavailable ({embedding.get('reason_unavailable') or 'unknown'})"
+            if available is False
+            else "unknown"
+        )
     )
     return (
         f"embedding: {state}; search: {embedding.get('search_mode') or 'unknown'}; "

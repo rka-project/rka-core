@@ -34,7 +34,9 @@ async def test_valid_until_columns_exist(db: Database):
     assert "staleness" in claim_cols
     assert "stale_reason" in claim_cols
 
-    cluster_cols = {r["name"]: r["notnull"] for r in await db.fetchall("PRAGMA table_info(evidence_clusters)")}
+    cluster_cols = {
+        r["name"]: r["notnull"] for r in await db.fetchall("PRAGMA table_info(evidence_clusters)")
+    }
     assert "synthesis_valid_until" in cluster_cols
     assert cluster_cols["synthesis_valid_until"] == 0
 
@@ -99,9 +101,7 @@ async def test_valid_until_defaults_null_and_updatable(db: Database):
     row = await db.fetchone("SELECT valid_until FROM claims WHERE id = 'clm_1'")
     assert row["valid_until"] is None
 
-    await db.execute(
-        "UPDATE claims SET valid_until = '2026-04-17T20:00:00Z' WHERE id = 'clm_1'"
-    )
+    await db.execute("UPDATE claims SET valid_until = '2026-04-17T20:00:00Z' WHERE id = 'clm_1'")
     await db.commit()
     row = await db.fetchone("SELECT valid_until FROM claims WHERE id = 'clm_1'")
-    assert row["valid_until"] == '2026-04-17T20:00:00Z'
+    assert row["valid_until"] == "2026-04-17T20:00:00Z"

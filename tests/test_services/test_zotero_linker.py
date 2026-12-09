@@ -6,10 +6,8 @@ HTTP calls to Zotero are mocked via monkey-patching httpx.Client.
 
 from __future__ import annotations
 
-import os
 from unittest.mock import patch
 
-import pytest
 
 from rka.services import zotero_linker as ZL
 
@@ -61,6 +59,7 @@ def _zotero_env():
 def _mock_httpx(client_factory):
     """Patch httpx.Client (used inside zotero_linker) to return a FakeClient."""
     import httpx
+
     return patch.object(httpx, "Client", lambda *a, **kw: client_factory())
 
 
@@ -162,6 +161,7 @@ def test_persisted_config_handles_zotero_config_error_gracefully(monkeypatch):
         class _Broken:
             def load_config(self):
                 raise ZoteroConfigError("corrupt file")
+
         return _Broken()
 
     monkeypatch.setattr(
@@ -202,6 +202,7 @@ def test_explicit_key_returns_explicit_key_match(monkeypatch):
             return FakeResponse(200, {"key": "ABC12345"})
 
     import httpx
+
     with patch.object(httpx, "Client", _Client):
         result = ZL.link_literature(
             title="anything",
@@ -234,6 +235,7 @@ def test_explicit_key_not_found_returns_clean_reason(monkeypatch):
             return FakeResponse(404, {})
 
     import httpx
+
     with patch.object(httpx, "Client", _Client):
         result = ZL.link_literature(
             title="something",
@@ -272,6 +274,7 @@ def test_explicit_key_bypasses_fuzzy_matching(monkeypatch):
             return FakeResponse(200, [{"data": {"key": "FUZZY", "DOI": "10.1/abc"}}])
 
     import httpx
+
     with patch.object(httpx, "Client", _Client):
         result = ZL.link_literature(
             title="x",
@@ -324,8 +327,15 @@ def test_doi_normalization_strips_url_prefix(monkeypatch):
 def test_arxiv_id_extracted_from_url(monkeypatch):
     monkeypatch.setenv("ZOTERO_API_KEY", "test")
     monkeypatch.setenv("ZOTERO_LIBRARY_ID", "1234567")
-    items = [{"data": {"key": "CCCC3333", "archiveID": "2401.12345",
-                       "title": "On the use of LLMs in extraction"}}]
+    items = [
+        {
+            "data": {
+                "key": "CCCC3333",
+                "archiveID": "2401.12345",
+                "title": "On the use of LLMs in extraction",
+            }
+        }
+    ]
     url = "https://arxiv.org/abs/2401.12345v2"
     with _mock_httpx(lambda: FakeClient({"2401.12345": items})):
         result = ZL.link_literature(title="x", url=url)
@@ -336,8 +346,9 @@ def test_arxiv_id_extracted_from_url(monkeypatch):
 def test_legacy_arxiv_id_pattern(monkeypatch):
     monkeypatch.setenv("ZOTERO_API_KEY", "test")
     monkeypatch.setenv("ZOTERO_LIBRARY_ID", "1234567")
-    items = [{"data": {"key": "DDDD4444", "archiveID": "cond-mat/0102536",
-                       "title": "Old preprint"}}]
+    items = [
+        {"data": {"key": "DDDD4444", "archiveID": "cond-mat/0102536", "title": "Old preprint"}}
+    ]
     url = "https://arxiv.org/abs/cond-mat/0102536"
     with _mock_httpx(lambda: FakeClient({"cond-mat/0102536": items})):
         result = ZL.link_literature(title="x", url=url)
@@ -370,18 +381,18 @@ def test_title_author_year_strong_match(monkeypatch):
     monkeypatch.setenv("ZOTERO_API_KEY", "test")
     monkeypatch.setenv("ZOTERO_LIBRARY_ID", "1234567")
     title = "Hidden Leverage in Cloud Service Commitments"
-    items = [{
-        "data": {
-            "key": "FFFF6666",
-            "title": "Hidden Leverage in Cloud Service Commitments",
-            "creators": [{"firstName": "John", "lastName": "Smith"}],
-            "date": "2024",
+    items = [
+        {
+            "data": {
+                "key": "FFFF6666",
+                "title": "Hidden Leverage in Cloud Service Commitments",
+                "creators": [{"firstName": "John", "lastName": "Smith"}],
+                "date": "2024",
+            }
         }
-    }]
+    ]
     with _mock_httpx(lambda: FakeClient({title: items})):
-        result = ZL.link_literature(
-            title=title, authors=["John Smith"], year=2024
-        )
+        result = ZL.link_literature(title=title, authors=["John Smith"], year=2024)
     assert result.zotero_item_key == "FFFF6666"
     assert result.matched_by == "title_author_year"
     assert result.confidence is not None and result.confidence >= 0.95
@@ -392,20 +403,22 @@ def test_title_author_year_weak_match_returns_candidates(monkeypatch):
     AND year is off, so the combined score stays below 0.95."""
     monkeypatch.setenv("ZOTERO_API_KEY", "test")
     monkeypatch.setenv("ZOTERO_LIBRARY_ID", "1234567")
-    items = [{
-        "data": {
-            "key": "GGGG7777",
-            # Same title -> sim ~= 1.0, but author + year don't corroborate
-            "title": "Hidden Leverage in Cloud Service Commitments",
-            "creators": [{"firstName": "Jane", "lastName": "Doe"}],
-            "date": "2020",
+    items = [
+        {
+            "data": {
+                "key": "GGGG7777",
+                # Same title -> sim ~= 1.0, but author + year don't corroborate
+                "title": "Hidden Leverage in Cloud Service Commitments",
+                "creators": [{"firstName": "Jane", "lastName": "Doe"}],
+                "date": "2020",
+            }
         }
-    }]
+    ]
     with _mock_httpx(lambda: FakeClient({"Hidden": items})):
         result = ZL.link_literature(
             title="Hidden Leverage in Cloud Service Commitments",
-            authors=["John Smith"],   # different author
-            year=2024,                 # year off by 4
+            authors=["John Smith"],  # different author
+            year=2024,  # year off by 4
         )
     # sim=1.0, but no year_match, no author_match -> score=1.0 still strong
     # Actually score = 1.0 here, which would pass the 0.95 threshold.
@@ -534,14 +547,16 @@ def test_strategy_6_standalone_attachment_matching_title_returns_weak_match(monk
     with the attachment key in candidates."""
     _strategy6_env(monkeypatch)
     # Strategy 5 finds nothing (empty list); Strategy 6 finds one match.
-    strategy_6_items = [{
-        "data": {
-            "key": "B3KWJ9IK",
-            "itemType": "attachment",
-            "title": "Hidden Leverage in Cloud Service Commitments",
-            # No parentItem -> standalone attachment.
+    strategy_6_items = [
+        {
+            "data": {
+                "key": "B3KWJ9IK",
+                "itemType": "attachment",
+                "title": "Hidden Leverage in Cloud Service Commitments",
+                # No parentItem -> standalone attachment.
+            }
         }
-    }]
+    ]
     client = _Strategy6Client(strategy_6_items=strategy_6_items)
     with _mock_httpx(lambda: client):
         result = ZL.link_literature(
@@ -560,14 +575,16 @@ def test_strategy_6_attachment_with_parentitem_is_skipped(monkeypatch):
     bibliographic record — Strategy 5 would have matched the parent if
     titles aligned. Skip such candidates to avoid redundant linking."""
     _strategy6_env(monkeypatch)
-    strategy_6_items = [{
-        "data": {
-            "key": "CHILD123",
-            "itemType": "attachment",
-            "title": "Hidden Leverage in Cloud Service Commitments",
-            "parentItem": "PARENTABC",  # bound to a parent -> skip
+    strategy_6_items = [
+        {
+            "data": {
+                "key": "CHILD123",
+                "itemType": "attachment",
+                "title": "Hidden Leverage in Cloud Service Commitments",
+                "parentItem": "PARENTABC",  # bound to a parent -> skip
+            }
         }
-    }]
+    ]
     client = _Strategy6Client(strategy_6_items=strategy_6_items)
     with _mock_httpx(lambda: client):
         result = ZL.link_literature(
@@ -622,6 +639,7 @@ def test_strategy_6_explicit_key_still_wins(monkeypatch):
             return FakeResponse(200, [])
 
     import httpx
+
     with patch.object(httpx, "Client", _Client):
         result = ZL.link_literature(
             title="Hidden Leverage in Cloud Service Commitments",
@@ -639,24 +657,28 @@ def test_strategy_6_only_fires_after_strategy_5_no_match(monkeypatch):
     (the itemType=attachment||webpage search is never issued)."""
     _strategy6_env(monkeypatch)
     # Strategy 5 has a perfect bibliographic match.
-    strategy_5_items = [{
-        "data": {
-            "key": "STRONG55",
-            "itemType": "journalArticle",
-            "title": "Hidden Leverage in Cloud Service Commitments",
-            "creators": [{"firstName": "John", "lastName": "Smith"}],
-            "date": "2024",
+    strategy_5_items = [
+        {
+            "data": {
+                "key": "STRONG55",
+                "itemType": "journalArticle",
+                "title": "Hidden Leverage in Cloud Service Commitments",
+                "creators": [{"firstName": "John", "lastName": "Smith"}],
+                "date": "2024",
+            }
         }
-    }]
+    ]
     # If Strategy 6 fires, the test will see this attachment in candidates;
     # if it does NOT fire, Strategy 5's matched_by='title_author_year' wins.
-    strategy_6_items = [{
-        "data": {
-            "key": "TRAP666",
-            "itemType": "attachment",
-            "title": "Hidden Leverage in Cloud Service Commitments",
+    strategy_6_items = [
+        {
+            "data": {
+                "key": "TRAP666",
+                "itemType": "attachment",
+                "title": "Hidden Leverage in Cloud Service Commitments",
+            }
         }
-    }]
+    ]
     client = _Strategy6Client(
         strategy_5_items=strategy_5_items,
         strategy_6_items=strategy_6_items,
@@ -671,7 +693,8 @@ def test_strategy_6_only_fires_after_strategy_5_no_match(monkeypatch):
     assert result.matched_by == "title_author_year"
     # Confirm: no attachment-typed search was issued.
     attachment_searches = [
-        (u, p) for (u, p) in client.record_calls
+        (u, p)
+        for (u, p) in client.record_calls
         if p.get("itemType") and "attachment" in p["itemType"]
     ]
     assert attachment_searches == []
@@ -689,7 +712,8 @@ def test_strategy_6_short_title_floor_skips_search(monkeypatch):
     assert result.reason == "no_match"
     # No attachment-typed search call was made.
     attachment_searches = [
-        (u, p) for (u, p) in client.record_calls
+        (u, p)
+        for (u, p) in client.record_calls
         if p.get("itemType") and "attachment" in p["itemType"]
     ]
     assert attachment_searches == []
@@ -700,13 +724,15 @@ def test_strategy_6_below_weak_floor_returns_no_match(monkeypatch):
     linker returns no_match rather than weak_match_needs_confirmation."""
     _strategy6_env(monkeypatch)
     # Lit title and attachment title share at most 1 token in 5 -> low Jaccard.
-    strategy_6_items = [{
-        "data": {
-            "key": "WEAKWEAK",
-            "itemType": "attachment",
-            "title": "Completely unrelated working paper on macroeconomics",
+    strategy_6_items = [
+        {
+            "data": {
+                "key": "WEAKWEAK",
+                "itemType": "attachment",
+                "title": "Completely unrelated working paper on macroeconomics",
+            }
         }
-    }]
+    ]
     client = _Strategy6Client(strategy_6_items=strategy_6_items)
     with _mock_httpx(lambda: client):
         result = ZL.link_literature(
@@ -722,14 +748,16 @@ def test_strategy_6_webpage_item_type_also_matched(monkeypatch):
     itemType=attachment||webpage boolean filter) and returned in
     candidates with item_type='webpage'."""
     _strategy6_env(monkeypatch)
-    strategy_6_items = [{
-        "data": {
-            "key": "WEBPAGE1",
-            "itemType": "webpage",
-            "title": "Hidden Leverage in Cloud Service Commitments",
-            "url": "https://www.moodys.com/research/abc",
+    strategy_6_items = [
+        {
+            "data": {
+                "key": "WEBPAGE1",
+                "itemType": "webpage",
+                "title": "Hidden Leverage in Cloud Service Commitments",
+                "url": "https://www.moodys.com/research/abc",
+            }
         }
-    }]
+    ]
     client = _Strategy6Client(strategy_6_items=strategy_6_items)
     with _mock_httpx(lambda: client):
         result = ZL.link_literature(
@@ -746,16 +774,15 @@ def test_strategy_6_does_not_interfere_with_doi_strategy(monkeypatch):
     """Strategy 1 (DOI) success short-circuits — Strategy 6 never runs
     and the itemType=attachment||webpage search is never issued."""
     _strategy6_env(monkeypatch)
-    strategy_5_items = [{
-        "data": {"key": "DOIWINS", "DOI": "10.1234/abc", "title": "Paper"}
-    }]
+    strategy_5_items = [{"data": {"key": "DOIWINS", "DOI": "10.1234/abc", "title": "Paper"}}]
     client = _Strategy6Client(strategy_5_items=strategy_5_items)
     with _mock_httpx(lambda: client):
         result = ZL.link_literature(title="x", doi="10.1234/abc")
     assert result.zotero_item_key == "DOIWINS"
     assert result.matched_by == "doi"
     attachment_searches = [
-        (u, p) for (u, p) in client.record_calls
+        (u, p)
+        for (u, p) in client.record_calls
         if p.get("itemType") and "attachment" in p["itemType"]
     ]
     assert attachment_searches == []
@@ -768,8 +795,13 @@ def test_strategy_6_caps_candidates_at_five(monkeypatch):
     base_title = "Hidden Leverage in Cloud Service Commitments"
     # 7 candidates with similar-enough titles to pass the 0.65 floor.
     strategy_6_items = [
-        {"data": {"key": f"KEY{i}", "itemType": "attachment",
-                  "title": f"Hidden Leverage in Cloud Service Commitments rev {i}"}}
+        {
+            "data": {
+                "key": f"KEY{i}",
+                "itemType": "attachment",
+                "title": f"Hidden Leverage in Cloud Service Commitments rev {i}",
+            }
+        }
         for i in range(7)
     ]
     client = _Strategy6Client(strategy_6_items=strategy_6_items)

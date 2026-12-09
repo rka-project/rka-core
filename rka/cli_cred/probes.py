@@ -17,9 +17,7 @@ from rka.cli_cred.manifest import Manifest, Versions
 from rka.cli_cred.propagators import (
     claude_code_json_path,
     claude_desktop_config_path,
-    orchestrator_env_path,
 )
-from rka.cli_cred.vault import parse_dotenv
 
 
 PROBE_PASS = "PASS"
@@ -397,9 +395,7 @@ def probe_host_rka_version(versions: Versions) -> ProbeResult:
             found="versions.toml has no host.binaries.rka",
         )
     try:
-        result = subprocess.run(
-            ["rka", "--version"], capture_output=True, text=True, timeout=2
-        )
+        result = subprocess.run(["rka", "--version"], capture_output=True, text=True, timeout=2)
     except (FileNotFoundError, subprocess.TimeoutExpired):
         return ProbeResult(
             name=name,
@@ -487,9 +483,7 @@ def probe_rka_server_health(
     try:
         data = resp.json()
     except Exception:  # noqa: BLE001
-        return ProbeResult(
-            name=name, status=PROBE_FAIL, expected=expected, found="non-JSON"
-        )
+        return ProbeResult(name=name, status=PROBE_FAIL, expected=expected, found="non-JSON")
     actual = data.get("version", "")
     if actual != expected:
         return ProbeResult(
@@ -529,7 +523,15 @@ def probe_orchestrator_version(versions: Versions) -> ProbeResult:
         )
     try:
         result = subprocess.run(
-            ["docker", "exec", "rka-orchestrator", "grep", "-E", "^version", "/app/orchestrator/pyproject.toml"],
+            [
+                "docker",
+                "exec",
+                "rka-orchestrator",
+                "grep",
+                "-E",
+                "^version",
+                "/app/orchestrator/pyproject.toml",
+            ],
             capture_output=True,
             text=True,
             timeout=5,

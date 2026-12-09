@@ -13,4 +13,4 @@ rka_query(args={"operation": "checkpoints", "project_id": "<id>",
 ```
 
 Present project id/name, phase, summary, and open checkpoint previews. There is
-no active-project state or environment default; do not call `rka_set_project`.
+no active-project state or environment default.

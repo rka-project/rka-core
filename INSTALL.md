@@ -1,9 +1,9 @@
 # RKA Installation Guide
 
-> Core 3.0.1: local REST + STDIO MCP only. Remote connectors, tunnels and public
+> Core 3.1.0: local REST + STDIO MCP only. Remote connectors, tunnels and public
 > Spaces are deferred. See [supported access boundaries](docs/REMOTE_ACCESS.md).
 > Existing installations must back up first; see [the 3.0 upgrade runbook](docs/RELEASE_3_0.md).
-> For this patch's changes and rollback notes, see [Core 3.0.1](docs/RELEASE_3_0_1.md).
+> For this release's changes and rollback notes, see [Core 3.1.0](docs/RELEASE_3_1.md).
 
 > **How to read this guide**
 > - **Humans**: read top-to-bottom; the quick install path is §3.
@@ -49,26 +49,22 @@ installers must not auto-authorize a home directory or infer permission from
 `project_dir`. See [File access](docs/FILE_ACCESS.md) for macOS/Linux, Windows,
 container examples, limits, restart requirements and a synthetic verification.
 
-In Codex, Claude Desktop and Claude Code, you'll see **7 always-on `rka` tools** at session start:
+In Codex, Claude Desktop and Claude Code, you'll see **5 `rka` tools** at session start:
 
 | Tool | Role | Operations behind it |
 |---|---|---|
 | `rka_query` | Read dispatch (the "search/list/get" entry point) | Typed read operations; inspect the live catalog with `rka_describe` |
 | `rka_execute` | Write dispatch (the "add/update/create/submit" entry point) | Typed write/lifecycle operations; inspect the live catalog with `rka_describe` |
 | `rka_describe` | Schema lookup + examples for any operation | — |
-| `rka_load_tools` | Escape hatch: register legacy tool aliases for the rest of the session | — |
-| `rka_help` | Alias for `rka_describe` (mnemonic surface) | — |
 | `rka_list_skills` | Read the packaged skill inventory; no backend request | — |
 | `rka_read_skill` | Read a packaged role guide or reference; no backend request | — |
 
-Call these two skill reads directly, without `rka_load_tools`. Some clients
-cache their initial tool list even after a list-change notification. The reads
-only access packaged assets; they do not fire project hooks or grant write
-permissions. `RKA_SKILL_TOOLS=1` still adds the optional `rka_start_session`
-helper (eight tools); it is not required for reading skills or a remote-access
-enablement flag.
+Call the two skill reads directly. They only access packaged assets; they do
+not fire project hooks or grant write permissions. `RKA_SKILL_TOOLS=1` still
+adds the optional `rka_start_session` helper (six tools); it is not required
+for reading skills or a remote-access enablement flag.
 
-The typed Pydantic operations under `rka_query` / `rka_execute` carry per-branch enum and required-field enforcement at the **FastMCP schema layer**, so invalid values are rejected before dispatch. `rka_describe("")` is the authoritative operation index; do not rely on a copied count in documentation. Legacy per-tool aliases are `tier=deferred` and load on demand via `rka_load_tools`; `RKA_LEGACY_TOOLS=1` remains only as a compatibility switch for historical callers.
+The typed Pydantic operations under `rka_query` / `rka_execute` carry per-branch enum and required-field enforcement at the **FastMCP schema layer**, so invalid values are rejected before dispatch. `rka_describe("")` is the authoritative operation index; do not rely on a copied count in documentation. The pre-v2.7 per-tool names and the `rka_load_tools` / `rka_help` / `RKA_LEGACY_TOOLS` path to them were removed in Core 3.1 (ADR 0019).
 
 ---
 
@@ -137,7 +133,7 @@ macOS or Linux:
 ```bash
 mkdir -p ~/Code
 cd ~/Code
-git clone --branch v3.0.1 --depth 1 https://github.com/rka-project/rka-core.git
+git clone --branch v3.1.0 --depth 1 https://github.com/rka-project/rka-core.git
 cd rka-core
 docker compose up -d
 ```
@@ -147,7 +143,7 @@ Windows PowerShell:
 ```powershell
 New-Item -ItemType Directory -Force "$env:USERPROFILE\Code" | Out-Null
 Set-Location "$env:USERPROFILE\Code"
-git clone --branch v3.0.1 --depth 1 https://github.com/rka-project/rka-core.git
+git clone --branch v3.1.0 --depth 1 https://github.com/rka-project/rka-core.git
 Set-Location rka-core
 docker compose up -d
 ```
@@ -187,7 +183,7 @@ Open http://127.0.0.1:9712 in your browser to confirm the dashboard loads.
 > together. Dockerless users must run `rka worker` with the same data directory and
 > database as `rka serve` (`start-all --foreground` starts only the API). Pending
 > jobs survive restart; exhausted/cancelled jobs need an explicit retry. Do not
-> delete vector tables to retry. See [backfill status, cancellation and retry](docs/embedding_backends.md#durable-backfill-lifecycle-unreleased-hardening).
+> delete vector tables to retry. See [backfill status, cancellation and retry](docs/embedding_backends.md#durable-backfill-lifecycle-core-300).
 
 > A pack's 202 response includes a durable import receipt: lexical search is already
 > committed, while `semantic_state` may still be pending or disabled. An active
@@ -297,7 +293,7 @@ The plugin's `rka-pi` skill teaches Claude Code how to:
 
 If anything fails at any step, the original config is restored from the backup automatically. No silent overwrites.
 
-**Success signal**: Claude Code prints `✅ Claude Desktop config updated. The RKA MCP server entry is in place at <config_path>.` After Step 5's full quit + reopen, a fresh Claude Desktop chat will list the 5 Core dispatch/escape tools (`rka_query`, `rka_execute`, `rka_describe`, `rka_load_tools`, `rka_help`) plus the 2 packaged skill reads (`rka_list_skills`, `rka_read_skill`).
+**Success signal**: Claude Code prints `✅ Claude Desktop config updated. The RKA MCP server entry is in place at <config_path>.` After Step 5's full quit + reopen, a fresh Claude Desktop chat will list the 3 Core dispatch tools (`rka_query`, `rka_execute`, `rka_describe`) plus the 2 packaged skill reads (`rka_list_skills`, `rka_read_skill`).
 
 ### Step 4.5 (optional) — Install the standalone Writer plugin
 
@@ -371,7 +367,7 @@ macOS example; use the platform path from the table above):
 ```json
 {
   "schema_version": "rka.integration/v1",
-  "backend_version": "3.0.1",
+  "backend_version": "3.1.0",
   "binary_path": "/Users/<you>/.local/bin/rka",
   "api_endpoint_url": "http://127.0.0.1:9712"
 }
@@ -403,9 +399,9 @@ Ask in any new chat:
 
 > What RKA tools do you have access to?
 
-Brain should list **7 always-on tools (3 dispatch + 2 escape hatches + 2 skill reads)**: `rka_query`, `rka_execute`, `rka_describe`, `rka_load_tools`, `rka_help`, `rka_list_skills`, and `rka_read_skill`. This matches §1.1. Confirm by asking: *"Call `rka_read_skill` for the brain guide, then call `rka_describe` with an empty string"*. Treat the live operation index as authoritative because the operation catalog can grow between releases.
+Brain should list **5 tools (3 dispatch + 2 skill reads)**: `rka_query`, `rka_execute`, `rka_describe`, `rka_list_skills`, and `rka_read_skill`. This matches §1.1. Confirm by asking: *"Call `rka_read_skill` for the brain guide, then call `rka_describe` with an empty string"*. Treat the live operation index as authoritative because the operation catalog can grow between releases.
 
-If you instead see a long list of legacy tool names (e.g., `list_projects`, `get_status`, `add_note`, etc. — surfaced as one MCP tool each), your Brain is running with `RKA_LEGACY_TOOLS=1` (orchestrator daemon mode). For the user-facing Claude Desktop session, unset this env var and restart.
+If you instead see a long list of legacy tool names (e.g., `list_projects`, `get_status`, `add_note`, etc. — surfaced as one MCP tool each), your MCP binary predates Core 3.1. Reinstall it (§6) and restart.
 
 ### Backend
 
@@ -527,7 +523,7 @@ macOS or Linux:
 ```bash
 mkdir -p ~/Code
 cd ~/Code
-git clone --branch v3.0.1 --depth 1 https://github.com/rka-project/rka-core.git
+git clone --branch v3.1.0 --depth 1 https://github.com/rka-project/rka-core.git
 cd rka-core
 uv tool install --force --reinstall .
 ~/.local/bin/rka --version
@@ -538,7 +534,7 @@ Windows PowerShell:
 ```powershell
 New-Item -ItemType Directory -Force "$env:USERPROFILE\Code" | Out-Null
 Set-Location "$env:USERPROFILE\Code"
-git clone --branch v3.0.1 --depth 1 https://github.com/rka-project/rka-core.git
+git clone --branch v3.1.0 --depth 1 https://github.com/rka-project/rka-core.git
 Set-Location rka-core
 uv tool install --force --reinstall .
 & "$env:USERPROFILE\.local\bin\rka.exe" --version
@@ -614,7 +610,7 @@ Replace the command with the absolute binary path on the current machine: `/User
 
 **v2.7.0 schema enforcement.** In v2.7.0 the args object is a discriminated Pydantic union — missing `project_id` on a scoped operation now surfaces as a `ValidationError` from FastMCP **before** the call reaches the service layer. Per-branch enum + required-field enforcement (defined in `orchestrator/rka_enums.py` mirror + the per-operation Pydantic models) means wrong values (e.g., `confidence='confirmed'`) are also rejected pre-dispatch with a structured error pointing at the offending field. See §1.1 for the user-facing tool surface this enforcement sits behind.
 
-After restart, Brain will see seven always-on tools: `rka_query`, `rka_execute`, `rka_describe`, `rka_load_tools`, `rka_help`, `rka_list_skills`, and `rka_read_skill`. Packaged guides are readable immediately; the operation catalog can be inspected with `rka_describe("")`.
+After restart, Brain will see five tools: `rka_query`, `rka_execute`, `rka_describe`, `rka_list_skills`, and `rka_read_skill`. Packaged guides are readable immediately; the operation catalog can be inspected with `rka_describe("")`.
 
 Fully quit + reopen Claude Desktop.
 
@@ -656,7 +652,7 @@ codex mcp add rka -- "$env:USERPROFILE\.local\bin\rka.exe" mcp
 
 Run `codex mcp --help` first; older Codex CLI builds do not provide `mcp add`. Editing `config.toml` is the version-independent path.
 
-**Role guides and templates from Codex.** The Brain, Executor and PI guides and the RWF v0 research templates ship inside the `rka` MCP server, so nothing else is installed for Codex. Call `rka_list_skills()` and then `rka_read_skill("executor")` for the role guide or `rka_read_skill("brain", "templates/gap-note.md")` for a template. Both reads are available at startup; no `rka_load_tools` call is needed. RKA does not write into Codex's `.agents/skills` folders; the MCP route is the supported one.
+**Role guides and templates from Codex.** The Brain, Executor and PI guides and the RWF v0 research templates ship inside the `rka` MCP server, so nothing else is installed for Codex. Call `rka_list_skills()` and then `rka_read_skill("executor")` for the role guide or `rka_read_skill("brain", "templates/gap-note.md")` for a template. Both reads are available at startup. RKA does not write into Codex's `.agents/skills` folders; the MCP route is the supported one.
 
 ---
 
@@ -670,7 +666,7 @@ Run `codex mcp --help` first; older Codex CLI builds do not provide `mcp add`. E
 | `curl http://127.0.0.1:9712/api/health` fails | Container started but unhealthy | `docker compose logs -f rka` to see what's wrong; usually port 9712 conflict — change in `docker-compose.yml` |
 | `/plugin marketplace add /path/to/rka` fails | Path is wrong, or `.claude-plugin/marketplace.json` doesn't exist at that path | Verify with `ls /path/to/rka/.claude-plugin/marketplace.json`. Use the absolute path, not `~`. |
 | `/plugin install rka@rka` fails after marketplace add | Marketplace file present but plugin source missing | Check the repo's marketplace.json — `source` field must point at a valid path inside the repo |
-| `rka_query` / `rka_execute` / `rka_describe` absent from Brain's tool list (Claude Desktop) | Config not saved, or app not fully quit | Verify config at the path in §4 contains the `rka` entry; Cmd+Q fully (not red-X close); reopen. If you see the legacy tools (`rka_list_projects`, `rka_get_status`, etc.) instead, your Brain is running with `RKA_LEGACY_TOOLS=1` (orchestrator daemon mode) — unset and restart. |
+| `rka_query` / `rka_execute` / `rka_describe` absent from Brain's tool list (Claude Desktop) | Config not saved, or app not fully quit | Verify config at the path in §4 contains the `rka` entry; Cmd+Q fully (not red-X close); reopen. If you see the legacy tools (`rka_list_projects`, `rka_get_status`, etc.) instead, your MCP binary predates Core 3.1 — reinstall it and restart. |
 | RKA tools missing in Claude Code | Plugin not installed, or VSCode window not reloaded | `/plugin list` to verify; reload window with Cmd+Shift+P → "Developer: Reload Window" |
 | All RKA writes land in `proj_default` | LLM forgot to pass `project_id` on a write call (v2.6+ requires it as a kwarg) | In v2.7.0+ the error surface is a Pydantic `ValidationError` (`Field required: project_id for operation X`) raised by FastMCP at schema-validate time, not a `TypeError`. If you see writes silently landing in `proj_default`, you are on a pre-v2.6 install — upgrade. If on v2.7.0+, ask the LLM at conversation start to pin `project_id` and thread it through every call. |
 | SessionStart hook says "RKA NOT reachable" | Docker stopped or wrong API URL | Run `docker compose up -d`; check `integration.json`'s `api_endpoint_url` |
@@ -890,11 +886,9 @@ CLAUDE_CODE_OAUTH_TOKEN=sk-ant-oat01-...
 # Optional — richer tool surface for the Brain subprocess:
 SEMANTIC_SCHOLAR_API_KEY=...
 SERPAPI_KEY=...
-# Required while the orchestrator daemon's Brain⇄Executor subprocess has
-# not yet been ported to v2.7.0 dispatch (rka_execute(operation=…)).
-# Tracked in v2.7.0+agentic.X. Until then the daemon container needs the
-# legacy 20-tool baseline:
-RKA_LEGACY_TOOLS=1
+# RKA_LEGACY_TOOLS=1 was needed here before Core 3.1. Core 3.1 removed
+# it (ADR 0019); a daemon subprocess that still expects the per-tool
+# surface must be ported to rka_query / rka_execute.
 ```
 
 ```bash
@@ -946,7 +940,7 @@ If `OOMKilled=true`, bump Docker Desktop's Resources → Memory ceiling to ≥6 
 
 > **IMPORTANT — do not clobber the wrapper-based `rka` entry from §6.** If you followed §3 + §6 (the recommended path), you already have an `mcpServers.rka` entry pointing at the wrapper script (`bin/rka-mcp-bridge.py`). Keep it untouched. This step adds ONLY the new `mcpServers.rka-orchestrator` entry. If you copy the JSON block below verbatim into your config, you will replace the wrapper-based `rka` entry with the `docker exec` form — that works but loses the version-checking + auto-pin behaviour the wrapper provides. The example below is correct *for users who never ran §6* (agentic distribution from scratch, no plugin install); the §6-path user should ADD only the `rka-orchestrator` key.
 
-> **Note on `RKA_LEGACY_TOOLS=1`**: the user-facing `rka` MCP entry below exposes v2.7.0 dispatch tools (5 always-on — 3 dispatch + 2 escape hatches). The orchestrator daemon container reads `RKA_LEGACY_TOOLS=1` from `orchestrator/.env` (set externally by you in Step 11.4) and propagates it to the daemon's Brain⇄Executor subprocess via the container's env block so that subprocess still sees the v2.7.0a2 baseline (legacy 20 tools). End-users do not need to set this in Claude Desktop — the env var lives in `orchestrator/.env`, not the Desktop config.
+> **Note on `RKA_LEGACY_TOOLS=1`**: the user-facing `rka` MCP entry below exposes the 5 startup tools (3 dispatch + 2 skill reads). Before Core 3.1 the orchestrator daemon container read `RKA_LEGACY_TOOLS=1` from `orchestrator/.env` to give its Brain⇄Executor subprocess the v2.7.0a2 per-tool surface. Core 3.1 removed that switch (ADR 0019); setting it has no effect.
 
 For agent executors merging this entry programmatically: read the existing `claude_desktop_config.json`, parse, set `mcpServers.rka-orchestrator` ONLY (do not touch `mcpServers.rka`), write back atomically (same tmp+rename pattern as §6.6).
 
@@ -1004,7 +998,7 @@ If you put `HOST_WORKSPACE_ROOT` in `orchestrator/.env`, the bind mount falls ba
 | | |
 |---|---|
 | Docker volume `orchestrator-data` | `/data/orchestrator.db` (parked-interrupt queue + workflow_runs) + `/data/orchestrator-saver.db` (LangGraph checkpointer) |
-| `orchestrator/.env` (gitignored, mode 0600) | `CLAUDE_CODE_OAUTH_TOKEN`, optional API keys, and `RKA_LEGACY_TOOLS=1` propagated to the subprocess |
+| `orchestrator/.env` (gitignored, mode 0600) | `CLAUDE_CODE_OAUTH_TOKEN` and optional API keys (`RKA_LEGACY_TOOLS=1` before Core 3.1; no effect since) |
 | `<your-clone-dir>/rka-core/.env` (gitignored, repo-root) | `HOST_WORKSPACE_ROOT` for non-`$HOME` workspace roots — fed to Compose YAML `${VAR}` interpolation for the workspace bind mount |
 | `~/.claude.json` (mounted read-only) | Host's Claude CLI global config |
 | `~/rka-projects/{project_id}/` (Phase D MVP convention) | Per-project `tools.json` + `.env` template after onboarding |
@@ -1032,7 +1026,7 @@ docker compose -f docker-compose.yml -f orchestrator/docker-compose.yml down
 | `~/.claude/plugins/installed_plugins.json` | Claude Code's registry of installed plugins (includes `rka@rka` entry after install) |
 | `~/.claude/plugins/known_marketplaces.json` | Claude Code's registry of marketplace sources (includes the `rka-project/rka-core` GitHub source after `/plugin marketplace add`) |
 | Docker volume `orchestrator-data` *(agentic only)* | `/data/orchestrator.db` (parked-interrupt queue + workflow_runs) and `/data/orchestrator-saver.db` (LangGraph checkpointer) |
-| `<your-clone-dir>/rka-core/orchestrator/.env` *(agentic only, mode 0600)* | `CLAUDE_CODE_OAUTH_TOKEN`, `RKA_LEGACY_TOOLS=1`, and optional API keys |
+| `<your-clone-dir>/rka-core/orchestrator/.env` *(agentic only, mode 0600)* | `CLAUDE_CODE_OAUTH_TOKEN` and optional API keys |
 | `<your-clone-dir>/rka-core/.env` *(agentic only, optional)* | `HOST_WORKSPACE_ROOT` for non-`$HOME` workspace bind mount (see §11 Workspace bind mount) |
 | `~/.claude.json` *(agentic only, mounted read-only into container)* | Host's Claude CLI global config consumed by the orchestrator daemon's SDK subprocess |
 | [`docs/v2.6.x-v2.7.0-tool-surface-arc.md`](docs/v2.6.x-v2.7.0-tool-surface-arc.md) | Historical narrative of the v2.6 → v2.7.0 tool-surface migration; use `rka_describe("")` for the current typed operation inventory |

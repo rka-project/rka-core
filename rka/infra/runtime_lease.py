@@ -41,7 +41,11 @@ def _open_lock(path: Path) -> int:
     fd = os.open(path, os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0), 0o600)
     try:
         info = os.fstat(fd)
-        if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1 or not os.path.samestat(info, path.stat()):
+        if (
+            not stat.S_ISREG(info.st_mode)
+            or info.st_nlink != 1
+            or not os.path.samestat(info, path.stat())
+        ):
             raise ValueError("unsafe lock file identity")
         os.set_inheritable(fd, False)
         return fd
@@ -88,7 +92,9 @@ class RuntimeLease:
             if not acquired:
                 raise MaintenanceBusy("database admission busy; retry after maintenance/startup")
             if not self.maintenance and self.intent_path.exists():
-                raise MaintenanceBusy("unfinished embedding recovery; use admin embedding resume or rollback")
+                raise MaintenanceBusy(
+                    "unfinished embedding recovery; use admin embedding resume or rollback"
+                )
             for index in range(128):
                 slot_path = self.directory / f"slot-{index:03d}.lock"
                 if self.maintenance and not slot_path.exists():
@@ -99,7 +105,9 @@ class RuntimeLease:
                     locked = try_acquire_exclusive(slot)
                     if self.maintenance:
                         if not locked:
-                            raise MaintenanceBusy("database clients still connected; stop API, workers and direct clients")
+                            raise MaintenanceBusy(
+                                "database clients still connected; stop API, workers and direct clients"
+                            )
                     elif locked:
                         self.fd = slot
                         slot = None
@@ -121,7 +129,12 @@ class RuntimeLease:
                 os.close(gate)
 
     def assert_owner(self, path: str | Path):
-        if not self.maintenance or self.fd is None or self.pid != os.getpid() or self.path != canonical_path(path):
+        if (
+            not self.maintenance
+            or self.fd is None
+            or self.pid != os.getpid()
+            or self.path != canonical_path(path)
+        ):
             raise MaintenanceBusy("maintenance ownership required")
 
     def retain_connection(self, path):
@@ -135,7 +148,9 @@ class RuntimeLease:
 
     def close(self):
         if self._connections:
-            raise MaintenanceBusy("maintenance still owns open database connections; close them before releasing admission")
+            raise MaintenanceBusy(
+                "maintenance still owns open database connections; close them before releasing admission"
+            )
         if self.fd is not None:
             if self.pid != os.getpid():
                 raise RuntimeError("inherited leases cannot be released by child processes")

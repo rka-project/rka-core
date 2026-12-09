@@ -27,46 +27,63 @@ async def seeded(db: Database):
         "INSERT INTO journal (id, type, content, source, confidence, phase, project_id, "
         "superseded_by) VALUES ('jrn_old', 'note', 'rollback counter lives in internal flash "
         "storage region beside the bootloader metadata page written when manufacture "
-        "provisioning completes', 'brain', 'superseded', 'p1', ?, 'jrn_new')", [PID])
+        "provisioning completes', 'brain', 'superseded', 'p1', ?, 'jrn_new')",
+        [PID],
+    )
     await db.execute(
         "INSERT INTO journal (id, type, content, source, confidence, phase, project_id, "
         "supersedes) VALUES ('jrn_new', 'note', 'rollback counter anchored in secure element "
         "OTP one time programmable region resists physical attacker wipe', 'brain', "
-        "'tested', 'p1', ?, 'jrn_old')", [PID])
+        "'tested', 'p1', ?, 'jrn_old')",
+        [PID],
+    )
     # decision justified by the OLD (now superseded) evidence -> impacted
     await db.execute(
         "INSERT INTO decisions (id, question, rationale, decided_by, status, phase, project_id) "
         "VALUES ('dec_dep', 'Where to store the rollback counter?', "
         "'internal flash storage region is sufficient for the counter', 'brain', 'active', "
-        "'p1', ?)", [PID])
+        "'p1', ?)",
+        [PID],
+    )
     await db.execute(
         "INSERT INTO entity_links (id, source_type, source_id, link_type, target_type, "
         "target_id, created_by, project_id) VALUES ('lnk_j', 'decision', 'dec_dep', "
-        "'justified_by', 'journal', 'jrn_old', 'brain', ?)", [PID])
+        "'justified_by', 'journal', 'jrn_old', 'brain', ?)",
+        [PID],
+    )
     # mission motivated by the dependent decision (depth-2 impact)
     await db.execute(
         "INSERT INTO missions (id, objective, phase, status, project_id) VALUES "
         "('mis_dep', 'Implement flash storage rollback counter for the meter', 'p1', "
-        "'pending', ?)", [PID])
+        "'pending', ?)",
+        [PID],
+    )
     await db.execute(
         "INSERT INTO entity_links (id, source_type, source_id, link_type, target_type, "
         "target_id, created_by, project_id) VALUES ('lnk_m', 'decision', 'dec_dep', "
-        "'motivated', 'mission', 'mis_dep', 'brain', ?)", [PID])
+        "'motivated', 'mission', 'mis_dep', 'brain', ?)",
+        [PID],
+    )
     # contradiction between two claims
     await db.execute(
         "INSERT INTO journal (id, type, content, source, confidence, phase, project_id) "
         "VALUES ('jrn_src', 'note', 'rekey cost measurements', 'brain', 'tested', 'p1', ?)",
-        [PID])
+        [PID],
+    )
     for cid, content in (
         ("clm_a", "fleet rekey costs six hours of airtime"),
         ("clm_b", "fleet rekey costs eight minutes of airtime"),
     ):
         await db.execute(
             "INSERT INTO claims (id, source_entry_id, claim_type, content, project_id) "
-            "VALUES (?, 'jrn_src', 'result', ?, ?)", [cid, content, PID])
+            "VALUES (?, 'jrn_src', 'result', ?, ?)",
+            [cid, content, PID],
+        )
     await db.execute(
         "INSERT INTO claim_edges (id, source_claim_id, target_claim_id, relation, project_id) "
-        "VALUES ('ce_c', 'clm_b', 'clm_a', 'contradicts', ?)", [PID])
+        "VALUES ('ce_c', 'clm_b', 'clm_a', 'contradicts', ?)",
+        [PID],
+    )
     await db.commit()
     return db
 
@@ -89,11 +106,15 @@ class TestStalenessImpact:
         await seeded.execute(
             "INSERT INTO journal (id, type, content, source, confidence, phase, project_id) "
             "VALUES ('jrn_raw', 'log', 'raw finding from the mission run', 'executor', "
-            "'verified', 'p1', ?)", [PID])
+            "'verified', 'p1', ?)",
+            [PID],
+        )
         await seeded.execute(
             "INSERT INTO entity_links (id, source_type, source_id, link_type, target_type, "
             "target_id, created_by, project_id) VALUES ('lnk_p', 'mission', 'mis_dep', "
-            "'produced', 'journal', 'jrn_raw', 'executor', ?)", [PID])
+            "'produced', 'journal', 'jrn_raw', 'executor', ?)",
+            [PID],
+        )
         await seeded.commit()
         out = await GraphService(seeded).staleness_impact("jrn_old", project_id=PID)
         assert "jrn_raw" not in {n["id"] for n in out["impacted"]}
@@ -117,7 +138,8 @@ class TestStalenessReviewFiling:
         svc = VerificationService(seeded, project_id=PID)
         await svc.file_staleness_reviews()
         row = await seeded.fetchone(
-            "SELECT flag, status FROM review_queue WHERE item_id = 'dec_dep'")
+            "SELECT flag, status FROM review_queue WHERE item_id = 'dec_dep'"
+        )
         assert row is not None and row["flag"] == "stale_dependency"
 
     @pytest.mark.asyncio
@@ -140,17 +162,23 @@ class TestStalenessReviewFiling:
         ):
             await svc.file_staleness_reviews()
 
-        assert await seeded.fetchall(
-            """SELECT id FROM review_queue
+        assert (
+            await seeded.fetchall(
+                """SELECT id FROM review_queue
                WHERE project_id = ? AND flag = 'stale_dependency'""",
-            [PID],
-        ) == []
-        assert await seeded.fetchall(
-            """SELECT id FROM audit_log
+                [PID],
+            )
+            == []
+        )
+        assert (
+            await seeded.fetchall(
+                """SELECT id FROM audit_log
                WHERE project_id = ? AND entity_type = 'review'
                  AND action = 'create'""",
-            [PID],
-        ) == []
+                [PID],
+            )
+            == []
+        )
 
         # The failed transaction leaves the connection usable and a clean retry
         # can persist the complete batch.
@@ -165,7 +193,8 @@ class TestLinkSupportAudit:
         # dec_dep rationale mentions flash storage; replace with unrelated text
         await seeded.execute(
             "UPDATE decisions SET rationale = 'quantum surface code distance thresholds "
-            "dominate the logical error rate scaling behaviour entirely' WHERE id = 'dec_dep'")
+            "dominate the logical error rate scaling behaviour entirely' WHERE id = 'dec_dep'"
+        )
         await seeded.commit()
         out = await VerificationService(seeded, project_id=PID).audit_link_support()
         assert any(f["item_id"] == "dec_dep" for f in out["unsupported"])
@@ -200,11 +229,15 @@ class TestBeliefAsOf:
         await db.execute(
             "INSERT INTO decisions (id, question, chosen, decided_by, status, phase, "
             "project_id, created_at) VALUES ('dec_v2', 'Scheme? (revised)', 'Dilithium2', "
-            "'pi', 'active', 'p1', ?, '2026-03-01T00:00:00Z')", [PID])
+            "'pi', 'active', 'p1', ?, '2026-03-01T00:00:00Z')",
+            [PID],
+        )
         await db.execute(
             "INSERT INTO decisions (id, question, chosen, decided_by, status, phase, "
             "project_id, superseded_by, created_at) VALUES ('dec_v1', 'Scheme?', 'Ed25519', "
-            "'pi', 'superseded', 'p1', ?, 'dec_v2', '2026-01-10T00:00:00Z')", [PID])
+            "'pi', 'superseded', 'p1', ?, 'dec_v2', '2026-01-10T00:00:00Z')",
+            [PID],
+        )
         await db.commit()
         svc = VerificationService(db, project_id=PID)
         # In February: v1 still believed current (successor not yet created)
@@ -232,7 +265,8 @@ class TestResearchHealth:
 class TestQueryUnderstanding:
     def test_temporal_and_actor_parsed_and_stripped(self):
         q, c = SearchService.parse_query_constraints(
-            "PI directives this week about the orchestrator")
+            "PI directives this week about the orchestrator"
+        )
         assert c["source"] == "pi" and c["journal_type"] == "directive"
         assert c["created_within"] == "-7 days"
         assert "directives" not in q and "week" not in q and "orchestrator" in q
@@ -246,17 +280,23 @@ class TestQueryUnderstanding:
         await seeded.execute(
             "INSERT INTO journal (id, type, content, source, confidence, phase, project_id) "
             "VALUES ('jrn_pi', 'directive', 'orchestrator rollout must wait for ratification', "
-            "'pi', 'verified', 'p1', ?)", [PID])
+            "'pi', 'verified', 'p1', ?)",
+            [PID],
+        )
         await seeded.execute(
             "INSERT INTO journal (id, type, content, source, confidence, phase, project_id) "
             "VALUES ('jrn_br', 'note', 'orchestrator rollout design notes', 'brain', "
-            "'hypothesis', 'p1', ?)", [PID])
+            "'hypothesis', 'p1', ?)",
+            [PID],
+        )
         await seeded.execute(
             "INSERT INTO fts_journal (id, content, summary) VALUES "
-            "('jrn_pi', 'orchestrator rollout must wait for ratification', '')")
+            "('jrn_pi', 'orchestrator rollout must wait for ratification', '')"
+        )
         await seeded.execute(
             "INSERT INTO fts_journal (id, content, summary) VALUES "
-            "('jrn_br', 'orchestrator rollout design notes', '')")
+            "('jrn_br', 'orchestrator rollout design notes', '')"
+        )
         await seeded.commit()
         svc = SearchService(db=seeded, embeddings=None)
         hits = await svc.search("PI directives about orchestrator rollout", limit=10)

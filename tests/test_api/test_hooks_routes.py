@@ -76,7 +76,9 @@ async def test_post_hook_invalid_handler_type_rejected(api_client: httpx.AsyncCl
 @pytest.mark.asyncio
 @pytest.mark.parametrize("handler_type", ["sql", "mcp_tool"])
 @pytest.mark.parametrize("actor", ["pi", "system", "executor"])
-async def test_unsupported_handler_registration_has_structured_error(api_client, handler_type, actor):
+async def test_unsupported_handler_registration_has_structured_error(
+    api_client, handler_type, actor
+):
     body = _bn_hook()
     body.update(handler_type=handler_type, created_by=actor)
     response = await api_client.post("/api/hooks", json=body, headers=HEADERS)
@@ -184,7 +186,8 @@ async def test_clear_notifications(api_client: httpx.AsyncClient):
     # include_cleared brings them back.
     with_cleared = (
         await api_client.get(
-            "/api/notifications?include_cleared=true", headers=HEADERS,
+            "/api/notifications?include_cleared=true",
+            headers=HEADERS,
         )
     ).json()
     assert len(with_cleared) == len(bnt_ids)

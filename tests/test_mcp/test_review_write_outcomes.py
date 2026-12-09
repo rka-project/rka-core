@@ -15,8 +15,28 @@ from mcp import types
 
 from rka.mcp.operations_schema import OPERATIONS_SCHEMA
 from tests.test_mcp.test_hidden_failures import error_payload, rpc
+from tests.test_mcp.shared_patch import patch_shared
 
-SERVER_SOURCE = Path(__file__).resolve().parents[2] / "rka" / "mcp" / "server.py"
+MCP_DIR = Path(__file__).resolve().parents[2] / "rka" / "mcp"
+# The code of rka/mcp/server.py now lives in server.py, core.py, prompts.py and
+# handlers/*.py (#182); the guard scans all of them.
+SERVER_SOURCES = [
+    MCP_DIR / "server.py",
+    MCP_DIR / "core.py",
+    MCP_DIR / "prompts.py",
+    *sorted((MCP_DIR / "handlers").glob("*.py")),
+]
+
+
+def _server_tree() -> ast.Module:
+    body = []
+    for path in SERVER_SOURCES:
+        body += ast.parse(path.read_text(encoding="utf-8")).body
+    return ast.Module(body=body, type_ignores=[])
+
+
+async def _no_session_start(_project_id: str | None) -> None:
+    return None
 
 
 def backend(monkeypatch, *, fail=(), queue=(), queue_status=200, timeout_on=None):
@@ -43,14 +63,19 @@ def backend(monkeypatch, *, fail=(), queue=(), queue_status=200, timeout_on=None
             return httpx.Response(200, json=list(queue)[start : start + int(params["limit"])])
         return httpx.Response(200, json={"id": path.rsplit("/", 1)[-1]})
 
-    monkeypatch.setattr(
-        server,
+    patch_shared(
+        monkeypatch,
         "_client",
         lambda project_id=None: httpx.AsyncClient(
             transport=httpx.MockTransport(handle), base_url="http://synthetic"
         ),
     )
-    monkeypatch.setattr(server, "_record_entity", lambda *args, **kwargs: None)
+    patch_shared(monkeypatch, "_record_entity", lambda *args, **kwargs: None)
+    # The session_start hook fires on the first call for a project in each MCP
+    # process. These tests count the review writes exactly; whether the hook
+    # request appeared among them depended on which tests ran first. The hook
+    # is covered in tests/test_mcp/test_session_start_hook.py.
+    patch_shared(monkeypatch, "_maybe_fire_session_start", _no_session_start)
     return server, requests
 
 
@@ -67,20 +92,18 @@ def writes(requests):
 
 async def test_documented_example_is_callable(monkeypatch):
     """The published example must run exactly as written."""
-    server, requests = backend(
-        monkeypatch, queue=[{"id": "rvq_1", "item_id": "ecl_01XYZ..."}]
-    )
+    server, requests = backend(monkeypatch, queue=[{"id": "rvq_1", "item_id": "ecl_01XYZ..."}])
     call = dict(OPERATIONS_SCHEMA["resolve_contradiction"]["examples"][0]["call"])
     call.pop("operation")
     call.pop("project_id")
     result = await rpc(server, "resolve_contradiction", **call)
-    assert not result.isError, result
+    assert not result.is_error, result
     assert "clm_01OLD...: marked stale" in text_of(result)
     assert "Resolved review item rvq_1" in text_of(result)
     assert ("PUT", "/api/claims/clm_01OLD...", {"stale": True}) in requests
 
 
-@pytest.mark.parametrize("surface", ["typed", "legacy"])
+@pytest.mark.parametrize("surface", ["typed", "handler"])
 @pytest.mark.parametrize("action", ["retire", "demote", "REJECT", ""])
 async def test_unknown_claim_action_is_rejected_before_any_request(monkeypatch, surface, action):
     server, requests = backend(monkeypatch)
@@ -93,21 +116,21 @@ async def test_unknown_claim_action_is_rejected_before_any_request(monkeypatch, 
         resolution="synthetic",
         claim_actions=actions,
     )
-    assert result.isError
+    assert result.is_error
     assert requests == []
 
 
-async def test_legacy_mapping_shape_still_works(monkeypatch):
+async def test_handler_mapping_shape_still_works(monkeypatch):
     server, requests = backend(monkeypatch)
     result = await rpc(
         server,
         "resolve_contradiction",
-        surface="legacy",
+        surface="handler",
         cluster_id="ecl_x",
         resolution="synthetic",
         claim_actions={"clm_a": "reject", "clm_b": "keep", "clm_c": "reframe"},
     )
-    assert not result.isError, result
+    assert not result.is_error, result
     text = text_of(result)
     assert "clm_a: marked stale" in text and "clm_b: kept" in text
     assert "clm_c: flagged for re-extraction" in text
@@ -170,7 +193,7 @@ async def test_matching_review_item_beyond_the_first_page_is_resolved(monkeypatc
     queue.append({"id": "rvq_target", "item_id": "ecl_x"})
     server, requests = backend(monkeypatch, queue=queue)
     result = await rpc(server, "resolve_contradiction", cluster_id="ecl_x", resolution="synthetic")
-    assert not result.isError, result
+    assert not result.is_error, result
     assert writes(requests) == [("PUT", "/api/review-queue/rvq_target")]
 
 
@@ -233,14 +256,14 @@ async def test_review_cluster_success_text_is_unchanged(monkeypatch):
         synthesis="synthetic",
         resolve_queue_items=["rvq_ok"],
     )
-    assert not result.isError, result
+    assert not result.is_error, result
     assert text_of(result) == "Cluster ecl_x updated: confidence=moderate, synthesized_by=brain"
 
 
 # --- review_claims ----------------------------------------------------------
 
 
-@pytest.mark.parametrize("surface", ["typed", "legacy"])
+@pytest.mark.parametrize("surface", ["typed", "handler"])
 async def test_review_claims_failure_is_an_error_with_per_claim_outcomes(monkeypatch, surface):
     server, _ = backend(monkeypatch, fail={"/api/claims/clm_bad": 404})
     result = await rpc(
@@ -250,14 +273,17 @@ async def test_review_claims_failure_is_an_error_with_per_claim_outcomes(monkeyp
     assert payload["error"] == "claim_review_incomplete"
     assert payload["reviewed_claim_ids"] == ["clm_ok"]
     assert payload["errors"][0] == {
-        "stage": "claim_review", "claim_id": "clm_bad", "outcome": "rejected", "status_code": 404,
+        "stage": "claim_review",
+        "claim_id": "clm_bad",
+        "outcome": "rejected",
+        "status_code": 404,
     }
 
 
 async def test_review_claims_success_text_is_unchanged(monkeypatch):
     server, requests = backend(monkeypatch)
     result = await rpc(server, "review_claims", claim_ids=["clm_a", "clm_b"], action="reject")
-    assert not result.isError, result
+    assert not result.is_error, result
     assert text_of(result) == "clm_a: rejectd\nclm_b: rejectd"
     assert requests[0][2] == {"stale": True, "verified": False}
 
@@ -265,16 +291,16 @@ async def test_review_claims_success_text_is_unchanged(monkeypatch):
 async def test_adjust_without_an_override_is_rejected_before_any_request(monkeypatch):
     server, requests = backend(monkeypatch)
     result = await rpc(server, "review_claims", claim_ids=["clm_a"], action="adjust")
-    assert result.isError
+    assert result.is_error
     assert requests == []
 
 
-async def test_legacy_unknown_review_action_is_an_error(monkeypatch):
+async def test_handler_unknown_review_action_is_an_error(monkeypatch):
     server, requests = backend(monkeypatch)
     result = await rpc(
-        server, "review_claims", surface="legacy", claim_ids=["clm_a"], action="bless"
+        server, "review_claims", surface="handler", claim_ids=["clm_a"], action="bless"
     )
-    assert result.isError
+    assert result.is_error
     assert requests == []
 
 
@@ -287,7 +313,7 @@ HTTP_WRITES = {"post", "put", "patch", "delete"}
 
 def test_no_mcp_tool_discards_a_write_response():
     """An awaited write whose response is thrown away cannot report failure."""
-    tree = ast.parse(SERVER_SOURCE.read_text(encoding="utf-8"))
+    tree = _server_tree()
     offenders = []
     for function in ast.walk(tree):
         if not isinstance(function, (ast.AsyncFunctionDef, ast.FunctionDef)):

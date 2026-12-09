@@ -47,39 +47,45 @@ def test_evaluation_payload_rejects_incompatible_outcome_effect_and_hidden_refs(
         "lifecycle": "selected",
         "summary": "Exact contract.",
         "payload": {
-            "commitments": [{
-                "local_key": "claim-1-evaluation",
-                "claim_id": "mcl_01CLAIM",
-                "claim_version": 1,
-                "research_question_refs": ["dec_01RQ"],
-                "method": "Run the frozen comparison.",
-                "requirements": [{
-                    "local_key": "primary-effect",
-                    "kind": "support",
-                    "description": "Measure the primary effect.",
-                    "experiment_id": "exp_01EXP",
-                    "plan_version_id": "epv_01PLAN",
-                    "plan_version": 1,
-                    "acceptance_criteria": ["Interval excludes zero."],
-                    "failure_criteria": ["Interval includes zero."],
-                    "observations": [{
-                        "observation_id": "obs_01OBS",
-                        "locator_ids": ["elc_01LOC"],
-                        "role": "primary",
-                        "outcome": "fails_to_support",
-                        "claim_effect": "supports_as_worded",
-                        "interpretation": "The expected effect was absent.",
-                    }],
-                }],
-                "baselines": ["frozen baseline"],
-                "metrics": ["effect size"],
-                "conditions": ["frozen workload"],
-                "success_criteria": ["Positive bounded effect."],
-                "failure_criteria": ["No bounded effect."],
-                "allowed_interpretation": "The effect holds in the frozen workload.",
-                "prohibited_interpretation": ["The effect always holds."],
-                "disposition": "selected",
-            }],
+            "commitments": [
+                {
+                    "local_key": "claim-1-evaluation",
+                    "claim_id": "mcl_01CLAIM",
+                    "claim_version": 1,
+                    "research_question_refs": ["dec_01RQ"],
+                    "method": "Run the frozen comparison.",
+                    "requirements": [
+                        {
+                            "local_key": "primary-effect",
+                            "kind": "support",
+                            "description": "Measure the primary effect.",
+                            "experiment_id": "exp_01EXP",
+                            "plan_version_id": "epv_01PLAN",
+                            "plan_version": 1,
+                            "acceptance_criteria": ["Interval excludes zero."],
+                            "failure_criteria": ["Interval includes zero."],
+                            "observations": [
+                                {
+                                    "observation_id": "obs_01OBS",
+                                    "locator_ids": ["elc_01LOC"],
+                                    "role": "primary",
+                                    "outcome": "fails_to_support",
+                                    "claim_effect": "supports_as_worded",
+                                    "interpretation": "The expected effect was absent.",
+                                }
+                            ],
+                        }
+                    ],
+                    "baselines": ["frozen baseline"],
+                    "metrics": ["effect size"],
+                    "conditions": ["frozen workload"],
+                    "success_criteria": ["Positive bounded effect."],
+                    "failure_criteria": ["No bounded effect."],
+                    "allowed_interpretation": "The effect holds in the frozen workload.",
+                    "prohibited_interpretation": ["The effect always holds."],
+                    "disposition": "selected",
+                }
+            ],
             "validity_checks": ["Repeat across seeds."],
         },
         "origin": "user",
@@ -91,10 +97,12 @@ def test_evaluation_payload_rejects_incompatible_outcome_effect_and_hidden_refs(
     with pytest.raises(ValidationError, match="incompatible"):
         PlanningArtifactVersionAppend.model_validate(base)
 
-    base["payload"]["commitments"][0]["requirements"][0]["observations"][0].update({
-        "outcome": "supports",
-        "claim_effect": "supports_as_worded",
-    })
+    base["payload"]["commitments"][0]["requirements"][0]["observations"][0].update(
+        {
+            "outcome": "supports",
+            "claim_effect": "supports_as_worded",
+        }
+    )
     with pytest.raises(ValidationError, match="absent from evidence bindings"):
         PlanningArtifactVersionAppend.model_validate(base)
 
@@ -142,18 +150,20 @@ async def _canonical_setup(db, artifact_path: Path | None = None):
         manuscript.id,
         expected_revision=1,
         spine={
-            "claims": [{
-                "claim_id": "bounded-effect",
-                "claim_type": "empirical",
-                "status": "active",
-                "text": "The method improves the bounded primary effect.",
-                "allowed_wording": "The method improves the effect in the frozen workload.",
-                "prohibited_wording": ["The method always improves the effect."],
-                "evidence_ids": [evidence_claim_id],
-                "qualifier_ids": [],
-                "counterevidence_ids": [],
-                "unit_links": [],
-            }],
+            "claims": [
+                {
+                    "claim_id": "bounded-effect",
+                    "claim_type": "empirical",
+                    "status": "active",
+                    "text": "The method improves the bounded primary effect.",
+                    "allowed_wording": "The method improves the effect in the frozen workload.",
+                    "prohibited_wording": ["The method always improves the effect."],
+                    "evidence_ids": [evidence_claim_id],
+                    "qualifier_ids": [],
+                    "counterevidence_ids": [],
+                    "unit_links": [],
+                }
+            ],
             "units": [],
         },
         actor="pi",
@@ -222,47 +232,65 @@ async def _canonical_setup(db, artifact_path: Path | None = None):
 
 def _evaluation_payload(setup, observations=None):
     return {
-        "commitments": [{
-            "local_key": "bounded-effect-evaluation",
-            "claim_id": setup["manuscript_claim"]["id"],
-            "claim_version": setup["manuscript_claim"]["version"],
-            "research_question_refs": [setup["rq"].id],
-            "method": "Run the frozen comparison and retain exact evidence.",
-            "requirements": [{
-                "local_key": "primary-effect",
-                "kind": "support",
-                "description": "Measure and falsify the bounded primary effect.",
-                "required": True,
-                "experiment_id": setup["experiment"].id,
-                "plan_version_id": setup["experiment"].current_plan.id,
-                "plan_version": 1,
-                "acceptance_criteria": ["95% interval excludes zero."],
-                "failure_criteria": ["95% interval includes zero."],
-                "observations": observations or [],
-                "missing_evidence": "Collect the exact primary comparison.",
-            }],
-            "baselines": ["frozen baseline"],
-            "metrics": ["effect size"],
-            "conditions": ["frozen workload"],
-            "success_criteria": ["Positive bounded effect."],
-            "failure_criteria": ["No bounded effect."],
-            "allowed_interpretation": "The method improves the effect in the frozen workload.",
-            "prohibited_interpretation": ["The method always improves the effect."],
-            "disposition": "selected",
-        }],
+        "commitments": [
+            {
+                "local_key": "bounded-effect-evaluation",
+                "claim_id": setup["manuscript_claim"]["id"],
+                "claim_version": setup["manuscript_claim"]["version"],
+                "research_question_refs": [setup["rq"].id],
+                "method": "Run the frozen comparison and retain exact evidence.",
+                "requirements": [
+                    {
+                        "local_key": "primary-effect",
+                        "kind": "support",
+                        "description": "Measure and falsify the bounded primary effect.",
+                        "required": True,
+                        "experiment_id": setup["experiment"].id,
+                        "plan_version_id": setup["experiment"].current_plan.id,
+                        "plan_version": 1,
+                        "acceptance_criteria": ["95% interval excludes zero."],
+                        "failure_criteria": ["95% interval includes zero."],
+                        "observations": observations or [],
+                        "missing_evidence": "Collect the exact primary comparison.",
+                    }
+                ],
+                "baselines": ["frozen baseline"],
+                "metrics": ["effect size"],
+                "conditions": ["frozen workload"],
+                "success_criteria": ["Positive bounded effect."],
+                "failure_criteria": ["No bounded effect."],
+                "allowed_interpretation": "The method improves the effect in the frozen workload.",
+                "prohibited_interpretation": ["The method always improves the effect."],
+                "disposition": "selected",
+            }
+        ],
         "validity_checks": ["Repeat across seeds."],
     }
 
 
 def _bindings(setup, observation_id=None, locator_id=None):
     rows = [
-        {"entity_type": "manuscript_claim", "entity_id": setup["manuscript_claim"]["id"], "role": "context"},
+        {
+            "entity_type": "manuscript_claim",
+            "entity_id": setup["manuscript_claim"]["id"],
+            "role": "context",
+        },
         {"entity_type": "decision", "entity_id": setup["rq"].id, "role": "context"},
         {"entity_type": "experiment", "entity_id": setup["experiment"].id, "role": "context"},
-        {"entity_type": "experiment_plan_version", "entity_id": setup["experiment"].current_plan.id, "role": "context"},
+        {
+            "entity_type": "experiment_plan_version",
+            "entity_id": setup["experiment"].current_plan.id,
+            "role": "context",
+        },
     ]
     if observation_id:
-        rows.append({"entity_type": "experiment_observation", "entity_id": observation_id, "role": "support"})
+        rows.append(
+            {
+                "entity_type": "experiment_observation",
+                "entity_id": observation_id,
+                "role": "support",
+            }
+        )
     if locator_id:
         rows.append({"entity_type": "evidence_locator", "entity_id": locator_id, "role": "support"})
     return rows
@@ -294,37 +322,47 @@ async def test_missing_evidence_mission_then_exact_result_proposal_and_apply(
             lifecycle="selected",
             summary="Selected RQ and bounded empirical contribution.",
             payload={
-                "research_questions": [{
-                    "local_key": "rq-primary",
-                    "question": setup["rq"].question,
-                    "scope": "Frozen workload.",
-                    "rationale": "The bounded effect is the central uncertainty.",
-                    "evidence_entity_ids": [setup["evidence_claim_id"]],
-                    "disposition": "selected",
-                }],
-                "contributions": [{
-                    "local_key": "contribution-primary",
-                    "exact_wording": setup["manuscript_claim"]["exact_wording"],
-                    "contribution_type": "empirical",
-                    "research_question_refs": [setup["rq"].id],
-                    "allowed_wording": setup["manuscript_claim"]["allowed_wording"],
-                    "prohibited_wording": setup["manuscript_claim"]["prohibited_wording"],
-                    "support_ids": [setup["evidence_claim_id"]],
-                    "disposition": "selected",
-                }],
+                "research_questions": [
+                    {
+                        "local_key": "rq-primary",
+                        "question": setup["rq"].question,
+                        "scope": "Frozen workload.",
+                        "rationale": "The bounded effect is the central uncertainty.",
+                        "evidence_entity_ids": [setup["evidence_claim_id"]],
+                        "disposition": "selected",
+                    }
+                ],
+                "contributions": [
+                    {
+                        "local_key": "contribution-primary",
+                        "exact_wording": setup["manuscript_claim"]["exact_wording"],
+                        "contribution_type": "empirical",
+                        "research_question_refs": [setup["rq"].id],
+                        "allowed_wording": setup["manuscript_claim"]["allowed_wording"],
+                        "prohibited_wording": setup["manuscript_claim"]["prohibited_wording"],
+                        "support_ids": [setup["evidence_claim_id"]],
+                        "disposition": "selected",
+                    }
+                ],
             },
             origin="user",
             readiness_state="ready",
             created_by="pi",
             reason="Select exact contribution framing.",
             evidence_bindings=[
-                {"entity_type": "claim", "entity_id": setup["evidence_claim_id"], "role": "support"},
+                {
+                    "entity_type": "claim",
+                    "entity_id": setup["evidence_claim_id"],
+                    "role": "support",
+                },
                 {"entity_type": "decision", "entity_id": setup["rq"].id, "role": "context"},
             ],
         ),
     )
     rq_artifact = next(
-        item for item in rq_context["effective_artifacts"] if item["stage_type"] == "rq_contribution"
+        item
+        for item in rq_context["effective_artifacts"]
+        if item["stage_type"] == "rq_contribution"
     )
     evaluation = await planning.append_artifact_version(
         branch_id,
@@ -336,13 +374,15 @@ async def test_missing_evidence_mission_then_exact_result_proposal_and_apply(
             summary="Primary evidence is still missing.",
             payload={
                 **_evaluation_payload(setup),
-                "upstream_versions": [{
-                    "stage_type": "rq_contribution",
-                    "local_key": rq_artifact["local_key"],
-                    "artifact_id": rq_artifact["id"],
-                    "version_id": rq_artifact["version"]["id"],
-                    "version": rq_artifact["version"]["version"],
-                }],
+                "upstream_versions": [
+                    {
+                        "stage_type": "rq_contribution",
+                        "local_key": rq_artifact["local_key"],
+                        "artifact_id": rq_artifact["id"],
+                        "version_id": rq_artifact["version"]["id"],
+                        "version": rq_artifact["version"]["version"],
+                    }
+                ],
             },
             origin="user",
             readiness_state="ready",
@@ -356,9 +396,7 @@ async def test_missing_evidence_mission_then_exact_result_proposal_and_apply(
     )
     missing = await planning.evaluation_workflow(branch_id)
     assert missing["verdict"] == "Blocked"
-    assert "lacks conclusive located evidence" in " ".join(
-        missing["commitments"][0]["blockers"]
-    )
+    assert "lacks conclusive located evidence" in " ".join(missing["commitments"][0]["blockers"])
 
     mission_result = await planning.create_evaluation_mission(
         branch_id,
@@ -411,14 +449,16 @@ async def test_missing_evidence_mission_then_exact_result_proposal_and_apply(
             created_by="executor",
         )
     )
-    observation_binding = [{
-        "observation_id": observation.id,
-        "locator_ids": [locator.id],
-        "role": "primary",
-        "outcome": "supports",
-        "claim_effect": "supports_as_worded",
-        "interpretation": "Supports the bounded wording under the frozen workload.",
-    }]
+    observation_binding = [
+        {
+            "observation_id": observation.id,
+            "locator_ids": [locator.id],
+            "role": "primary",
+            "outcome": "supports",
+            "claim_effect": "supports_as_worded",
+            "interpretation": "Supports the bounded wording under the frozen workload.",
+        }
+    ]
     evaluation = await planning.append_artifact_version(
         branch_id,
         PlanningArtifactVersionAppend(
@@ -430,13 +470,15 @@ async def test_missing_evidence_mission_then_exact_result_proposal_and_apply(
             summary="The primary evidence is exactly located.",
             payload={
                 **_evaluation_payload(setup, observation_binding),
-                "upstream_versions": [{
-                    "stage_type": "rq_contribution",
-                    "local_key": rq_artifact["local_key"],
-                    "artifact_id": rq_artifact["id"],
-                    "version_id": rq_artifact["version"]["id"],
-                    "version": rq_artifact["version"]["version"],
-                }],
+                "upstream_versions": [
+                    {
+                        "stage_type": "rq_contribution",
+                        "local_key": rq_artifact["local_key"],
+                        "artifact_id": rq_artifact["id"],
+                        "version_id": rq_artifact["version"]["id"],
+                        "version": rq_artifact["version"]["version"],
+                    }
+                ],
             },
             origin="user_revised",
             readiness_state="ready",
@@ -451,9 +493,10 @@ async def test_missing_evidence_mission_then_exact_result_proposal_and_apply(
     resolved = await planning.evaluation_workflow(branch_id)
     assert resolved["verdict"] == "Needs review"
     assert resolved["commitments"][0]["requirements"][0]["verdict"] == "Ready"
-    assert resolved["commitments"][0]["requirements"][0]["observations"][0][
-        "locators"
-    ][0]["id"] == locator.id
+    assert (
+        resolved["commitments"][0]["requirements"][0]["observations"][0]["locators"][0]["id"]
+        == locator.id
+    )
     assert "not PI-ratified" in " ".join(resolved["commitments"][0]["warnings"])
 
     prepared = await planning.prepare_evaluation_result_proposal(
@@ -485,15 +528,22 @@ async def test_missing_evidence_mission_then_exact_result_proposal_and_apply(
             reason="Approve the exact result-unit preview.",
         ),
     )
-    context = await NativeManuscriptService(
-        db_with_project, project_id=PROJECT
-    ).get_context(setup["manuscript"]["id"])
-    result_unit = next(item for item in context["units"] if item["local_key"] == "result-primary-effect")
-    claim = next(item for item in context["claims"] if item["id"] == setup["manuscript_claim"]["id"])
+    context = await NativeManuscriptService(db_with_project, project_id=PROJECT).get_context(
+        setup["manuscript"]["id"]
+    )
+    result_unit = next(
+        item for item in context["units"] if item["local_key"] == "result-primary-effect"
+    )
+    claim = next(
+        item for item in context["claims"] if item["id"] == setup["manuscript_claim"]["id"]
+    )
     assert result_unit["artifact_ref"] == setup["artifact_id"]
-    assert next(
-        link for link in claim["unit_links"] if link["unit_id"] == result_unit["id"]
-    )["relationship"] == "tests"
+    assert (
+        next(link for link in claim["unit_links"] if link["unit_id"] == result_unit["id"])[
+            "relationship"
+        ]
+        == "tests"
+    )
     actions = [item["action"] for item in await planning.list_evaluation_events(branch_id)]
     assert actions == [
         "missing_evidence_mission_created",
@@ -501,9 +551,7 @@ async def test_missing_evidence_mission_then_exact_result_proposal_and_apply(
         "result_unit_proposal_applied",
     ]
 
-    pack_path, _ = await KnowledgePackService(
-        db_with_project, project_id=PROJECT
-    ).export_pack()
+    pack_path, _ = await KnowledgePackService(db_with_project, project_id=PROJECT).export_pack()
     with open(pack_path, "rb") as pack_file:
         imported = await KnowledgePackService(db_with_project).import_pack(
             pack_file,
@@ -517,17 +565,23 @@ async def test_missing_evidence_mission_then_exact_result_proposal_and_apply(
     )
     assert [item["action"] for item in imported_events] == actions
     assert imported_events[0]["target_id"] != mission_result["mission"]["id"]
-    assert await KnowledgePackService(
-        db_with_project, project_id="proj_evaluation_import"
-    ).check_integrity() == []
+    assert (
+        await KnowledgePackService(
+            db_with_project, project_id="proj_evaluation_import"
+        ).check_integrity()
+        == []
+    )
     assert await db_with_project.fetchall("PRAGMA foreign_key_check") == []
     project_service = ProjectService(db_with_project)
     counts = await project_service.get_project_entity_counts("proj_evaluation_import")
     assert counts["manuscript_evaluation_events"] == 3
     await project_service.delete_project("proj_evaluation_import", confirm=True)
-    assert await db_with_project.fetchone(
-        "SELECT id FROM manuscript_evaluation_events WHERE project_id = 'proj_evaluation_import'"
-    ) is None
+    assert (
+        await db_with_project.fetchone(
+            "SELECT id FROM manuscript_evaluation_events WHERE project_id = 'proj_evaluation_import'"
+        )
+        is None
+    )
 
     with pytest.raises(sqlite3.IntegrityError, match="immutable"):
         await db_with_project.execute(
@@ -563,14 +617,19 @@ async def test_adverse_outcomes_remain_visible_and_never_become_support(
             created_by="executor",
         )
     )
-    requirement = _evaluation_payload(setup, [{
-        "observation_id": observation.id,
-        "locator_ids": [locator.id],
-        "role": "falsifier",
-        "outcome": "fails_to_support",
-        "claim_effect": "negative_result",
-        "interpretation": "The claim is not supported in this frozen workload.",
-    }])["commitments"][0]["requirements"][0]
+    requirement = _evaluation_payload(
+        setup,
+        [
+            {
+                "observation_id": observation.id,
+                "locator_ids": [locator.id],
+                "role": "falsifier",
+                "outcome": "fails_to_support",
+                "claim_effect": "negative_result",
+                "interpretation": "The claim is not supported in this frozen workload.",
+            }
+        ],
+    )["commitments"][0]["requirements"][0]
     projected = await ManuscriptPlanningService(
         db_with_project, project_id=PROJECT
     )._project_evaluation_requirement(requirement)
@@ -578,9 +637,7 @@ async def test_adverse_outcomes_remain_visible_and_never_become_support(
     assert projected["observations"][0]["binding"]["outcome"] == "fails_to_support"
     assert "negative result" in " ".join(projected["warnings"])
     with pytest.raises(ValueError, match="revise or replace the claim"):
-        ManuscriptPlanningService._require_claim_aligned_result(
-            projected["observations"]
-        )
+        ManuscriptPlanningService._require_claim_aligned_result(projected["observations"])
 
 
 @pytest.mark.asyncio
@@ -614,29 +671,33 @@ async def test_spine_export_round_trip_preserves_relationships_roles_and_unit_me
         manuscript.id,
         expected_revision=1,
         spine={
-            "claims": [{
-                "claim_id": "claim-primary",
-                "claim_type": "methodological",
-                "status": "active",
-                "text": "The method enforces the bounded mechanism.",
-                "allowed_wording": "The method enforces the bounded mechanism.",
-                "prohibited_wording": ["The method is universally sufficient."],
-                "evidence_ids": [evidence_ids[0]],
-                "qualifier_ids": [evidence_ids[1]],
-                "counterevidence_ids": [evidence_ids[2]],
-                "unit_links": [{"unit_key": "method-primary", "relationship": "bounds"}],
-            }],
-            "units": [{
-                "unit_id": "method-primary",
-                "kind": "method",
-                "location": "sections/method.tex#primary",
-                "title": "Bounded mechanism",
-                "sequence": 37,
-                "status": "reviewed",
-                "evidence_ids": [evidence_ids[0]],
-                "qualifier_ids": [evidence_ids[1]],
-                "counterevidence_ids": [evidence_ids[2]],
-            }],
+            "claims": [
+                {
+                    "claim_id": "claim-primary",
+                    "claim_type": "methodological",
+                    "status": "active",
+                    "text": "The method enforces the bounded mechanism.",
+                    "allowed_wording": "The method enforces the bounded mechanism.",
+                    "prohibited_wording": ["The method is universally sufficient."],
+                    "evidence_ids": [evidence_ids[0]],
+                    "qualifier_ids": [evidence_ids[1]],
+                    "counterevidence_ids": [evidence_ids[2]],
+                    "unit_links": [{"unit_key": "method-primary", "relationship": "bounds"}],
+                }
+            ],
+            "units": [
+                {
+                    "unit_id": "method-primary",
+                    "kind": "method",
+                    "location": "sections/method.tex#primary",
+                    "title": "Bounded mechanism",
+                    "sequence": 37,
+                    "status": "reviewed",
+                    "evidence_ids": [evidence_ids[0]],
+                    "qualifier_ids": [evidence_ids[1]],
+                    "counterevidence_ids": [evidence_ids[2]],
+                }
+            ],
         },
         actor="pi",
     )
@@ -660,5 +721,7 @@ async def test_spine_export_round_trip_preserves_relationships_roles_and_unit_me
     assert unit["title"] == "Bounded mechanism"
     assert unit["sequence"] == 37
     assert {item["role"] for item in unit["evidence"]} == {
-        "support", "qualifier", "counterevidence"
+        "support",
+        "qualifier",
+        "counterevidence",
     }

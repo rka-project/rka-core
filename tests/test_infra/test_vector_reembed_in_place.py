@@ -41,9 +41,7 @@ class TestVec0RejectsReplace:
         conn.enable_load_extension(True)
         sqlite_vec.load(conn)
         conn.enable_load_extension(False)
-        conn.execute(
-            "CREATE VIRTUAL TABLE t USING vec0(id TEXT PRIMARY KEY, embedding float[4])"
-        )
+        conn.execute("CREATE VIRTUAL TABLE t USING vec0(id TEXT PRIMARY KEY, embedding float[4])")
         conn.execute("INSERT INTO t (id, embedding) VALUES (?, ?)", ["a", _vec(1, 0, 0, 0)])
 
         with pytest.raises(Exception, match="UNIQUE constraint failed"):
@@ -61,9 +59,7 @@ class TestVec0RejectsReplace:
         conn.enable_load_extension(True)
         sqlite_vec.load(conn)
         conn.enable_load_extension(False)
-        conn.execute(
-            "CREATE VIRTUAL TABLE t USING vec0(id TEXT PRIMARY KEY, embedding float[4])"
-        )
+        conn.execute("CREATE VIRTUAL TABLE t USING vec0(id TEXT PRIMARY KEY, embedding float[4])")
         conn.execute("INSERT INTO t (id, embedding) VALUES (?, ?)", ["a", _vec(1, 0, 0, 0)])
         conn.execute("DELETE FROM t WHERE id = ?", ["a"])
         conn.execute("INSERT INTO t (id, embedding) VALUES (?, ?)", ["a", _vec(0, 1, 0, 0)])
@@ -80,9 +76,7 @@ class _StubBackend:
     async def embed(self, text: str, is_query: bool = False) -> list[float]:
         return self._for(text)
 
-    async def embed_batch(
-        self, texts: list[str], is_query: bool = False
-    ) -> list[list[float]]:
+    async def embed_batch(self, texts: list[str], is_query: bool = False) -> list[list[float]]:
         return [self._for(t) for t in texts]
 
     @staticmethod
@@ -103,14 +97,21 @@ class TestTheStoredVectorFollowsTheText:
         svc = EmbeddingService(model_name="stub", db=db, backend=_StubBackend())
 
         await svc.store_embedding(
-            "journal", "jrn_x", "the original wording", project_id="prj_t",
+            "journal",
+            "jrn_x",
+            "the original wording",
+            project_id="prj_t",
         )
         await svc.store_embedding(
-            "journal", "jrn_x", "the revised wording", project_id="prj_t",
+            "journal",
+            "jrn_x",
+            "the revised wording",
+            project_id="prj_t",
         )
 
         rows = await db.fetchall(
-            "SELECT embedding FROM vec_journal WHERE id = ?", ["jrn_x"],
+            "SELECT embedding FROM vec_journal WHERE id = ?",
+            ["jrn_x"],
         )
         assert len(rows) == 1, "re-embedding must not leave two vectors"
 
@@ -125,13 +126,10 @@ class TestTheFailureIsNoLongerSilent:
     def test_embedding_sync_logs_at_the_same_level_as_fts_sync(self):
         src = inspect.getsource(BaseService._sync_embedding)
         assert "logger.warning" in src, (
-            "debug is off by default, so a permanently stale vector produced "
-            "no signal anywhere"
+            "debug is off by default, so a permanently stale vector produced no signal anywhere"
         )
         assert "logger.debug" not in src
 
     def test_the_message_says_what_to_do(self):
         src = inspect.getsource(BaseService._sync_embedding)
-        assert "backfill" in src.lower(), (
-            "a warning a reader cannot act on is only noise"
-        )
+        assert "backfill" in src.lower(), "a warning a reader cannot act on is only noise"

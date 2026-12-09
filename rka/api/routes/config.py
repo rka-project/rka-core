@@ -89,12 +89,8 @@ def _restore_saved_secret(
     except EmbeddingConfigError:
         return body
     submitted = dict(body.config or {})
-    if (
-        prior.backend == body.backend
-        and (
-            "api_key" not in submitted
-            or submitted.get("api_key") == REDACTED_API_KEY
-        )
+    if prior.backend == body.backend and (
+        "api_key" not in submitted or submitted.get("api_key") == REDACTED_API_KEY
     ):
         saved_secret = (prior.config or {}).get("api_key")
         if saved_secret:
@@ -309,7 +305,8 @@ async def _put_embedding_config_locked(
                 allow_legacy_adoption=legacy_index_adoption_safe(body),
             )
             new_embeddings.bind_index_generation(
-                reconciliation.state.generation, space_signature=reconciliation.state.space_signature,
+                reconciliation.state.generation,
+                space_signature=reconciliation.state.space_signature,
             )
             needs_backfill = needs_backfill or reconciliation.transitioned or reconciliation.resumed
             if needs_backfill:
@@ -328,7 +325,9 @@ async def _put_embedding_config_locked(
     except EmbeddingConfigError as exc:
         return _422("embedding_config_invalid", exc.detail, exc.hint)
     except BackfillScopeBusy as exc:
-        return JSONResponse(status_code=409, content={"error": "embedding_backfill_busy", "detail": str(exc)})
+        return JSONResponse(
+            status_code=409, content={"error": "embedding_backfill_busy", "detail": str(exc)}
+        )
     except BaseException as exc:  # cancellation must also restore the file
         restore_error = None
         if config_saved:
@@ -362,11 +361,7 @@ async def _put_embedding_config_locked(
     request.app.state.search.embeddings = new_embeddings
     request.app.state.embedding_unavailable_reason = None
 
-    needs_backfill = (
-        needs_backfill
-        or reconciliation.transitioned
-        or reconciliation.resumed
-    )
+    needs_backfill = needs_backfill or reconciliation.transitioned or reconciliation.resumed
     if not needs_backfill:
         return JSONResponse(status_code=200, content=_redact(saved))
 
@@ -431,12 +426,20 @@ async def start_embedding_backfill(
     try:
         if entity_types is not None and len(entity_types) > 128:
             raise ValueError("entity_types exceeds 128 characters")
-        types = validate_types(tuple(t.strip() for t in entity_types.split(",")) if entity_types is not None else None)
+        types = validate_types(
+            tuple(t.strip() for t in entity_types.split(",")) if entity_types is not None else None
+        )
         job = await EmbeddingJobs(db).request(embeddings, types)
     except ValueError as exc:
-        return _422("embedding_entity_types_invalid", str(exc), "use a subset of the seven embedding entity types")
+        return _422(
+            "embedding_entity_types_invalid",
+            str(exc),
+            "use a subset of the seven embedding entity types",
+        )
     except BackfillScopeBusy as exc:
-        return JSONResponse(status_code=409, content={"error": "embedding_backfill_busy", "detail": str(exc)})
+        return JSONResponse(
+            status_code=409, content={"error": "embedding_backfill_busy", "detail": str(exc)}
+        )
     except EmbeddingGenerationMismatch as exc:
         return JSONResponse(
             status_code=409,

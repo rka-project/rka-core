@@ -69,11 +69,7 @@ async def test_delete_project_failure_rolls_back_prior_table_deletes(
         [project_id],
     )
     await db.commit()
-    pack_dir = (
-        Path(db.db_path).resolve().parent
-        / "knowledge-packs"
-        / project_id
-    )
+    pack_dir = Path(db.db_path).resolve().parent / "knowledge-packs" / project_id
     pack_dir.mkdir(parents=True)
     (pack_dir / "must-survive.txt").write_text("rollback", encoding="utf-8")
 
@@ -89,13 +85,16 @@ async def test_delete_project_failure_rolls_back_prior_table_deletes(
     with pytest.raises(RuntimeError, match="simulated mid-delete failure"):
         await svc.delete_project(project_id, confirm=True)
 
-    assert await db.fetchone(
-        "SELECT id FROM projects WHERE id = ?",
-        [project_id],
-    ) is not None
-    assert await db.fetchone(
-        "SELECT id FROM review_queue WHERE id = 'rvw_atomic_delete'"
-    ) is not None
+    assert (
+        await db.fetchone(
+            "SELECT id FROM projects WHERE id = ?",
+            [project_id],
+        )
+        is not None
+    )
+    assert (
+        await db.fetchone("SELECT id FROM review_queue WHERE id = 'rvw_atomic_delete'") is not None
+    )
     assert (pack_dir / "must-survive.txt").read_text(encoding="utf-8") == "rollback"
 
 
@@ -140,9 +139,7 @@ async def test_delete_project_removes_experiment_substrate_in_dependency_order(d
         "experiment_plan_versions",
         "experiments",
     ):
-        assert await db.fetchall(
-            f"SELECT * FROM {table} WHERE project_id = ?", [project_id]
-        ) == []
+        assert await db.fetchall(f"SELECT * FROM {table} WHERE project_id = ?", [project_id]) == []
     assert await db.fetchall("PRAGMA foreign_key_check") == []
 
 
@@ -202,9 +199,7 @@ async def test_delete_project_removes_planning_histories_in_dependency_order(db)
         "manuscript_planning_branch_events",
         "manuscript_planning_branches",
     ):
-        assert await db.fetchall(
-            f"SELECT * FROM {table} WHERE project_id = ?", [project_id]
-        ) == []
+        assert await db.fetchall(f"SELECT * FROM {table} WHERE project_id = ?", [project_id]) == []
     assert await db.fetchall("PRAGMA foreign_key_check") == []
 
 
@@ -222,18 +217,10 @@ async def test_failed_project_create_rolls_back_before_unrelated_write(
     second_finished = asyncio.Event()
 
     async def controlled_execute(sql, params=None):
-        if (
-            "INSERT OR IGNORE INTO project_states" in sql
-            and params
-            and params[0] == "proj_partial"
-        ):
+        if "INSERT OR IGNORE INTO project_states" in sql and params and params[0] == "proj_partial":
             raise RuntimeError("forced project-state failure")
         result = await real_execute(sql, params)
-        if (
-            "INSERT INTO projects" in sql
-            and params
-            and params[0] == "proj_partial"
-        ):
+        if "INSERT INTO projects" in sql and params and params[0] == "proj_partial":
             first_inserted.set()
             await release_first.wait()
         return result
@@ -266,12 +253,10 @@ async def test_failed_project_create_rolls_back_before_unrelated_write(
     release_first.set()
     await asyncio.gather(first_task, second_task)
 
-    assert await db.fetchone(
-        "SELECT id FROM projects WHERE id = 'proj_partial'"
-    ) is None
-    assert await db.fetchone(
-        "SELECT id FROM projects WHERE id = 'proj_unrelated'"
-    ) == {"id": "proj_unrelated"}
+    assert await db.fetchone("SELECT id FROM projects WHERE id = 'proj_partial'") is None
+    assert await db.fetchone("SELECT id FROM projects WHERE id = 'proj_unrelated'") == {
+        "id": "proj_unrelated"
+    }
 
 
 @pytest.mark.asyncio
@@ -315,13 +300,14 @@ async def test_confirmed_project_delete_is_only_immutable_history_exception(
     result = await svc.delete_project(project_id, confirm=True)
 
     assert result["confirmed"] is True
-    assert await db.fetchone(
-        "SELECT id FROM projects WHERE id = ?",
-        [project_id],
-    ) is None
-    assert await db.fetchall(
-        "SELECT * FROM project_deletion_authorizations"
-    ) == []
+    assert (
+        await db.fetchone(
+            "SELECT id FROM projects WHERE id = ?",
+            [project_id],
+        )
+        is None
+    )
+    assert await db.fetchall("SELECT * FROM project_deletion_authorizations") == []
     assert await db.fetchall("PRAGMA foreign_key_check") == []
 
 
@@ -363,14 +349,20 @@ async def test_confirmed_project_delete_removes_interpretation_history(db) -> No
     result = await svc.delete_project(project_id, confirm=True)
 
     assert result["confirmed"] is True
-    assert await db.fetchall(
-        "SELECT * FROM interpretation_candidates WHERE project_id = ?",
-        [project_id],
-    ) == []
-    assert await db.fetchall(
-        "SELECT * FROM interpretation_review_events WHERE project_id = ?",
-        [project_id],
-    ) == []
+    assert (
+        await db.fetchall(
+            "SELECT * FROM interpretation_candidates WHERE project_id = ?",
+            [project_id],
+        )
+        == []
+    )
+    assert (
+        await db.fetchall(
+            "SELECT * FROM interpretation_review_events WHERE project_id = ?",
+            [project_id],
+        )
+        == []
+    )
     assert await db.fetchall("PRAGMA foreign_key_check") == []
 
 
@@ -431,10 +423,13 @@ async def test_confirmed_project_delete_removes_claim_scope_history(db) -> None:
     result = await svc.delete_project(project_id, confirm=True)
 
     assert result["confirmed"] is True
-    assert await db.fetchall(
-        "SELECT * FROM claim_scope_versions WHERE project_id = ?",
-        [project_id],
-    ) == []
+    assert (
+        await db.fetchall(
+            "SELECT * FROM claim_scope_versions WHERE project_id = ?",
+            [project_id],
+        )
+        == []
+    )
     assert await db.fetchall("PRAGMA foreign_key_check") == []
 
 
@@ -535,9 +530,10 @@ async def test_delete_project_removes_source_proposals_and_owned_recovery(db) ->
     result = await svc.delete_project(project_id, confirm=True)
     assert result["manuscript_source_recovery_cleanup"]["status"] == "deleted"
     assert not recovery.parents[1].exists()
-    assert await db.fetchone(
-        "SELECT id FROM manuscript_source_proposals WHERE id = ?", [proposal_id]
-    ) is None
+    assert (
+        await db.fetchone("SELECT id FROM manuscript_source_proposals WHERE id = ?", [proposal_id])
+        is None
+    )
 
 
 @pytest.mark.asyncio
@@ -672,9 +668,12 @@ async def test_delete_project_removes_service_created_source_supersession_chain(
     result = await projects.delete_project(project_id, confirm=True)
     assert result["confirmed"] is True
     for proposal_id in proposal_ids:
-        assert await db.fetchone(
-            "SELECT id FROM manuscript_source_proposals WHERE id = ?", [proposal_id]
-        ) is None
+        assert (
+            await db.fetchone(
+                "SELECT id FROM manuscript_source_proposals WHERE id = ?", [proposal_id]
+            )
+            is None
+        )
 
 
 @pytest.mark.asyncio
@@ -714,9 +713,7 @@ async def test_delete_project_reports_post_commit_storage_cleanup_failure(
         ProjectCreate(id=project_id, name="Cleanup Warning"),
         actor="system",
     )
-    project_pack_dir = (
-        Path(db.db_path).resolve().parent / "knowledge-packs" / project_id
-    )
+    project_pack_dir = Path(db.db_path).resolve().parent / "knowledge-packs" / project_id
     project_pack_dir.mkdir(parents=True)
     (project_pack_dir / "owned.bin").write_bytes(b"owned")
 
@@ -733,10 +730,13 @@ async def test_delete_project_reports_post_commit_storage_cleanup_failure(
         "error": "simulated cleanup denial",
     }
     assert "was permanently deleted from RKA" in result["message"]
-    assert await db.fetchone(
-        "SELECT id FROM projects WHERE id = ?",
-        [project_id],
-    ) is None
+    assert (
+        await db.fetchone(
+            "SELECT id FROM projects WHERE id = ?",
+            [project_id],
+        )
+        is None
+    )
     assert (project_pack_dir / "owned.bin").read_bytes() == b"owned"
 
 
@@ -821,14 +821,19 @@ async def test_project_counts_and_delete_include_indirect_children(db) -> None:
     result = await svc.delete_project(project_id, confirm=True)
 
     assert result["entity_counts"] == preview["entity_counts"]
-    assert await db.fetchone(
-        "SELECT id FROM projects WHERE id = ?",
-        [project_id],
-    ) is None
-    assert await db.fetchall(
-        "SELECT id FROM qa_logs WHERE session_id = 'qas_indirect_delete'"
-    ) == []
-    assert await db.fetchall(
-        "SELECT topic_id FROM entity_topics "
-        "WHERE topic_id = 'top_indirect_delete'"
-    ) == []
+    assert (
+        await db.fetchone(
+            "SELECT id FROM projects WHERE id = ?",
+            [project_id],
+        )
+        is None
+    )
+    assert (
+        await db.fetchall("SELECT id FROM qa_logs WHERE session_id = 'qas_indirect_delete'") == []
+    )
+    assert (
+        await db.fetchall(
+            "SELECT topic_id FROM entity_topics WHERE topic_id = 'top_indirect_delete'"
+        )
+        == []
+    )

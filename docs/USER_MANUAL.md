@@ -341,7 +341,7 @@ RKA supports multiple isolated projects. When you first start RKA, a default pro
 ### 6.2 — Switching Projects
 
 - **Via web dashboard:** Use the project dropdown in the sidebar.
-- **Via MCP:** Brain calls `rka_query(args={"operation": "list_projects"})` then pins the chosen `project_id` for the rest of the conversation. (Pre-v2.6 `rka_set_project` is a deprecated no-op; `project_id` is now passed as a required field on every operation.)
+- **Via MCP:** Brain calls `rka_query(args={"operation": "list_projects"})` then pins the chosen `project_id` for the rest of the conversation. (There is no set-project call; `project_id` is a required field on every scoped operation.)
 
 ### 6.3 — Project Lifecycle
 
@@ -572,8 +572,15 @@ The mission lifecycle is the primary coordination mechanism between Brain and Ex
 | Manual | `rka_execute(args={"operation":"record_literature", ...})` (title, authors, year, …) | Adding a known paper with metadata |
 | DOI Lookup | `rka_execute(args={"operation":"enrich_doi","lit_id":"lit_…", ...})` | Filling in missing metadata from CrossRef |
 | BibTeX Import | `rka_execute(args={"operation":"import_bibtex","bibtex":"…", ...})` | Bulk import from a .bib file |
-| Semantic Scholar | `rka_search_semantic_scholar` — deferred legacy tool; load via `rka_load_tools(names=[…])` | Searching for relevant papers |
-| arXiv Search | `rka_search_arxiv` — deferred legacy tool; load via `rka_load_tools(names=[…])` | Finding preprints |
+| Semantic Scholar | `rka_execute(args={"operation":"search_semantic_scholar","query":"…", ...})` | Searching for relevant papers |
+| arXiv Search | `rka_execute(args={"operation":"search_arxiv","query":"…", ...})` | Finding preprints |
+
+The two searches list results without writing anything. With
+`"add_to_library": true` they also record the listed papers (or the first
+`import_top_n`) as literature entries. They need outbound network access from
+the MCP server; `SEMANTIC_SCHOLAR_API_KEY` raises the Semantic Scholar rate
+limit. Before Core 3.1 they were deferred tools loaded with `rka_load_tools`
+(ADR 0019).
 
 ### 14.2 — Reading Pipeline
 
@@ -713,12 +720,15 @@ planning context and is never inserted into public source automatically.
 
 > **Default profile.** The dispatch tools expose Core operations only. The
 > manuscript, planning and semantic-patch operations listed in this manual are
-> frozen Writer compatibility, and `session_digest`, `summarize` and
-> `reset_session` are shelved or legacy. They are callable only when the MCP
-> server is started with `RKA_COMPAT_OPERATIONS=1`; see
+> frozen Writer compatibility (as are `reference_validation_status` and
+> `record_verification_attestation`); `summarize`, `generate_summary`,
+> `brain_notifications`, `brain_notifications_clear` and `session_digest` are
+> shelved Agentic, and `reset_session` is Core-legacy. These 49 operations are
+> callable only when the MCP server is started with `RKA_COMPAT_OPERATIONS=1`;
+> `contracts/rka-mcp-v1.json` (`non_stable_inventory`) lists every one. See
 > [`PUBLIC_CONTRACT.md`](PUBLIC_CONTRACT.md).
 
-> **MCP startup surface.** RKA broadcasts 7 always-on tools: 3 dispatch tools (`rka_query`, `rka_execute`, `rka_describe`), 2 escape hatches (`rka_load_tools`, `rka_help`), and 2 package-only reads (`rka_list_skills`, `rka_read_skill`). Call skill reads directly without dynamic loading; they do not change write permissions. The tables below list the **operation names** — reads go through `rka_query(args={"operation": ...})` and writes/lifecycle operations through `rka_execute(args={"operation": ...})`. The pre-v2.7 per-tool names (`rka_add_note`, `rka_get_status`, `rka_trace_provenance`, …) are `tier=deferred` legacy synonyms: they resolve to these operations (typically drop the `rka_`/`get_`/`add_` prefix, e.g. `rka_get_status` → `status`, `rka_add_note` → `record_note`, `rka_trace_provenance` → `provenance`), but on the default surface you call the operation through the dispatch tools rather than the legacy name. The discipline (`source="pi"` + `verbatim_input`, `related_journal=[...]` on decisions, `motivated_by_decision=...` on missions, `project_id` on every call) is unchanged. See `rka_describe(operation="<name>")` for per-operation signatures, or `rka_describe(operation="")` for the live operation index and counts. `rka_set_project` was removed in v2.6 (deprecated no-op) — pin `project_id` at conversation start and thread it on every operation. The LLM-backed `rka_ask` / `rka_generate_summary` features were removed in v2.4.0 and are no longer part of the surface.
+> **MCP startup surface.** RKA broadcasts 5 tools: 3 dispatch tools (`rka_query`, `rka_execute`, `rka_describe`) and 2 package-only reads (`rka_list_skills`, `rka_read_skill`). Nothing else can be loaded; skill reads do not change write permissions. The tables below list the **operation names** — reads go through `rka_query(args={"operation": ...})` and writes/lifecycle operations through `rka_execute(args={"operation": ...})`. The pre-v2.7 per-tool names (`rka_add_note`, `rka_get_status`, `rka_trace_provenance`, …) were removed as loadable tools in Core 3.1 (ADR 0019); [Removed per-operation tool names](#removed-per-operation-tool-names-core-31) maps each to its typed operation. The discipline (`source="pi"` + `verbatim_input`, `related_journal=[...]` on decisions, `motivated_by_decision=...` on missions, `project_id` on every call) is unchanged. See `rka_describe(operation="<name>")` for per-operation signatures, or `rka_describe(operation="")` for the live operation index and counts. There is no set-project call — pin `project_id` at conversation start and thread it on every operation. The LLM-backed `rka_ask` / `rka_generate_summary` features were removed in v2.4.0 and are no longer part of the surface.
 
 ### Knowledge Management (`rka_execute`)
 
@@ -730,6 +740,8 @@ planning context and is never inserted into public source automatically.
 | `update_decision` | Update a decision (status, rationale, links) |
 | `record_literature` | Add a paper/article |
 | `update_literature` | Update literature metadata |
+| `search_semantic_scholar` | Search Semantic Scholar; optionally add results to literature (preview) |
+| `search_arxiv` | Search arXiv; optionally add results to literature (preview) |
 | `bulk_update` | Batch update multiple entities |
 
 ### Mission Lifecycle
@@ -828,11 +840,215 @@ resume head. Select another branch before archiving the current selection.
 | Operation | Dispatch tool | Purpose |
 |-----------|---------------|---------|
 | `list_projects` | `rka_query` | List all projects |
-| *(project switching)* | — | `rka_set_project` was removed in v2.6 (deprecated no-op) — pin `project_id` per call instead |
+| *(project switching)* | — | There is no set-project call; pin `project_id` per call |
 | `create_project` | `rka_execute` | Create a new project |
 | `status` | `rka_query` | Get project state |
 | `update_status` | `rka_execute` | Update project state |
 | `session_digest` | `rka_execute` | Compact session summary |
+
+
+### Removed per-operation tool names (Core 3.1)
+
+Before Core 3.1 each handler below could be loaded as its own MCP tool with
+`rka_load_tools`; [ADR 0019](adr/0019-retire-the-legacy-mcp-tool-surface-in-3.1.md)
+removed that path. The table lists, for each old name, the typed operation
+that now reaches the same handler. It is generated from the code and a test
+keeps it in sync.
+
+<!-- removed-tool-map:start (generated by tests/test_mcp/removed_tool_map.py) -->
+
+| Removed tool name | Typed operation | Dispatch tool |
+|---|---|---|
+| `rka_add_decision` | `record_decision` | `rka_execute` |
+| `rka_add_evidence_locator` | `add_evidence_locator` | `rka_execute` |
+| `rka_add_hook` | `hook_add` | `rka_execute` |
+| `rka_add_interpretation_hint` | `add_interpretation_hint` | `rka_execute` |
+| `rka_add_literature` | `record_literature` | `rka_execute` |
+| `rka_add_note` | `record_note` | `rka_execute` |
+| `rka_admit_source_interpretation` | `admit_source_interpretation` | `rka_execute` |
+| `rka_advance_rq` | `advance_rq` | `rka_execute` |
+| `rka_append_experiment_plan` | `append_experiment_plan` | `rka_execute` |
+| `rka_append_planning_artifact_version` | `append_planning_artifact_version` | `rka_execute` |
+| `rka_apply_semantic_patch_proposal` | `apply_semantic_patch_proposal` | `rka_execute` |
+| `rka_assemble_evidence` | `evidence` | `rka_query` |
+| `rka_assign_claims_to_cluster` | `assign_claims_to_cluster` | `rka_execute` |
+| `rka_batch_import` | `batch_import` | `rka_execute` |
+| `rka_belief_as_of` | `belief_as_of` | `rka_query` |
+| `rka_bootstrap_workspace` | `bootstrap_workspace` | `rka_execute` |
+| `rka_bulk_update` | `bulk_update` | `rka_execute` |
+| `rka_changes_since` | `changes_since` | `rka_query` |
+| `rka_check_freshness` | `freshness` | `rka_query` |
+| `rka_check_integrity` | `integrity` | `rka_query` |
+| `rka_claim_verification_pack` | `claim_verification_pack` | `rka_query` |
+| `rka_clear_brain_notifications` | `brain_notifications_clear` | `rka_execute` |
+| `rka_collect_report_context` | `collect_report_context` | `rka_query` |
+| `rka_compare_planning_branches` | `planning_compare` | `rka_query` |
+| `rka_correct_note_attribution` | `correct_note_attribution` | `rka_execute` |
+| `rka_create_cluster` | `create_cluster` | `rka_execute` |
+| `rka_create_experiment` | `create_experiment` | `rka_execute` |
+| `rka_create_experiment_run` | `create_experiment_run` | `rka_execute` |
+| `rka_create_gate` | `create_gate` | `rka_execute` |
+| `rka_create_interpretation_candidate` | `create_interpretation_candidate` | `rka_execute` |
+| `rka_create_mission` | `create_mission` | `rka_execute` |
+| `rka_create_native_manuscript` | `create_manuscript` | `rka_execute` |
+| `rka_create_native_manuscript_checkpoint` | `create_manuscript_checkpoint` | `rka_execute` |
+| `rka_create_planning_branch` | `create_planning_branch` | `rka_execute` |
+| `rka_create_planning_evaluation_mission` | `create_planning_evaluation_mission` | `rka_execute` |
+| `rka_create_project` | `create_project` | `rka_execute` |
+| `rka_create_semantic_patch_proposal` | `create_semantic_patch_proposal` | `rka_execute` |
+| `rka_delete_hook` | `hook_delete` | `rka_execute` |
+| `rka_detect_contradictions` | `contradictions` | `rka_query` |
+| `rka_disable_hook` | `hook_disable` | `rka_execute` |
+| `rka_enable_hook` | `hook_enable` | `rka_execute` |
+| `rka_enrich_doi` | `enrich_doi` | `rka_execute` |
+| `rka_evaluate_gate` | `evaluate_gate` | `rka_execute` |
+| `rka_eviction_sweep` | `eviction_sweep` | `rka_execute` |
+| `rka_export_mermaid` | `graph_mermaid` | `rka_query` |
+| `rka_extract_claims` | `extract_claims` | `rka_execute` |
+| `rka_flag_stale` | `flag_stale` | `rka_execute` |
+| `rka_generate_lm_studio_semantic_patch` | `generate_lm_studio_semantic_patch` | `rka_execute` |
+| `rka_generate_summary` | `generate_summary` | `rka_query` |
+| `rka_get` | `entity` | `rka_query` |
+| `rka_get_brain_notifications` | `brain_notifications` | `rka_query` |
+| `rka_get_calibration_metrics` | `calibration_metrics` | `rka_query` |
+| `rka_get_changelog` | `changelog` | `rka_query` |
+| `rka_get_checkpoints` | `checkpoints` | `rka_query` |
+| `rka_get_claim_scope` | `claim_scope` | `rka_query` |
+| `rka_get_claims` | `claims` | `rka_query` |
+| `rka_get_context` | `context` | `rka_query` |
+| `rka_get_decision_tree` | `decision_tree` | `rka_query` |
+| `rka_get_ego_graph` | `ego_graph` | `rka_query` |
+| `rka_get_execution_audits` | `execution_audits` | `rka_query` |
+| `rka_get_experiment_observations` | `experiment_observations` | `rka_query` |
+| `rka_get_experiment_runs` | `experiment_runs` | `rka_query` |
+| `rka_get_experiments` | `experiments` | `rka_query` |
+| `rka_get_graph` | `graph` | `rka_query` |
+| `rka_get_hook_executions` | `hook_executions` | `rka_query` |
+| `rka_get_interpretation_candidates` | `interpretation_candidates` | `rka_query` |
+| `rka_get_journal` | `journal` | `rka_query` |
+| `rka_get_literature` | `literature` | `rka_query` |
+| `rka_get_manuscript` | `manuscript` | `rka_query` |
+| `rka_get_manuscript_context` | `manuscript_context` | `rka_query` |
+| `rka_get_manuscript_impact` | `manuscript_impact` | `rka_query` |
+| `rka_get_manuscript_outline` | `manuscript_outline` | `rka_query` |
+| `rka_get_manuscript_readiness` | `manuscript_readiness` | `rka_query` |
+| `rka_get_manuscript_reference_manifest` | `manuscript_reference_manifest` | `rka_query` |
+| `rka_get_manuscript_spine` | `manuscript_spine` | `rka_query` |
+| `rka_get_manuscript_writing_candidates` | `manuscript_writing_candidates` | `rka_query` |
+| `rka_get_mission` | `mission` | `rka_query` |
+| `rka_get_note_attribution_history` | `note_attribution_history` | `rka_query` |
+| `rka_get_note_write_receipt` | `note_write_receipt` | `rka_query` |
+| `rka_get_pending_maintenance` | `pending_maintenance` | `rka_query` |
+| `rka_get_planning_argument_workflow` | `planning_argument_workflow` | `rka_query` |
+| `rka_get_planning_artifact_versions` | `planning_artifact_versions` | `rka_query` |
+| `rka_get_planning_branches` | `planning_branches` | `rka_query` |
+| `rka_get_planning_evaluation_events` | `planning_evaluation_events` | `rka_query` |
+| `rka_get_planning_evaluation_workflow` | `planning_evaluation_workflow` | `rka_query` |
+| `rka_get_planning_promotions` | `planning_promotions` | `rka_query` |
+| `rka_get_reference_validation_status` | `reference_validation_status` | `rka_query` |
+| `rka_get_report` | `report` | `rka_query` |
+| `rka_get_research_map` | `research_map` | `rka_query` |
+| `rka_get_review_queue` | `review_queue` | `rka_query` |
+| `rka_get_semantic_patch_proposals` | `semantic_patch_proposals` | `rka_query` |
+| `rka_get_semantic_patch_schema` | `semantic_patch_schema` | `rka_query` |
+| `rka_get_sources` | `sources` | `rka_query` |
+| `rka_get_status` | `status` | `rka_query` |
+| `rka_graph_stats` | `graph_stats` | `rka_query` |
+| `rka_import_bibtex` | `import_bibtex` | `rka_execute` |
+| `rka_ingest_document` | `ingest_document` | `rka_execute` |
+| `rka_link_literature_to_zotero` | `link_literature_to_zotero` | `rka_execute` |
+| `rka_link_supersession` | `link_supersession` | `rka_execute` |
+| `rka_list_clusters` | `clusters` | `rka_query` |
+| `rka_list_hooks` | `hooks` | `rka_query` |
+| `rka_list_projects` | `list_projects` | `rka_query` |
+| `rka_merge_clusters` | `merge_clusters` | `rka_execute` |
+| `rka_mission_guard` | `mission_guard` | `rka_query` |
+| `rka_multi_hop_retrieval` | `multi_hop` | `rka_query` |
+| `rka_orphan_supersedes` | `orphan_supersedes` | `rka_query` |
+| `rka_portfolio_overview` | `portfolio_overview` | `rka_query` |
+| `rka_prepare_manuscript_outline_proposal` | `prepare_manuscript_outline_proposal` | `rka_execute` |
+| `rka_prepare_planning_contribution` | `prepare_planning_contribution` | `rka_execute` |
+| `rka_prepare_planning_evaluation_result` | `prepare_planning_evaluation_result` | `rka_execute` |
+| `rka_prepare_semantic_patch_context` | `prepare_semantic_patch_context` | `rka_execute` |
+| `rka_present_decision` | `present_decision` | `rka_execute` |
+| `rka_process_paper` | `process_paper` | `rka_execute` |
+| `rka_promote_planning_research_question` | `promote_planning_rq` | `rka_execute` |
+| `rka_ratify_manuscript_claim` | `ratify_manuscript_claim` | `rka_execute` |
+| `rka_ratify_planning_contribution` | `ratify_planning_contribution` | `rka_execute` |
+| `rka_record_directive_dependency` | `record_directive_dependency` | `rka_execute` |
+| `rka_record_execution_audit` | `record_execution_audit` | `rka_execute` |
+| `rka_record_experiment_observation` | `record_experiment_observation` | `rka_execute` |
+| `rka_record_manuscript_verification_attestation` | `record_verification_attestation` | `rka_execute` |
+| `rka_record_outcome` | `record_outcome` | `rka_execute` |
+| `rka_record_pi_selection` | `record_pi_selection` | `rka_execute` |
+| `rka_register_manuscript` | `register_manuscript` | `rka_execute` |
+| `rka_register_source` | `register_source` | `rka_execute` |
+| `rka_reject_semantic_patch_proposal` | `reject_semantic_patch_proposal` | `rka_execute` |
+| `rka_replace_manuscript_reference_manifest` | `replace_manuscript_reference_manifest` | `rka_execute` |
+| `rka_reset_session` | `reset_session` | `rka_execute` |
+| `rka_resolve_checkpoint` | `resolve_checkpoint` | `rka_execute` |
+| `rka_resolve_contradiction` | `resolve_contradiction` | `rka_execute` |
+| `rka_resolve_entities` | `resolve_entities` | `rka_query` |
+| `rka_resolve_native_manuscript_checkpoint` | `resolve_manuscript_checkpoint` | `rka_execute` |
+| `rka_resolve_stale` | `resolve_stale` | `rka_execute` |
+| `rka_resume_planning` | `planning_resume` | `rka_query` |
+| `rka_review_bootstrap` | `bootstrap_review` | `rka_query` |
+| `rka_review_claims` | `review_claims` | `rka_execute` |
+| `rka_review_cluster` | `review_cluster` | `rka_execute` |
+| `rka_scan_workspace` | `scan_workspace`, `workspace_scan` | `rka_execute`, `rka_query` |
+| `rka_scan_workspace_tree` | `workspace_tree` | `rka_query` |
+| `rka_search` | `search` | `rka_query` |
+| `rka_search_arxiv` | `search_arxiv` | `rka_execute` |
+| `rka_search_semantic_scholar` | `search_semantic_scholar` | `rka_execute` |
+| `rka_session_digest` | `session_digest` | `rka_execute` |
+| `rka_set_claim_scope` | `set_claim_scope` | `rka_execute` |
+| `rka_split_cluster` | `split_cluster` | `rka_execute` |
+| `rka_staleness_impact` | `staleness_impact` | `rka_query` |
+| `rka_submit_checkpoint` | `submit_checkpoint` | `rka_execute` |
+| `rka_submit_report` | `submit_report` | `rka_execute` |
+| `rka_summarize` | `summarize` | `rka_query` |
+| `rka_supersede_decision` | `supersede_decision` | `rka_execute` |
+| `rka_trace_provenance` | `provenance` | `rka_query` |
+| `rka_transition_experiment` | `transition_experiment` | `rka_execute` |
+| `rka_transition_experiment_run` | `transition_experiment_run` | `rka_execute` |
+| `rka_transition_manuscript_phase` | `transition_manuscript_phase` | `rka_execute` |
+| `rka_transition_planning_branch` | `transition_planning_branch` | `rka_execute` |
+| `rka_triage_interpretation_candidate` | `triage_interpretation_candidate` | `rka_execute` |
+| `rka_update_decision` | `update_decision` | `rka_execute` |
+| `rka_update_literature` | `update_literature` | `rka_execute` |
+| `rka_update_mission` | `update_mission` | `rka_execute` |
+| `rka_update_mission_status` | `update_mission_status` | `rka_execute` |
+| `rka_update_native_manuscript` | `update_manuscript` | `rka_execute` |
+| `rka_update_note` | `update_note` | `rka_execute` |
+| `rka_update_status` | `update_status` | `rka_execute` |
+| `rka_upsert_argument_spine` | `upsert_argument_spine` | `rka_execute` |
+
+Removed with no typed operation of their own:
+
+| Removed tool name | What to use |
+|---|---|
+| `rka_ask` | Server-side LLM Q&A, removed in v2.4.0; no replacement. |
+| `rka_checkpoint` | v2.7.0a2 verb; its actions are the checkpoint and gate operations above. |
+| `rka_export` | Reformatted the `status`, `decision_tree`, `graph_mermaid` and `literature` reads; a whole project exports over REST (`GET /api/projects/export`). |
+| `rka_generate_claude_md` | REST only: `GET /api/generate-claude-md`. |
+| `rka_help` | Documented one per-operation tool; use `rka_describe('<operation>')`. |
+| `rka_list_tools` | Listed the per-operation tools; use `rka_describe('')`. |
+| `rka_load_tools` | Loaded the per-operation tools; there is nothing left to load. |
+| `rka_mission` | v2.7.0a2 verb; its actions are the mission operations above. |
+| `rka_record_decision` | v2.7.0a2 verb; its actions are `record_decision` and `supersede_decision`. |
+| `rka_record_literature` | v2.7.0a2 verb; its actions are `record_literature`, `import_bibtex`, `enrich_doi`, `link_literature_to_zotero`, `process_paper`, `search_semantic_scholar` and `search_arxiv`. |
+| `rka_record_note` | v2.7.0a2 verb; its actions are `record_note` and `ingest_document`. |
+| `rka_review` | v2.7.0a2 verb; its targets are the review and maintenance operations above. |
+| `rka_session` | v2.7.0a2 verb; its actions are `list_projects`, `create_project`, `reset_session`, `session_digest` and `health`. |
+| `rka_set_project` | No-op since v2.6; pass `project_id` on every call. |
+
+No longer loadable by default:
+
+| Tool name | What changed |
+|---|---|
+| `rka_start_session` | Startup tool only when the MCP server is started with `RKA_SKILL_TOOLS=1`; not needed to read skills (`rka_list_skills`, `rka_read_skill`). |
+
+<!-- removed-tool-map:end -->
 
 ---
 
@@ -975,7 +1191,7 @@ or environment settings.
 
 | Problem | Cause | Fix |
 |---------|-------|-----|
-| MCP tool not visible in Claude | Claude caches the tool list on connect; or the legacy tool is `tier=deferred` | Restart Claude Desktop; or use `rka_load_tools(names=[…])` to register deferred legacy tools |
+| MCP tool not visible in Claude | Claude caches the tool list on connect; or you are looking for a pre-3.1 per-operation tool | Restart Claude Desktop. Only the five startup tools exist; call other operations through `rka_query` / `rka_execute` (`rka_describe("")` lists them) |
 | `provenance` operation returns error | Known bug: empty response parsing | Use `rka_query(args={"operation":"entity","project_id":"prj_…","id":…})` + manual link traversal as workaround |
 | Knowledge graph shows disconnected columns | Missing provenance links between entity types | Brain processes `rka_query(args={"operation":"pending_maintenance","project_id":"prj_…"})` items |
 | Research map has many "emerging" clusters | Clusters auto-generated by old LLM pipeline with only 1–2 claims | Brain reviews and merges thin clusters over time |

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
+from rka.models.claim import ClaimType
 from rka.models.freshness import ResolveStaleRequest
 
 from rka.services.researcher_tools import ResearcherToolsService
@@ -16,6 +17,7 @@ router = APIRouter()
 # ------------------------------------------------------------------
 # Request models
 # ------------------------------------------------------------------
+
 
 class SplitClusterSpec(BaseModel):
     label: str
@@ -38,7 +40,8 @@ class MergeClustersRequest(BaseModel):
 class PaperAnnotation(BaseModel):
     passage: str
     note: str | None = None
-    claim_type: str
+    # An unknown type used to reach the database CHECK and surface as a 500.
+    claim_type: ClaimType
     confidence: float = 0.5
     cluster_id: str | None = None
 
@@ -59,6 +62,7 @@ class AdvanceRQRequest(BaseModel):
 # ------------------------------------------------------------------
 # Routes
 # ------------------------------------------------------------------
+
 
 @router.get("/changelog")
 async def get_changelog(
@@ -98,9 +102,17 @@ async def merge_clusters(
     data: MergeClustersRequest,
     svc: ResearcherToolsService = Depends(get_scoped_researcher_tools_service),
 ):
-    return await svc.merge_clusters(
-        data.source_ids, data.target_label, data.target_synthesis, data.research_question_id,
-    )
+    # A rejected merge (duplicate ids, a cluster outside the project, sources
+    # under different research questions) is the caller's error, not a 500.
+    try:
+        return await svc.merge_clusters(
+            data.source_ids,
+            data.target_label,
+            data.target_synthesis,
+            data.research_question_id,
+        )
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc
 
 
 @router.post("/literature/process-paper")
@@ -125,7 +137,10 @@ async def advance_rq(
 ):
     try:
         return await svc.advance_rq(
-            data.rq_id, data.status, data.conclusion, data.evidence_cluster_ids,
+            data.rq_id,
+            data.status,
+            data.conclusion,
+            data.evidence_cluster_ids,
         )
     except ValueError as e:
         raise HTTPException(422, str(e))
@@ -134,6 +149,7 @@ async def advance_rq(
 # ------------------------------------------------------------------
 # Phase 2: Knowledge Freshness
 # ------------------------------------------------------------------
+
 
 class FlagStaleRequest(BaseModel):
     entity_id: str
@@ -168,8 +184,10 @@ async def check_freshness(
 
 
 @router.post("/freshness/resolve-stale")
-async def resolve_stale(data: ResolveStaleRequest,
-                        svc: ResearcherToolsService = Depends(get_scoped_researcher_tools_service)):
+async def resolve_stale(
+    data: ResolveStaleRequest,
+    svc: ResearcherToolsService = Depends(get_scoped_researcher_tools_service),
+):
     try:
         return await svc.resolve_stale(**data.model_dump())
     except ValueError as exc:
@@ -182,7 +200,9 @@ async def detect_contradictions(
     svc: ResearcherToolsService = Depends(get_scoped_researcher_tools_service),
 ):
     try:
-        return await svc.detect_contradictions(data.entity_id, data.similarity_threshold, data.max_results)
+        return await svc.detect_contradictions(
+            data.entity_id, data.similarity_threshold, data.max_results
+        )
     except ValueError as e:
         raise HTTPException(404, str(e))
 
@@ -190,6 +210,7 @@ async def detect_contradictions(
 # ------------------------------------------------------------------
 # Integrity Check
 # ------------------------------------------------------------------
+
 
 @router.get("/integrity")
 async def check_integrity(

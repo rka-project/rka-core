@@ -92,7 +92,9 @@ async def test_unembeddable_record_does_not_requeue_a_backfill_forever(db):
         await drain(worker)
 
     jobs = await db.fetchall("SELECT status FROM jobs WHERE job_type LIKE 'embedding_backfill%'")
-    assert [row["status"] for row in jobs] == ["completed"], "exactly one backfill, not one per check"
+    assert [row["status"] for row in jobs] == ["completed"], (
+        "exactly one backfill, not one per check"
+    )
     assert len(calls) == 2
     assert (await get_embedding_index_state(db)).status == "ready"
     report = await coverage(db)

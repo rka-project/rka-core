@@ -23,7 +23,11 @@ def synthetic_child(connection, options):
         if options.get("error"):
             connection.send_bytes(b'{"error":"synthetic"}')
         else:
-            connection.send_bytes(json.dumps({"vectors": [[len(text)] for batch in batches for text in batch]}).encode())
+            connection.send_bytes(
+                json.dumps(
+                    {"vectors": [[len(text)] for batch in batches for text in batch]}
+                ).encode()
+            )
 
 
 def test_child_reuse_and_model_switch_reap_old_child():
@@ -44,7 +48,9 @@ def test_child_reuse_and_model_switch_reap_old_child():
 def test_failure_kills_child_and_next_call_recovers(options):
     runtime = NativeEmbeddingProcess(target=synthetic_child)
     try:
-        with pytest.raises((EmbeddingCallTimeout, NativeEmbeddingFailed, EOFError, ConnectionError)):
+        with pytest.raises(
+            (EmbeddingCallTimeout, NativeEmbeddingFailed, EOFError, ConnectionError)
+        ):
             runtime.call(options, [["x"]], timeout=0.6, cancelled=threading.Event())
         assert runtime.process is None
         assert runtime.call({}, [["abc"]], timeout=5, cancelled=threading.Event()) == [[3]]
@@ -72,7 +78,12 @@ def test_deadline_terminates_child_even_while_request_pipe_is_blocked():
     started = time.monotonic()
     try:
         with pytest.raises(EmbeddingCallTimeout):
-            runtime.call({"hang_before_read": True}, [["x" * 2048] * 128], timeout=0.6, cancelled=threading.Event())
+            runtime.call(
+                {"hang_before_read": True},
+                [["x" * 2048] * 128],
+                timeout=0.6,
+                cancelled=threading.Event(),
+            )
         assert time.monotonic() - started < 4
         assert runtime.process is None
     finally:

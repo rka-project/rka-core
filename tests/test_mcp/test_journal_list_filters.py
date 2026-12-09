@@ -15,6 +15,7 @@ import pytest
 
 from rka.mcp import server
 from rka.mcp.verb_dispatch import dispatch_query
+from tests.test_mcp.shared_patch import patch_shared
 
 PROJECT = "prj_filters"
 
@@ -26,10 +27,12 @@ def _capture(monkeypatch) -> list[httpx.Request]:
         requests.append(request)
         return httpx.Response(200, json=[])
 
-    monkeypatch.setattr(
-        server, "_client",
+    patch_shared(
+        monkeypatch,
+        "_client",
         lambda project_id=None: httpx.AsyncClient(
-            transport=httpx.MockTransport(handler), base_url="http://testserver",
+            transport=httpx.MockTransport(handler),
+            base_url="http://testserver",
             headers={"X-RKA-Project": project_id} if project_id else {},
         ),
     )
@@ -55,7 +58,8 @@ async def test_legacy_tool_forwards_source_and_repeated_tags(monkeypatch):
 async def test_typed_journal_dispatch_forwards_filters(monkeypatch):
     requests = _capture(monkeypatch)
     await dispatch_query(
-        "journal", project_id=PROJECT,
+        "journal",
+        project_id=PROJECT,
         filters={"source": "executor", "tags": ["rwf-hypothesis-test"], "type": "note"},
     )
     request = _notes_request(requests)

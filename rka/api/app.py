@@ -80,6 +80,7 @@ async def lifespan(app: FastAPI):
     finally:
         # Includes failed startup and cancellation, before releasing DB leases.
         from rka.infra.runtime_lease import finish_before_cancellation
+
         async def cleanup():
             try:
                 for task in background_tasks:
@@ -88,6 +89,7 @@ async def lifespan(app: FastAPI):
                 await asyncio.gather(*background_tasks, return_exceptions=True)
             finally:
                 await db.close()
+
         await finish_before_cancellation(cleanup())
 
 
@@ -331,7 +333,9 @@ def create_app(config: RKAConfig | None = None) -> FastAPI:
 
     @app.exception_handler(FileAccessError)
     async def file_access_error(request: Request, exc: FileAccessError):
-        return JSONResponse(status_code=exc.status_code, content={"error": exc.code, "detail": str(exc)})
+        return JSONResponse(
+            status_code=exc.status_code, content={"error": exc.code, "detail": str(exc)}
+        )
 
     @app.exception_handler(UnsupportedHookHandlerError)
     async def unsupported_hook_handler(request: Request, exc: UnsupportedHookHandlerError):

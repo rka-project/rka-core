@@ -33,12 +33,14 @@ def _metadata_proposal(manuscript_id: str, revision: int, title: str):
         intent="Improve the working title.",
         reason="Make the framing easier to scan.",
         created_by="pi",
-        operations=[{
-            "operation": "manuscript_metadata_update",
-            "manuscript_id": manuscript_id,
-            "expected_revision": revision,
-            "title": title,
-        }],
+        operations=[
+            {
+                "operation": "manuscript_metadata_update",
+                "manuscript_id": manuscript_id,
+                "expected_revision": revision,
+                "title": title,
+            }
+        ],
     )
 
 
@@ -66,27 +68,31 @@ async def _seed_evidence_claim(db) -> str:
 
 def _spine(evidence_id: str) -> dict:
     return {
-        "claims": [{
-            "claim_id": "C1",
-            "claim_type": "empirical",
-            "status": "active",
-            "text": "Latency was lower in the evaluated testbed.",
-            "allowed_wording": "Latency was lower in the evaluated testbed.",
-            "prohibited_wording": ["Latency is always lower."],
-            "evidence_ids": [evidence_id],
-            "qualifier_ids": [],
-            "counterevidence_ids": [],
-            "unit_links": [{"unit_key": "R1", "relationship": "tests"}],
-        }],
-        "units": [{
-            "unit_id": "R1",
-            "kind": "result",
-            "location": "sections/results.tex#latency",
-            "artifact_ref": "artifacts/latency.csv",
-            "allowed_interpretation": "Latency was lower in the tested setting.",
-            "prohibited_interpretation": "Latency is lower in every setting.",
-            "evidence_ids": [evidence_id],
-        }],
+        "claims": [
+            {
+                "claim_id": "C1",
+                "claim_type": "empirical",
+                "status": "active",
+                "text": "Latency was lower in the evaluated testbed.",
+                "allowed_wording": "Latency was lower in the evaluated testbed.",
+                "prohibited_wording": ["Latency is always lower."],
+                "evidence_ids": [evidence_id],
+                "qualifier_ids": [],
+                "counterevidence_ids": [],
+                "unit_links": [{"unit_key": "R1", "relationship": "tests"}],
+            }
+        ],
+        "units": [
+            {
+                "unit_id": "R1",
+                "kind": "result",
+                "location": "sections/results.tex#latency",
+                "artifact_ref": "artifacts/latency.csv",
+                "allowed_interpretation": "Latency was lower in the tested setting.",
+                "prohibited_interpretation": "Latency is lower in every setting.",
+                "evidence_ids": [evidence_id],
+            }
+        ],
     }
 
 
@@ -96,13 +102,11 @@ async def test_human_proposal_does_not_mutate_until_explicit_apply(db_with_proje
     manuscript = await manuscripts.create(ManuscriptCreate(title="Before"), actor="pi")
     patches = SemanticPatchService(db_with_project, project_id="proj_default")
 
-    proposal = await patches.create_proposal(
-        _metadata_proposal(manuscript.id, 1, "  After  ")
-    )
+    proposal = await patches.create_proposal(_metadata_proposal(manuscript.id, 1, "  After  "))
     assert proposal["status"] == "proposed"
-    assert proposal["semantic_diff"][0]["changes"] == [{
-        "path": "/title", "change": "changed", "before": "Before", "after": "After"
-    }]
+    assert proposal["semantic_diff"][0]["changes"] == [
+        {"path": "/title", "change": "changed", "before": "Before", "after": "After"}
+    ]
     assert (await manuscripts.get(manuscript.id)).title == "Before"
 
     applied = await patches.apply_proposal(
@@ -172,21 +176,23 @@ async def test_planning_edit_uses_same_proposal_and_apply_contract(db_with_proje
             intent="Capture the seed insight.",
             reason="Preserve the first framing.",
             created_by="pi",
-            operations=[{
-                "operation": "planning_artifact_upsert",
-                "branch_id": branch_id,
-                "append": {
-                    "expected_branch_revision": 1,
-                    "expected_previous_version": 0,
-                    "local_key": "core-insight",
-                    "stage_type": "seed",
-                    "summary": "Timing can be a composable security primitive.",
-                    "payload": {"insight": "Timing can be a composable security primitive."},
-                    "origin": "user",
-                    "created_by": "brain",
-                    "reason": "Draft proposal only.",
-                },
-            }],
+            operations=[
+                {
+                    "operation": "planning_artifact_upsert",
+                    "branch_id": branch_id,
+                    "append": {
+                        "expected_branch_revision": 1,
+                        "expected_previous_version": 0,
+                        "local_key": "core-insight",
+                        "stage_type": "seed",
+                        "summary": "Timing can be a composable security primitive.",
+                        "payload": {"insight": "Timing can be a composable security primitive."},
+                        "origin": "user",
+                        "created_by": "brain",
+                        "reason": "Draft proposal only.",
+                    },
+                }
+            ],
         )
     )
     assert (await planning.get_branch(branch_id))["effective_artifacts"] == []
@@ -220,12 +226,14 @@ async def test_argument_spine_proposal_has_keyed_diff_and_explicit_apply(
             intent="Add the first bounded claim and result unit.",
             reason="Preview the evidence-backed spine before mutation.",
             created_by="pi",
-            operations=[{
-                "operation": "argument_spine_replace",
-                "manuscript_id": manuscript.id,
-                "expected_revision": 1,
-                "spine": _spine(evidence_id),
-            }],
+            operations=[
+                {
+                    "operation": "argument_spine_replace",
+                    "manuscript_id": manuscript.id,
+                    "expected_revision": 1,
+                    "spine": _spine(evidence_id),
+                }
+            ],
         )
     )
     paths = {item["path"] for item in proposal["semantic_diff"][0]["changes"]}
@@ -280,16 +288,20 @@ async def test_ai_manifest_and_lm_studio_output_share_proposal_schema(
     adapter = LMStudioProposalAdapter(patches, config)
 
     async def fake_request(**_kwargs):
-        return GeneratedProposalDraft.model_validate({
-            "intent": "Improve title.",
-            "reason": "Use the selected manuscript context.",
-            "operations": [{
-                "operation": "manuscript_metadata_update",
-                "manuscript_id": manuscript.id,
-                "expected_revision": 1,
-                "title": "Local suggestion",
-            }],
-        })
+        return GeneratedProposalDraft.model_validate(
+            {
+                "intent": "Improve title.",
+                "reason": "Use the selected manuscript context.",
+                "operations": [
+                    {
+                        "operation": "manuscript_metadata_update",
+                        "manuscript_id": manuscript.id,
+                        "expected_revision": 1,
+                        "title": "Local suggestion",
+                    }
+                ],
+            }
+        )
 
     monkeypatch.setattr(adapter, "_request_draft", fake_request)
     proposal = await adapter.generate(
@@ -332,12 +344,14 @@ async def test_host_agent_manifest_records_one_provider_call(db_with_project) ->
         intent="Improve title.",
         reason="Use the disclosed context.",
         created_by="brain",
-        operations=[{
-            "operation": "manuscript_metadata_update",
-            "manuscript_id": manuscript.id,
-            "expected_revision": 1,
-            "title": "Host suggestion",
-        }],
+        operations=[
+            {
+                "operation": "manuscript_metadata_update",
+                "manuscript_id": manuscript.id,
+                "expected_revision": 1,
+                "title": "Host suggestion",
+            }
+        ],
         provider="chatgpt",
         model="host-model",
         boundary="host_conversation",
@@ -378,12 +392,14 @@ async def test_ai_proposal_must_stay_within_manifest_targets_and_evidence(
                 intent="Edit an undisclosed manuscript.",
                 reason="This must fail closed.",
                 created_by="brain",
-                operations=[{
-                    "operation": "manuscript_metadata_update",
-                    "manuscript_id": undisclosed.id,
-                    "expected_revision": 1,
-                    "title": "Should not persist",
-                }],
+                operations=[
+                    {
+                        "operation": "manuscript_metadata_update",
+                        "manuscript_id": undisclosed.id,
+                        "expected_revision": 1,
+                        "title": "Should not persist",
+                    }
+                ],
                 provider="chatgpt",
                 model="host-model",
                 boundary="host_conversation",
@@ -399,12 +415,14 @@ async def test_ai_proposal_must_stay_within_manifest_targets_and_evidence(
                 intent="Use undisclosed evidence.",
                 reason="This must also fail closed.",
                 created_by="brain",
-                operations=[{
-                    "operation": "argument_spine_replace",
-                    "manuscript_id": disclosed.id,
-                    "expected_revision": 1,
-                    "spine": _spine(evidence_id),
-                }],
+                operations=[
+                    {
+                        "operation": "argument_spine_replace",
+                        "manuscript_id": disclosed.id,
+                        "expected_revision": 1,
+                        "spine": _spine(evidence_id),
+                    }
+                ],
                 provider="chatgpt",
                 model="host-model",
                 boundary="host_conversation",
@@ -424,12 +442,14 @@ async def test_ai_proposal_must_stay_within_manifest_targets_and_evidence(
                 intent="Use a stale generation context.",
                 reason="The current revision must not disguise stale disclosure.",
                 created_by="brain",
-                operations=[{
-                    "operation": "manuscript_metadata_update",
-                    "manuscript_id": disclosed.id,
-                    "expected_revision": 2,
-                    "title": "Generated from the old snapshot",
-                }],
+                operations=[
+                    {
+                        "operation": "manuscript_metadata_update",
+                        "manuscript_id": disclosed.id,
+                        "expected_revision": 2,
+                        "title": "Generated from the old snapshot",
+                    }
+                ],
                 provider="chatgpt",
                 model="host-model",
                 boundary="host_conversation",

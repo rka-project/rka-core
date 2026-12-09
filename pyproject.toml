@@ -1,11 +1,11 @@
 [project]
 name = "rka-core"
-version = "3.0.1"
+version = "3.1.0"
 description = "Local-first research knowledge core with provenance-aware storage, retrieval, REST, and MCP"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
-    "mcp>=1.30.0,<2",
+    "mcp>=2.3.0,<3",
     "fastapi>=0.135.1",
     "starlette>=1.3.1",
     "python-multipart>=0.0.31",
@@ -50,6 +50,7 @@ workspace = [
 dev = [
     "pytest>=8.0",
     "pytest-asyncio>=0.24",
+    "pytest-xdist>=3.6",
     "ruff>=0.8",
 ]
 
@@ -91,6 +92,24 @@ rka = [
 [tool.ruff]
 line-length = 100
 target-version = "py311"
+
+[tool.ruff.format]
+# This ruff also formats Python code blocks inside Markdown. The skill guides
+# under rka/skills and plugin/ are read by agents and mirrored byte for byte,
+# so they are left as written.
+exclude = ["*.md"]
+
+[tool.ruff.lint]
+# Named explicitly. Without a selection, the default set is whatever the
+# installed ruff ships, so the same command reported 62 findings on one
+# release and 1630 on a later one.
+select = ["E4", "E7", "E9", "F"]
+
+[tool.ruff.lint.per-file-ignores]
+# A test that imports a pytest fixture and takes it as a parameter is flagged
+# as redefining the import. That is how fixtures are shared between modules.
+"tests/**" = ["F811"]
+"plugin/tests/**" = ["F811"]
 
 # Security floors for packages already present in a selected profile. These
 # constraints do not install optional document/embedding packages into base Core.

@@ -15,6 +15,8 @@ from rka.api.app import create_app
 from rka.config import RKAConfig
 from rka.models.mission import MissionCreate
 from rka.services.missions import MissionService
+from tests.test_mcp.protocol_call import call_tool
+from tests.test_mcp.shared_patch import patch_shared
 
 
 @pytest_asyncio.fixture
@@ -115,44 +117,43 @@ def mock_backend(monkeypatch, *, assignment_status=500, update_status=200, timeo
             base_url="http://synthetic",
         )
 
-    monkeypatch.setattr(server, "_client", client)
-    monkeypatch.setattr(server, "_record_entity", lambda *args, **kwargs: None)
+    patch_shared(monkeypatch, "_client", client)
+    patch_shared(monkeypatch, "_record_entity", lambda *args, **kwargs: None)
     return server, requests
 
 
 async def rpc(server, operation, *, surface="typed", **kwargs):
-    tool_name = "rka_execute" if surface == "typed" else "rka_" + operation
-    was_registered = server._TOOL_REGISTRY[tool_name]["registered"]
-    if surface == "legacy":
-        # Other MCP suites may collect in default mode. Exercise the supported
-        # explicit legacy load instead of depending on collection order.
-        await server.rka_load_tools(names=[tool_name], ctx=server.mcp.get_context())
+    """Call ``operation`` the way a client does, or its handler directly.
+
+    ``surface="typed"`` sends a tools/call for ``rka_execute``.
+    ``surface="handler"`` calls the internal handler the typed dispatch
+    routes to (``rka_<operation>`` in ``_TOOL_REGISTRY``) with untyped
+    arguments, so handler-level validation stays covered. Since Core 3.1
+    (ADR 0019) handlers are not MCP tools; an exception is rendered as the
+    isError result the SDK server produces for a tool that raises.
+    """
     args = {"project_id": "proj_default", **kwargs}
-    request = types.CallToolRequest(
-        params=types.CallToolRequestParams(
-            name=tool_name,
-            arguments={"args": {"operation": operation, **args}} if surface == "typed" else args,
-        )
-    )
-    try:
-        response = await server.mcp._mcp_server.request_handlers[types.CallToolRequest](request)
-        return response.root
-    finally:
-        if not was_registered:
-            server.mcp._tool_manager.remove_tool(tool_name)
-            server._TOOL_REGISTRY[tool_name]["registered"] = False
-            getattr(server.mcp._mcp_server, "_tool_cache", {}).pop(tool_name, None)
+    if surface == "handler":
+        handler = server._TOOL_REGISTRY["rka_" + operation]["fn"]
+        try:
+            text = await handler(**args)
+        except Exception as exc:  # the SDK turns a tool exception into isError
+            return types.CallToolResult(
+                content=[types.TextContent(type="text", text=str(exc))], is_error=True
+            )
+        return types.CallToolResult(content=[types.TextContent(type="text", text=text)])
+    return await call_tool(server.mcp, "rka_execute", {"args": {"operation": operation, **args}})
 
 
 def error_payload(result):
-    assert result.isError, result
+    assert result.is_error, result
     text = "\n".join(block.text for block in result.content if isinstance(block, types.TextContent))
     # FastMCP may prefix a ToolError with the tool name.
     return json.loads(text[text.index("{") :])
 
 
 @pytest.mark.parametrize("status", [422, 500, 503])
-@pytest.mark.parametrize("surface", ["typed", "legacy"])
+@pytest.mark.parametrize("surface", ["typed", "handler"])
 async def test_assignment_failure_is_mcp_error_with_per_id_outcomes(monkeypatch, status, surface):
     server, _ = mock_backend(monkeypatch, assignment_status=status)
     result = await rpc(
@@ -208,7 +209,7 @@ async def test_successful_cluster_calls_keep_success_text(monkeypatch):
     assigned = await rpc(
         server, "assign_claims_to_cluster", cluster_id="ecl_target", claim_ids=["clm_ok"]
     )
-    assert not created.isError and not assigned.isError
+    assert not created.is_error and not assigned.is_error
     assert "Created cluster ecl_created" in created.content[0].text
     assert "Assigned 1/1 claims" in assigned.content[0].text
 

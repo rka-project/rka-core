@@ -13,7 +13,9 @@ import pytest
 PLUGIN = Path(__file__).resolve().parents[1]
 BRIDGE = PLUGIN / "bin" / "rka-mcp-bridge.py"
 
-posix_only = pytest.mark.skipif(sys.platform == "win32", reason="stub binaries are POSIX shell scripts")
+posix_only = pytest.mark.skipif(
+    sys.platform == "win32", reason="stub binaries are POSIX shell scripts"
+)
 
 
 def _load_bridge():
@@ -74,7 +76,10 @@ class TestBinaryResolution:
 
         assert result.returncode == 0, result.stderr
         assert result.stdout.strip() == "STUB=uv-tool"
-        assert f"NOTICE: using {uv_tool} (uv-tool); not tried: {broken} (VIRTUAL_ENV)." in result.stderr
+        assert (
+            f"NOTICE: using {uv_tool} (uv-tool); not tried: {broken} (VIRTUAL_ENV)."
+            in result.stderr
+        )
         assert "[Errno 2]" not in result.stderr
 
     def test_healthy_venv_rka_does_not_outrank_the_uv_tool_binary(self, tmp_path: Path):
@@ -87,7 +92,10 @@ class TestBinaryResolution:
 
         assert result.returncode == 0, result.stderr
         assert result.stdout.strip() == "STUB=uv-tool"
-        assert f"NOTICE: using {uv_tool} (uv-tool); not tried: {venv_rka} (VIRTUAL_ENV)." in result.stderr
+        assert (
+            f"NOTICE: using {uv_tool} (uv-tool); not tried: {venv_rka} (VIRTUAL_ENV)."
+            in result.stderr
+        )
 
     def test_integration_json_binary_path_still_wins(self, tmp_path: Path):
         home = tmp_path / "home"
@@ -138,7 +146,10 @@ class TestBinaryResolution:
 
         assert result.returncode == 0, result.stderr
         assert result.stdout.strip() == "STUB=path"
-        assert f"NOTICE: skipped rka candidate {failing} (uv-tool): --version exited 3" in result.stderr
+        assert (
+            f"NOTICE: skipped rka candidate {failing} (uv-tool): --version exited 3"
+            in result.stderr
+        )
         assert f"NOTICE: using {fallback} (PATH)." in result.stderr
 
     def test_no_usable_candidate_fails_and_names_every_rejection(self, tmp_path: Path):
@@ -158,7 +169,9 @@ class TestBinaryResolution:
 
 
 @posix_only
-def test_version_probe_gives_up_on_a_hanging_binary(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+def test_version_probe_gives_up_on_a_hanging_binary(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+):
     bridge = _load_bridge()
     hanging = tmp_path / "rka"
     hanging.write_text("#!/bin/sh\nsleep 5\n")
@@ -173,7 +186,9 @@ def test_version_probe_gives_up_on_a_hanging_binary(tmp_path: Path, monkeypatch:
 def test_manifest_flags_keep_uv_from_adopting_the_working_directory_venv(tmp_path: Path):
     project = tmp_path / "project"
     project.mkdir()
-    subprocess.run(["uv", "venv", "-q", "--python", sys.executable, str(project / ".venv")], check=True)
+    subprocess.run(
+        ["uv", "venv", "-q", "--python", sys.executable, str(project / ".venv")], check=True
+    )
     stale = _stub(project / ".venv" / "bin" / "rka", "venv", shebang="#!/nonexistent/python3")
     manifest = json.loads((PLUGIN / ".mcp.json").read_text())["mcpServers"]["rka"]
     flags = [arg for arg in manifest["args"] if arg.startswith("--")]
@@ -181,11 +196,17 @@ def test_manifest_flags_keep_uv_from_adopting_the_working_directory_venv(tmp_pat
 
     plain = subprocess.run(
         ["uv", "run", "--no-project", "python", "-c", probe],
-        cwd=project, capture_output=True, text=True, check=True,
+        cwd=project,
+        capture_output=True,
+        text=True,
+        check=True,
     )
     with_manifest_flags = subprocess.run(
         [manifest["command"], "run", *flags, "python", "-c", probe],
-        cwd=project, capture_output=True, text=True, check=True,
+        cwd=project,
+        capture_output=True,
+        text=True,
+        check=True,
     )
 
     assert Path(plain.stdout.strip()).resolve() == stale.resolve()

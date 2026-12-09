@@ -17,29 +17,27 @@ from typing import get_args
 import pytest
 
 import rka.mcp.server as server
+from tests.test_mcp.tool_errors import tool_error_body, tool_error_body_sync  # noqa: F401
+from tests.test_mcp.shared_patch import patch_shared
 
 _SURFACE_SNIPPET = (
-    "import json, rka.mcp.server as s;"
-    "vis = sorted(t.name for t in s.mcp._tool_manager.list_tools());"
-    "tiers = {n: e['tier'] for n, e in s._TOOL_REGISTRY.items()"
+    "import asyncio, json, rka.mcp.server as s;"
+    "vis = sorted(t.name for t in asyncio.run(s.mcp.list_tools()));"
+    "startup = {n: e['startup'] for n, e in s._TOOL_REGISTRY.items()"
     " if e['category'] == 'skills'};"
     "adv = 'rka_start_session' in s.RKA_INSTRUCTIONS;"
-    "print(json.dumps({'visible': vis, 'tiers': tiers, 'advertised': adv}))"
+    "print(json.dumps({'visible': vis, 'startup': startup, 'advertised': adv}))"
 )
 
 _SKILL_TOOLS = ("rka_list_skills", "rka_read_skill", "rka_start_session")
 _SKILL_READS = {"rka_list_skills", "rka_read_skill"}
-_DISPATCH_SURFACE = {"rka_query", "rka_execute", "rka_describe", "rka_load_tools", "rka_help"}
+_DISPATCH_SURFACE = {"rka_query", "rka_execute", "rka_describe"}
 
 
 def _surface(**flags: str) -> dict:
     """Import rka.mcp.server in a fresh interpreter with the given env flags
-    and report the visible tool surface + skills-category tiers."""
-    env = {
-        k: v
-        for k, v in os.environ.items()
-        if k not in ("RKA_LEGACY_TOOLS", "RKA_SKILL_TOOLS")
-    }
+    and report the visible tool surface + which skills tools are startup tools."""
+    env = {k: v for k, v in os.environ.items() if k not in ("RKA_LEGACY_TOOLS", "RKA_SKILL_TOOLS")}
     env.update(flags)
     out = subprocess.run(
         [sys.executable, "-c", _SURFACE_SNIPPET],
@@ -53,12 +51,12 @@ def _surface(**flags: str) -> dict:
 
 @pytest.mark.parametrize("flag", [None, "0", "false"])
 def test_package_skill_reads_are_visible_at_startup(flag: str | None) -> None:
-    """Only two package-only reads are added; the session helper stays deferred."""
+    """Only two package-only reads are added; the session helper stays internal."""
     result = _surface(**({} if flag is None else {"RKA_SKILL_TOOLS": flag}))
     assert set(result["visible"]) == _DISPATCH_SURFACE | _SKILL_READS
     for name in _SKILL_READS:
-        assert result["tiers"][name] == "always_on"
-    assert result["tiers"]["rka_start_session"] == "deferred"
+        assert result["startup"][name] is True
+    assert result["startup"]["rka_start_session"] is False
     assert result["advertised"] is False
 
 
@@ -67,20 +65,22 @@ def test_skill_adapter_tools_always_on_with_skill_flag() -> None:
     result = _surface(RKA_SKILL_TOOLS="1")
     visible = set(result["visible"])
     for name in _SKILL_TOOLS:
-        assert result["tiers"][name] == "always_on"
+        assert result["startup"][name] is True
         assert name in visible
-    # Dispatch surface intact alongside the skill adapters: 5 + 3 = 8.
+    # Dispatch surface intact alongside the skill adapters: 3 + 3 = 6.
     assert _DISPATCH_SURFACE <= visible
-    assert len(visible) == 8
+    assert len(visible) == 6
     # Server instructions tell ChatGPT to call rka_start_session first.
     assert result["advertised"] is True
 
 
-@pytest.mark.parametrize("flag, count", [("0", 24), ("1", 25)])
-def test_legacy_mode_preserves_skill_helper_opt_in(flag: str, count: int) -> None:
+@pytest.mark.parametrize("flag, count", [("0", 5), ("1", 6)])
+def test_removed_legacy_flag_has_no_effect(flag: str, count: int) -> None:
+    """RKA_LEGACY_TOOLS was removed in Core 3.1 (ADR 0019). Setting it must not
+    widen the surface; only RKA_SKILL_TOOLS still adds rka_start_session."""
     result = _surface(RKA_LEGACY_TOOLS="1", RKA_SKILL_TOOLS=flag)
     assert len(result["visible"]) == count
-    assert _SKILL_READS <= set(result["visible"])
+    assert _DISPATCH_SURFACE | _SKILL_READS <= set(result["visible"])
     assert ("rka_start_session" in result["visible"]) == (flag == "1")
 
 
@@ -104,7 +104,7 @@ async def test_read_skill_returns_markdown_for_pi_role() -> None:
 
 
 async def test_read_skill_rejects_path_traversal() -> None:
-    payload = json.loads(await server.rka_read_skill("brain", "../pi/SKILL.md"))
+    payload = await tool_error_body(server.rka_read_skill("brain", "../pi/SKILL.md"))
     assert payload["error"] == "skill_file_unavailable"
 
 
@@ -112,10 +112,10 @@ async def test_startup_reads_have_readonly_annotations() -> None:
     descriptors = {t.name: t for t in await server.mcp.list_tools()}
     for name in _SKILL_READS:
         t = descriptors[name]
-        assert t.annotations.readOnlyHint is True
-        assert t.annotations.destructiveHint is False
-        assert t.annotations.idempotentHint is True
-        assert t.annotations.openWorldHint is False
+        assert t.annotations.read_only_hint is True
+        assert t.annotations.destructive_hint is False
+        assert t.annotations.idempotent_hint is True
+        assert t.annotations.open_world_hint is False
         assert t.meta["anthropic/alwaysLoad"] is True
 
 
@@ -123,7 +123,7 @@ async def test_package_reads_never_contact_api_or_fire_project_hooks(monkeypatch
     def no_client(*args, **kwargs):
         pytest.fail("packaged skill read attempted an API call")
 
-    monkeypatch.setattr(server, "_client", no_client)
+    patch_shared(monkeypatch, "_client", no_client)
     before = set(server._session.session_start_fired_for)
     assert json.loads(await server.rka_list_skills())["skills"]
     for role in ("brain", "executor", "pi", "mcp-credentials"):
@@ -136,7 +136,7 @@ async def test_package_reads_never_contact_api_or_fire_project_hooks(monkeypatch
 
 @pytest.mark.parametrize("reference", ["/etc/passwd", "../pi/SKILL.md", "._SKILL.md"])
 async def test_startup_read_rejects_unsafe_references(reference: str) -> None:
-    result = json.loads(await server.rka_read_skill("brain", reference))
+    result = await tool_error_body(server.rka_read_skill("brain", reference))
     assert result["error"] == "skill_file_unavailable"
 
 
@@ -149,10 +149,10 @@ async def test_startup_read_rejects_symlink_escape(tmp_path, monkeypatch) -> Non
         (root / "brain" / "outside.md").symlink_to(outside)
     except OSError:
         pytest.skip("symlink creation unavailable")
-    monkeypatch.setattr(server, "_SKILLS_DIR", root)
-    result = await server.rka_read_skill("brain", "outside.md")
-    assert json.loads(result)["error"] == "skill_file_unavailable"
-    assert "must not be returned" not in result
+    patch_shared(monkeypatch, "_SKILLS_DIR", root)
+    result = await tool_error_body(server.rka_read_skill("brain", "outside.md"))
+    assert result["error"] == "skill_file_unavailable"
+    assert "must not be returned" not in json.dumps(result)
 
 
 async def test_start_session_includes_checklist() -> None:
@@ -160,3 +160,37 @@ async def test_start_session_includes_checklist() -> None:
     assert "# PI Skill" in text
     assert "# ChatGPT Connector Session Checklist" in text
     assert '"project_id": "prj_test"' in text
+
+
+@pytest.mark.parametrize("value", ["1", "0"])
+def test_removed_legacy_flag_warns_on_stderr_only(value: str) -> None:
+    """A deployment that still sets RKA_LEGACY_TOOLS is told it does nothing.
+
+    The warning goes to stderr: stdout is the MCP stdio channel, and any
+    byte written there at import would corrupt the protocol stream.
+    """
+    env = {k: v for k, v in os.environ.items() if k not in ("RKA_LEGACY_TOOLS", "RKA_SKILL_TOOLS")}
+    env["RKA_LEGACY_TOOLS"] = value
+    out = subprocess.run(
+        [sys.executable, "-c", "import rka.mcp.server"],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert out.stdout == ""
+    assert out.stderr.count("RKA_LEGACY_TOOLS is set but has no effect") == 1
+    assert "ADR 0019" in out.stderr
+
+
+def test_no_legacy_warning_when_the_flag_is_unset() -> None:
+    env = {k: v for k, v in os.environ.items() if k != "RKA_LEGACY_TOOLS"}
+    out = subprocess.run(
+        [sys.executable, "-c", "import rka.mcp.server"],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=True,
+    )
+    assert out.stdout == ""
+    assert "RKA_LEGACY_TOOLS" not in out.stderr

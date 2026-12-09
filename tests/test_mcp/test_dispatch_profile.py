@@ -6,7 +6,6 @@ import json
 from typing import get_args
 
 import pytest
-from mcp import types
 from pydantic import TypeAdapter, ValidationError
 
 import rka.mcp.server as server
@@ -14,10 +13,15 @@ from rka.contracts import CORE
 from rka.mcp.dispatch_profile import active_union, compat_operations_enabled, hidden_operations
 from rka.mcp.operation_args import ExecuteArgsUnion, QueryArgsUnion
 from rka.mcp.operations_schema import OPERATIONS_SCHEMA, operation_contract_disposition
+from tests.test_mcp.protocol_call import call_tool
 
-# Compact JSON bytes of tools/list for the seven startup tools. Raise the
+# Compact JSON bytes of tools/list for the startup tools (five since 3.1). Raise the
 # ceiling only with a measured reason; every byte here is paid at the start of
 # every session.
+#
+# The figures depend on the interpreter: Python 3.13 strips common docstring
+# indentation at compile time, 3.11 and 3.12 do not. The last entry is a 3.13
+# measurement; the same tree measures 154,978 on 3.11.
 #
 #   239,060  before the default profile hid non-Core operations (#178)
 #   144,789  after it
@@ -25,6 +29,10 @@ from rka.mcp.operations_schema import OPERATIONS_SCHEMA, operation_contract_disp
 #   152,600  + record_execution_audit / execution_audits (#220)
 #   153,396  + portfolio_overview (#221)
 #   154,893  + claim_verification_pack (#222)
+#   154,747  measured on the seven startup tools before #182
+#   151,976  - rka_load_tools and rka_help (#182, ADR 0019)
+#   154,533  + search_semantic_scholar / search_arxiv (ADR 0019 correction)
+#   154,486  record_literature points search callers to the new operations
 #
 # 160,000 is the ceiling. A change that needs more should remove something
 # first.
@@ -37,9 +45,7 @@ pytestmark = pytest.mark.skipif(
     reason="RKA_COMPAT_OPERATIONS=1 is set; the default dispatch profile is not active",
 )
 
-NON_CORE = sorted(
-    op for op in OPERATIONS_SCHEMA if operation_contract_disposition(op) != CORE
-)
+NON_CORE = sorted(op for op in OPERATIONS_SCHEMA if operation_contract_disposition(op) != CORE)
 
 
 def compact(value) -> int:
@@ -49,8 +55,11 @@ def compact(value) -> int:
 async def startup_tools() -> dict[str, dict]:
     listed = await server.mcp.list_tools()
     startup = {
-        "rka_query", "rka_execute", "rka_describe", "rka_load_tools",
-        "rka_help", "rka_list_skills", "rka_read_skill",
+        "rka_query",
+        "rka_execute",
+        "rka_describe",
+        "rka_list_skills",
+        "rka_read_skill",
     }
     return {
         tool.name: tool.model_dump(mode="json", by_alias=True, exclude_none=True)
@@ -69,7 +78,7 @@ def advertised(tool: dict) -> set[str]:
 
 async def test_startup_schema_stays_within_budget():
     tools = await startup_tools()
-    assert len(tools) == 7
+    assert len(tools) == 5
     assert compact(list(tools.values())) <= STARTUP_SCHEMA_BUDGET_BYTES
 
 
@@ -77,7 +86,8 @@ async def test_default_profile_advertises_exactly_the_core_operations():
     tools = await startup_tools()
     for name in ("rka_query", "rka_execute"):
         expected = {
-            op for op, entry in OPERATIONS_SCHEMA.items()
+            op
+            for op, entry in OPERATIONS_SCHEMA.items()
             if entry["tool"] == name and operation_contract_disposition(op) == CORE
         }
         # Nested patch-operation models also carry an ``operation`` const.
@@ -109,16 +119,19 @@ def test_hidden_operation_is_rejected_with_the_way_back(operation):
 
 
 async def test_hidden_operation_call_is_a_short_tool_error():
-    request = types.CallToolRequest(
-        params=types.CallToolRequestParams(
-            name="rka_execute",
-            arguments={"args": {"operation": "create_manuscript", "project_id": "prj_x",
-                                "title": "synthetic"}},
-        )
+    result = await call_tool(
+        server.mcp,
+        "rka_execute",
+        {
+            "args": {
+                "operation": "create_manuscript",
+                "project_id": "prj_x",
+                "title": "synthetic",
+            }
+        },
     )
-    result = (await server.mcp._mcp_server.request_handlers[types.CallToolRequest](request)).root
     text = "\n".join(block.text for block in result.content)
-    assert result.isError
+    assert result.is_error
     assert "frozen Writer compatibility operation" in text
     assert "RKA_COMPAT_OPERATIONS=1" in text
     assert len(text) < 700
@@ -127,14 +140,24 @@ async def test_hidden_operation_call_is_a_short_tool_error():
 async def test_core_operation_still_validates_in_the_default_profile():
     adapter = TypeAdapter(active_union(ExecuteArgsUnion, compat=False))
     parsed = adapter.validate_python(
-        {"operation": "resolve_contradiction", "project_id": "prj_x",
-         "cluster_id": "ecl_x", "resolution": "synthetic"}
+        {
+            "operation": "resolve_contradiction",
+            "project_id": "prj_x",
+            "cluster_id": "ecl_x",
+            "resolution": "synthetic",
+        }
     )
     assert parsed.operation == "resolve_contradiction"
     with pytest.raises(ValidationError):
-        adapter.validate_python({"operation": "review_cluster", "project_id": "prj_x",
-                                 "cluster_id": "ecl_x", "confidence": "confirmed",
-                                 "synthesis": "synthetic"})
+        adapter.validate_python(
+            {
+                "operation": "review_cluster",
+                "project_id": "prj_x",
+                "cluster_id": "ecl_x",
+                "confidence": "confirmed",
+                "synthesis": "synthetic",
+            }
+        )
 
 
 async def test_generated_titles_are_not_advertised_but_title_properties_are():
@@ -163,32 +186,6 @@ def test_describe_tells_a_caller_why_an_operation_is_not_callable():
     payload = json.loads(asyncio.run(dispatch_describe("create_manuscript")))
     assert "RKA_COMPAT_OPERATIONS=1" in payload["default_profile"]
     assert "default_profile" not in json.loads(asyncio.run(dispatch_describe("record_note")))
-
-
-async def test_tools_loaded_on_demand_are_compacted_too():
-    name = "rka_get_status"
-    was_registered = server._TOOL_REGISTRY[name]["registered"]
-    await server.rka_load_tools(names=[name], ctx=server.mcp.get_context())
-    try:
-        schema = server.mcp._tool_manager.get_tool(name).parameters
-        assert "title" not in json.dumps(schema) or all(
-            not isinstance(value, str) for value in _title_values(schema)
-        )
-    finally:
-        if not was_registered:
-            server.mcp._tool_manager.remove_tool(name)
-            server._TOOL_REGISTRY[name]["registered"] = False
-
-
-def _title_values(node):
-    if isinstance(node, dict):
-        for key, value in node.items():
-            if key == "title":
-                yield value
-            yield from _title_values(value)
-    elif isinstance(node, list):
-        for item in node:
-            yield from _title_values(item)
 
 
 @pytest.mark.parametrize("prompt", ["brain_orientation", "executor_orientation"])

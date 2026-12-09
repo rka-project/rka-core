@@ -16,10 +16,9 @@ Procedural reference for the Executor skill. Loaded on demand when `SKILL.md` po
 > | `rka_ingest_document(...)` | `rka_execute(args={"operation": "ingest_document", "project_id": <pinned>, ...})` |
 > | `rka_link_literature_to_zotero(lit_id=...)` | `rka_execute(args={"operation": "link_literature_to_zotero", "project_id": <pinned>, "lit_id": "..."})` |
 >
-> `RKA_LEGACY_TOOLS=1` is retained only for historical callers. Legacy names
-> remain deferred and may be loaded explicitly with `rka_load_tools`, but the
-> typed dispatch shape is the supported surface. Index of operations:
-> `rka_describe(operation="")`.
+> Legacy names are shorthand only; since Core 3.1 they are not callable
+> tools. The typed dispatch shape is the supported surface. Index of
+> operations: `rka_describe(operation="")`.
 
 ---
 
@@ -57,12 +56,12 @@ Worked example: `examples.md` § "Backbrief — Bug B URL fix".
 
 ## Report Submission — Full Section Structure
 
-Use `rka_submit_report` with structured sections:
+Use `rka_execute(args={"operation": "submit_report", ...})` with structured sections:
 
 - **`summary`** — full narrative of what was done, methodology, results. This is the main report body.
-- **`findings`** — key findings. Dispatch shape (`rka_execute` operation=`submit_report`): a list of strings, one item per finding. Legacy `rka_submit_report` (`RKA_LEGACY_TOOLS=1` only): a single newline-separated string — the tool splits it one per line.
-- **`anomalies`** — unexpected observations or issues. Same shape as `findings` (dispatch: list of strings; legacy: newline-separated string).
-- **`questions`** — open questions for the Brain or PI. Same shape as `findings` (dispatch: list of strings; legacy: newline-separated string).
+- **`findings`** — key findings: a list of strings, one item per finding.
+- **`anomalies`** — unexpected observations or issues. Same shape as `findings` (a list of strings).
+- **`questions`** — open questions for the Brain or PI. Same shape as `findings` (a list of strings).
 - **`codebase_state`** — state of the codebase after the mission.
 - **`recommended_next`** — suggested next steps as a single string.
 
@@ -167,7 +166,7 @@ Find the Confirmation Brief via `rka_search(query="confirmation-brief", filters=
 
 ## Evidence-led research workflow (RWF v0)
 
-Templates and shared conventions: `../brain/templates/README.md` and the three template files beside it. Over MCP without a file system: `rka_load_tools(["rka_read_skill"])`, then `rka_read_skill("brain", "templates/stop-pivot-note.md")`. The Brain-side sequence (Gap Note, contract, decisions) is `../brain/workflows.md` § "Evidence-led research workflow (RWF v0)". This section is what the Executor does.
+Templates and shared conventions: `../brain/templates/README.md` and the three template files beside it. Over MCP without a file system: `rka_read_skill("brain", "templates/stop-pivot-note.md")`, which is a startup tool and needs no loading step. The Brain-side sequence (Gap Note, contract, decisions) is `../brain/workflows.md` § "Evidence-led research workflow (RWF v0)". This section is what the Executor does.
 
 ### Recovering negative history at pickup
 
@@ -187,7 +186,7 @@ rka_query(args={"operation": "decision_tree", "project_id": P,
 - `mission_guard` returns retracted or superseded journal entries and unresolved claim contradictions that overlap the mission text. It does not return abandoned or revisited decisions, and its token overlap misses differently worded notes.
 - The journal `search` finds Stop / Pivot Notes by their tags (`rwf-stop-pivot` is matched segment by segment) and by header text. Read each hit in full with `entity`; the listing truncates content.
 - From the decision search and the tree, read every node whose `status` is `abandoned`, `revisit` or `superseded` near the topic with `entity`. For `superseded`, follow `superseded_by` until an `active`, `abandoned`, `merged` or `revisit` decision, with a visited-id guard. A `superseded` decision with no replacement is a gap to report, not a reason to pick the newest decision.
-- `journal` with `filters.tags` does not filter through Core 3.0.1 (rka-project/rka-core#170 tracks the fix); it returns the unfiltered listing. Use `search` as above, which works on every version.
+- `journal` with `filters.tags` returns only entries that carry every listed tag, matched exactly (for example `["rwf-stop-pivot"]`). Before Core 3.1.0 the filter was ignored and the unfiltered listing came back; against an older backend use `search` as above.
 
 Put what you found in the Backbrief: which stopped directions overlap the mission, their `stop_reason`, and whether the reopen condition now holds. If the mission would repeat a `counterevidence` stop inside its scope conditions, raise a `decision` checkpoint before starting.
 

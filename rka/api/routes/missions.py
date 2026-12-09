@@ -4,7 +4,13 @@ from __future__ import annotations
 
 from fastapi import APIRouter, Depends, HTTPException, Query
 
-from rka.models.mission import Mission, MissionCreate, MissionUpdate, MissionReport, MissionReportCreate
+from rka.models.mission import (
+    Mission,
+    MissionCreate,
+    MissionUpdate,
+    MissionReport,
+    MissionReportCreate,
+)
 from rka.services.missions import (
     MissionReferenceError,
     MissionReportUnreadableError,

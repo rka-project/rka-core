@@ -10,7 +10,7 @@ invariant forbids the orchestrator from importing from ``rka``.
 Each name here is a **plain** ``typing.Literal[...]`` alias — NOT
 ``Annotated``. Wrappers like
 ``Annotated[ConfidenceLit, Field(description="...")]`` live at the call
-site (in ``server.py`` verbs) per FastMCP norms; the description belongs
+site (``rka/mcp/core.py``, used by the handlers) per FastMCP norms; the description belongs
 with the parameter, not with the type.
 
 Source of truth (reconcile drift against these files):
@@ -46,15 +46,11 @@ JournalCaptureModeLit = JournalCaptureMode
 
 
 # Safe external-source registration and explicit interpretation admission.
-RegisteredSourceKindLit = Literal[
-    "file", "pasted_text", "url", "repository", "zotero"
-]
+RegisteredSourceKindLit = Literal["file", "pasted_text", "url", "repository", "zotero"]
 RegisteredSourceOwnershipLit = Literal[
     "researcher", "institution", "third_party", "public_domain", "unknown"
 ]
-RegisteredSourceActorLit = Literal[
-    "pi", "brain", "executor", "web_ui", "llm", "import", "system"
-]
+RegisteredSourceActorLit = Literal["pi", "brain", "executor", "web_ui", "llm", "import", "system"]
 SourceAdmissionTargetLit = Literal["journal", "claim", "decision"]
 SourceAdmissionActorLit = Literal["pi", "brain", "executor", "web_ui"]
 
@@ -159,6 +155,13 @@ LitStatusLit = Literal[
     "read",
     "cited",
     "excluded",
+]
+
+# arXiv API ``sortBy`` values accepted by ``search_arxiv``.
+ArxivSortLit = Literal[
+    "relevance",
+    "lastUpdatedDate",
+    "submittedDate",
 ]
 
 
@@ -293,9 +296,7 @@ ClaimConditionOperatorLit = Literal[
 ]
 
 # Interpretation Staging (rka/models/interpretation.py).
-InterpretationSourceLit = Literal[
-    "journal", "literature", "artifact", "experiment_observation"
-]
+InterpretationSourceLit = Literal["journal", "literature", "artifact", "experiment_observation"]
 InterpretationLocatorLit = Literal[
     "text_offset",
     "page",
@@ -348,9 +349,7 @@ InterpretationTriageActionLit = Literal[
 ExperimentActorLit = Literal["pi", "brain", "executor", "web_ui", "llm", "import"]
 ExperimentStatusLit = Literal["planned", "active", "completed", "abandoned"]
 WorkingTreeStateLit = Literal["clean", "dirty", "unknown"]
-ExperimentRunStatusLit = Literal[
-    "queued", "running", "succeeded", "failed", "cancelled"
-]
+ExperimentRunStatusLit = Literal["queued", "running", "succeeded", "failed", "cancelled"]
 ExperimentRunActionLit = Literal["start", "succeed", "fail", "cancel"]
 ExperimentRunKindLit = Literal["local", "docker", "cluster", "manual", "import"]
 ExperimentObservationKindLit = Literal[
@@ -459,7 +458,9 @@ RecordedByLit = Literal["pi", "brain", "executor", "system"]
 # ``rka/services/researcher_tools.py::flag_stale``. Stored on
 # ``claims.staleness`` / ``evidence_clusters.staleness`` columns.
 StalenessLit = Literal["yellow", "red"]
-StalenessVerdictLit = Literal["current", "historical", "retired", "superseded", "retracted", "dismissed"]
+StalenessVerdictLit = Literal[
+    "current", "historical", "retired", "superseded", "retracted", "dismissed"
+]
 
 
 # ---------------------------------------------------------------------------

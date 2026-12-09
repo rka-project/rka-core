@@ -11,9 +11,7 @@ DOCKERFILE = ROOT / "Dockerfile"
 class ContainerReleaseTests(TestCase):
     def test_dockerfile_pins_inputs_and_installs_the_reviewed_lock(self) -> None:
         dockerfile = DOCKERFILE.read_text(encoding="utf-8")
-        from_lines = [
-            line for line in dockerfile.splitlines() if line.startswith("FROM ")
-        ]
+        from_lines = [line for line in dockerfile.splitlines() if line.startswith("FROM ")]
 
         self.assertGreaterEqual(len(from_lines), 4)
         for line in from_lines:
@@ -21,7 +19,7 @@ class ContainerReleaseTests(TestCase):
             self.assertRegex(image, r"^[^@]+@sha256:[0-9a-f]{64}$")
 
         self.assertIn("ARG SQLITE_VEC_SHA256=", dockerfile)
-        self.assertIn('sha256sum -c -', dockerfile)
+        self.assertIn("sha256sum -c -", dockerfile)
         self.assertIn("COPY pyproject.toml uv.lock ./", dockerfile)
         self.assertIn("uv sync --locked --no-dev --no-editable", dockerfile)
         self.assertNotIn('pip install --no-cache-dir ".[', dockerfile)

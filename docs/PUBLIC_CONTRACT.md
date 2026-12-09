@@ -9,19 +9,22 @@ a workflow. The reviewable baselines are checked into
 ## Stable, preview, and compatibility surfaces
 
 The initial `rka-rest/v1` baseline contains 133 stable Core operations. The
-initial `rka-mcp/v1` baseline contains 81 stable typed operations behind the
-five default transport tools (`rka_query`, `rka_execute`, `rka_describe`,
-`rka_load_tools`, and the compatibility alias `rka_help`).
+initial `rka-mcp/v1` baseline contained 81 stable typed operations behind five
+transport tools: `rka_query`, `rka_execute`, `rka_describe`, `rka_load_tools`
+and `rka_help`. Those five were the released startup surface through Core
+3.0.1. After 3.0.1, `main` added the package-only skill reads to it (seven
+tools); that state was never released, because Core 3.1 then removed
+`rka_load_tools` and `rka_help`.
 
-This snapshot describes the default stdio profile. Optional connector-only
-skill adapter tools (`rka_list_skills`, `rka_read_skill`, and
-`rka_start_session`) are disabled while the snapshot is generated and remain
-outside `rka-mcp/v1`. The two compatibility transport entrypoints
-`rka_load_tools` and `rka_help` are frozen here as transport schemas; they are
-not additional typed research operations.
+Since Core 3.1 the snapshot describes a default stdio profile with five
+transport tools: the three dispatch tools plus the package-only skill reads
+`rka_list_skills` and `rka_read_skill`. The optional `rka_start_session`
+helper is disabled while the snapshot is generated and remains outside
+`rka-mcp/v1`. Before Core 3.1 the snapshot also froze the transport schemas of
+`rka_load_tools` and `rka_help`; see [Removed in 3.1](#removed-in-31).
 
 Product ownership and usage readiness are different dimensions. The current
-runtime also exposes 33 REST and 26 MCP Core-owned preview operations. They are
+runtime also exposes 33 REST and 28 MCP Core-owned preview operations. They are
 listed in each snapshot so their boundary cannot drift silently, but they do
 not receive the v1 stability promise. Frozen Writer operations, shelved
 Agentic operations, and Core-legacy summary/session operations are likewise
@@ -33,9 +36,8 @@ operations. Frozen Writer, shelved Agentic and Core-legacy operations stay in
 the inventory but are not exposed unless the MCP server is started with
 `RKA_COMPAT_OPERATIONS=1`, which restores the full unions. Calling one in the
 default profile returns a tool error naming that switch. The profile governs
-what the two dispatch tools advertise and accept, not access as such: the
-deferred legacy per-operation tools remain loadable with `rka_load_tools`, and
-REST is unchanged. This does not change
+what the two dispatch tools advertise and accept; it is the only MCP path to
+those operations. REST is unchanged. This does not change
 any stable Core operation. Generated JSON Schema `title` annotations are
 omitted from tool input schemas; they carried no constraint. The compact
 `tools/list` payload for the startup tools is held under a byte budget by
@@ -77,6 +79,81 @@ operation or field, adding a required input, narrowing an enum/type, changing
 response status or shape, or changing project-scoping semantics requires a new
 contract version unless an explicitly reviewed compatibility plan preserves
 existing clients.
+
+## Removed in 3.1
+
+[ADR 0019](adr/0019-retire-the-legacy-mcp-tool-surface-in-3.1.md) removed the
+legacy MCP tool surface in Core 3.1. This is a deliberate change to
+`rka-mcp/v1`, recorded in the snapshot:
+
+- `rka_load_tools` and `rka_help` left `transport_tools`; the startup surface
+  is five tools, and the tool list no longer changes during a session (the
+  server does not advertise `tools.listChanged`).
+- `RKA_LEGACY_TOOLS` was removed, with the v2.7.0a2 verb tools it restored
+  (`rka_record_note`, `rka_record_decision`, `rka_record_literature`,
+  `rka_mission`, `rka_checkpoint`, `rka_review`, `rka_session`), and
+  `rka_ask` and `rka_list_tools`.
+- The per-operation handlers behind `rka_query` / `rka_execute` are no longer
+  loadable as separate tools. The old names are mapped to typed operations in
+  [`USER_MANUAL.md`](USER_MANUAL.md#removed-per-operation-tool-names-core-31).
+  Semantic Scholar and arXiv search, which had no typed operation, gained the
+  preview operations `search_semantic_scholar` and `search_arxiv` under
+  `rka_execute`. `rka_export`, `rka_generate_claude_md` and the no-op
+  `rka_set_project` were removed without an MCP replacement: export only
+  reformatted the `status`, `decision_tree`, `graph_mermaid` and `literature`
+  reads, a whole project exports as a knowledge pack over REST
+  (`GET /api/projects/export`), and CLAUDE.md generation remains on REST
+  (`GET /api/generate-claude-md`). Every handler that remains is a startup
+  tool or reached by a typed operation, and a test keeps it so. See the
+  correction in ADR 0019.
+- With `rka_load_tools` gone, the frozen Writer and shelved Agentic operations
+  are reachable over MCP only with `RKA_COMPAT_OPERATIONS=1`.
+
+No typed operation of `rka_query` or `rka_execute` was removed or renamed;
+two were added (above).
+Frozen Writer operations are not affected; see
+[`WRITER_COMPATIBILITY_INVENTORY.md`](WRITER_COMPATIBILITY_INVENTORY.md).
+
+## MCP results: errors, notices and formats
+
+Result bodies are not part of the `rka-mcp/v1` input snapshot. These rules
+hold for every tool.
+
+- **A failure is a tool error.** The MCP result has `isError: true`. Its text
+  starts with the SDK's prefix `Error executing tool <name>: `, followed by a
+  JSON object with an `error` code and usually a `message`, or by a line
+  `API error <status>: <detail>` relayed from the backend. To read the code,
+  parse from the first `{`. A caller checks `isError`; it never has to look
+  for `{"error": ...}` inside a successful result. This covers missing or
+  conflicting arguments found by the dispatcher, an unknown operation,
+  skill file or id prefix, a rejected decision step, a backend 4xx or 5xx, a
+  client timeout (`api_timeout`), and a review or cluster write that did not
+  fully apply. `tests/test_mcp/test_result_formats.py` rejects any handler in
+  `rka/mcp` that returns `{"error": ...}` as a result. A call to a tool that
+  does not exist (such as the removed `rka_load_tools`) is also a tool error,
+  but the SDK answers it before any tool runs, with the plain text
+  `Unknown tool: <name>`: no prefix and no JSON body.
+- **Known exception: per-item failures inside one batch.** `import_bibtex`,
+  `batch_import`, `bulk_update` and `bootstrap_workspace` report a successful
+  result that lists the items that failed, and the two external literature
+  searches report an unreachable service as text. `health` reports an
+  unhealthy backend as a successful status document.
+- **A successful result has a declared format.** `rka_describe("<operation>")`
+  returns `result_format`: `json` parses with `json.loads` into an object or
+  an array; `text` is Markdown prose for reading. Operations Core does not own
+  report `unspecified`. The declaration is checked against live calls in
+  `tests/test_mcp/test_result_formats.py`, using each operation's published
+  example on one seeded project plus the empty cases of `mission` and
+  `report`. An empty read of a `text` operation ("No claims found matching
+  filters.") is a successful `text` result, not an error.
+- **A notice travels in the result.** Calling a deprecated compatibility
+  operation attaches the compatibility notice to the result: a JSON object
+  gains a `notices` array, and prose gets a final line
+  `notices: <json array>`. A JSON array result is returned unchanged, so
+  existing callers that parse it keep working; for those the notice is only
+  the MCP log message, which most clients do not show to the model, and
+  which a connection negotiated at protocol 2026-07-28 does not carry. The
+  log message is best effort: failing to send it never fails the call.
 
 ## Project scope
 
@@ -121,7 +198,8 @@ behavior is therefore operation-specific:
 - Journal creation with an explicit `request_id` uses the recovery contract
   below. Omitting/nulling that field retains the existing non-idempotent write.
 - Other create operations, including unkeyed journal entries, decisions,
-  literature, missions, projects, and most other POST requests, are not
+  literature (except that a repeated DOI is refused; see below), missions,
+  projects, and most other POST requests, are not
   covered by a generic idempotency promise. After a timeout or lost response,
   query the relevant public read/change surface and reconcile before deciding
   whether to create again. Blind retry can create a second record.
@@ -129,6 +207,24 @@ behavior is therefore operation-specific:
 These rules describe the current implementation. The architectural goal that
 all retriable writes eventually accept an idempotency key is not yet a public
 Core v1 guarantee.
+
+### Literature DOI conflicts
+
+A DOI is unique within a project. `POST /api/literature` with a DOI that
+another entry in the project already holds, and `PUT /api/literature/{lit_id}`
+changing `doi` to such a DOI, answer `409` with a `LiteratureDoiConflict`
+body: `error` (`literature_doi_conflict`), `detail` (a sentence), and
+`existing_id` and `doi`, so a client can open or update the existing entry
+without parsing `detail`. Nothing is written. The match is exact: DOIs are
+not normalised, so case or `https://doi.org/` prefix variants are distinct.
+The same DOI in another project, and any number of entries without a DOI, are
+accepted. Both stable operations gained the declared `409` additively in 3.1;
+before, the same request answered an undeclared `500`, so no client could
+depend on it. A retried create with a DOI whose first attempt was committed
+now reads as this `409`, naming the entry it created. MCP `record_literature` and
+`update_literature` report it as the tool error `literature_doi_conflict`
+with the same `existing_id` and `doi`; the two literature searches report
+such a paper as already in the library, not as a failure.
 
 ### Journal creation recovery
 

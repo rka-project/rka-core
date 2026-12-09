@@ -153,7 +153,11 @@ The default MCP interface exposes a compact dispatch surface rather than broadca
 - `rka_query` for reads;
 - `rka_execute` for writes and lifecycle transitions;
 - `rka_describe` for operation schemas;
-- `rka_load_tools` and `rka_help` as compatibility and discovery paths.
+- `rka_list_skills` and `rka_read_skill` for the packaged role guides.
+
+These five are the whole startup surface. The handlers behind the dispatch are
+internal functions; since Core 3.1 ([ADR 0019](adr/0019-retire-the-legacy-mcp-tool-surface-in-3.1.md))
+they cannot be loaded as separate tools.
 
 Each dispatched operation has a typed argument model with operation-specific required fields and enums. `rka_describe` is the authoritative runtime catalog; this avoids maintaining a brittle duplicate list in the README.
 

@@ -144,10 +144,7 @@ async def test_online_recovery_reshapes_matching_offline_generation(db) -> None:
     assert resumed.state.status == "reindexing"
     assert resumed.resumed is True
     assert all(did_reshape for did_reshape, _pending in resumed.reshape.values())
-    assert {
-        await current_vec_table_dim(db, table_name)
-        for table_name in resumed.reshape
-    } == {1024}
+    assert {await current_vec_table_dim(db, table_name) for table_name in resumed.reshape} == {1024}
 
 
 @pytest.mark.asyncio
@@ -193,12 +190,11 @@ async def test_legacy_vector_metadata_pair_without_source_forces_rebuild(db) -> 
     )
 
     assert result.transitioned is True
-    assert await db.fetchone(
-        "SELECT id FROM vec_claims WHERE id = 'clm_ghost'"
-    ) is None
-    assert await db.fetchone(
-        "SELECT entity_id FROM embedding_metadata WHERE entity_id = 'clm_ghost'"
-    ) is None
+    assert await db.fetchone("SELECT id FROM vec_claims WHERE id = 'clm_ghost'") is None
+    assert (
+        await db.fetchone("SELECT entity_id FROM embedding_metadata WHERE entity_id = 'clm_ghost'")
+        is None
+    )
 
 
 @pytest.mark.asyncio
@@ -228,12 +224,13 @@ async def test_stale_hash_legacy_pair_is_invalidated_during_adoption(
     assert result.transitioned is False
     assert result.resumed is True
     assert result.state.status == "reindexing"
-    assert await db.fetchone(
-        "SELECT id FROM vec_claims WHERE id = 'clm_generation'"
-    ) is None
-    assert await db.fetchone(
-        "SELECT entity_id FROM embedding_metadata WHERE entity_id = 'clm_generation'"
-    ) is None
+    assert await db.fetchone("SELECT id FROM vec_claims WHERE id = 'clm_generation'") is None
+    assert (
+        await db.fetchone(
+            "SELECT entity_id FROM embedding_metadata WHERE entity_id = 'clm_generation'"
+        )
+        is None
+    )
     assert (await db.fetchone("SELECT embedding_pending FROM claims WHERE id = 'clm_generation'"))[
         "embedding_pending"
     ] == 1
@@ -265,17 +262,15 @@ async def test_hash_verified_partial_legacy_index_is_preserved_for_repair(db) ->
     assert result.transitioned is False
     assert result.resumed is True
     assert result.state.status == "reindexing"
-    assert await db.fetchone(
-        "SELECT id FROM vec_claims WHERE id = 'clm_generation'"
-    ) == {"id": "clm_generation"}
+    assert await db.fetchone("SELECT id FROM vec_claims WHERE id = 'clm_generation'") == {
+        "id": "clm_generation"
+    }
 
 
 def test_custom_document_contract_cannot_adopt_legacy_metadata() -> None:
     assert legacy_index_adoption_safe(_config("model-a")) is True
     assert (
-        legacy_index_adoption_safe(
-            _config("model-a", document_template="Document: {text}")
-        )
+        legacy_index_adoption_safe(_config("model-a", document_template="Document: {text}"))
         is False
     )
 
@@ -386,9 +381,9 @@ async def test_restart_resumes_generation_without_clearing_partial_progress(db) 
     )
     assert resumed.resumed is True
     assert resumed.state.generation == changed.state.generation
-    assert await db.fetchone(
-        "SELECT id FROM vec_claims WHERE id = 'clm_generation'"
-    ) == {"id": "clm_generation"}
+    assert await db.fetchone("SELECT id FROM vec_claims WHERE id = 'clm_generation'") == {
+        "id": "clm_generation"
+    }
 
 
 @pytest.mark.asyncio

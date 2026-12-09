@@ -20,17 +20,20 @@ def _opt(conf: float, time: str, rev: str) -> dict:
 
 class TestScore:
     def test_confidence_higher_better(self):
-        assert _score(_opt(0.8, "M", "reversible"), "confidence_numeric") > \
-               _score(_opt(0.4, "M", "reversible"), "confidence_numeric")
+        assert _score(_opt(0.8, "M", "reversible"), "confidence_numeric") > _score(
+            _opt(0.4, "M", "reversible"), "confidence_numeric"
+        )
 
     def test_effort_time_s_beats_xl(self):
         # Lower effort is better → higher score.
-        assert _score(_opt(0.5, "S", "reversible"), "effort_time") > \
-               _score(_opt(0.5, "XL", "reversible"), "effort_time")
+        assert _score(_opt(0.5, "S", "reversible"), "effort_time") > _score(
+            _opt(0.5, "XL", "reversible"), "effort_time"
+        )
 
     def test_reversibility_reversible_beats_irreversible(self):
-        assert _score(_opt(0.5, "M", "reversible"), "effort_reversibility") > \
-               _score(_opt(0.5, "M", "irreversible"), "effort_reversibility")
+        assert _score(_opt(0.5, "M", "reversible"), "effort_reversibility") > _score(
+            _opt(0.5, "M", "irreversible"), "effort_reversibility"
+        )
 
 
 class TestDominates:
@@ -63,7 +66,7 @@ class TestDominates:
 class TestComputeDominance:
     def test_one_dominated_one_dominator(self):
         options = [
-            _opt(0.9, "S", "reversible"),   # 0: dominator
+            _opt(0.9, "S", "reversible"),  # 0: dominator
             _opt(0.5, "XL", "irreversible"),  # 1: dominated by 0
         ]
         result = compute_dominance(options)
@@ -79,11 +82,13 @@ class TestComputeDominance:
 
     def test_five_options_two_non_dominated(self):
         options = [
-            _opt(0.9, "S", "reversible"),     # 0: Pareto-optimal
-            _opt(0.8, "M", "reversible"),     # 1: dominated by 0
-            _opt(0.7, "M", "costly"),         # 2: dominated by 0
-            _opt(0.95, "XL", "costly"),       # 3: trade-off vs 0 (higher conf, worse effort + rev)
-            _opt(0.5, "S", "irreversible"),   # 4: dominated by 0 (lower conf, equal effort, worse rev)
+            _opt(0.9, "S", "reversible"),  # 0: Pareto-optimal
+            _opt(0.8, "M", "reversible"),  # 1: dominated by 0
+            _opt(0.7, "M", "costly"),  # 2: dominated by 0
+            _opt(0.95, "XL", "costly"),  # 3: trade-off vs 0 (higher conf, worse effort + rev)
+            _opt(
+                0.5, "S", "irreversible"
+            ),  # 4: dominated by 0 (lower conf, equal effort, worse rev)
         ]
         result = compute_dominance(options)
         assert result[0] is None

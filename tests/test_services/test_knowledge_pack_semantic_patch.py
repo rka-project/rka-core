@@ -45,12 +45,14 @@ async def test_pack_v7_rekeys_proposal_manifest_and_provider_events(
             intent="Clarify the title.",
             reason="Improve quick-reader comprehension.",
             created_by="pi",
-            operations=[{
-                "operation": "manuscript_metadata_update",
-                "manuscript_id": manuscript.id,
-                "expected_revision": 1,
-                "title": "Portable proposal with a clearer title",
-            }],
+            operations=[
+                {
+                    "operation": "manuscript_metadata_update",
+                    "manuscript_id": manuscript.id,
+                    "expected_revision": 1,
+                    "title": "Portable proposal with a clearer title",
+                }
+            ],
             provider="chatgpt",
             model="host-model",
             boundary="host_conversation",
@@ -85,8 +87,9 @@ async def test_pack_v7_rekeys_proposal_manifest_and_provider_events(
     assert imported_manifest["id"] != manifest["id"]
     assert imported_manifest["project_id"] == "proj_semantic_patch_import"
     assert len({event["call_id"] for event in imported_manifest["provider_events"]}) == 1
-    assert imported_manifest["provider_events"][0]["call_id"] != (
-        completed_manifest["provider_events"][0]["call_id"]
+    assert (
+        imported_manifest["provider_events"][0]["call_id"]
+        != (completed_manifest["provider_events"][0]["call_id"])
     )
 
     payload = {
@@ -104,9 +107,9 @@ async def test_pack_v7_rekeys_proposal_manifest_and_provider_events(
         "truncation_notes": imported_manifest["truncation_notes"],
     }
     expected_hash = hashlib.sha256(
-        json.dumps(
-            payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False
-        ).encode("utf-8")
+        json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False).encode(
+            "utf-8"
+        )
     ).hexdigest()
     assert imported_manifest["manifest_hash"] == expected_hash
 
@@ -133,6 +136,7 @@ async def test_pack_v7_rekeys_proposal_manifest_and_provider_events(
     assert {issue["category"] for issue in excinfo.value.issues} == {
         "semantic_patch_provider_event_chain_invalid"
     }
-    assert await db.fetchone(
-        "SELECT id FROM projects WHERE id = 'proj_semantic_patch_invalid'"
-    ) is None
+    assert (
+        await db.fetchone("SELECT id FROM projects WHERE id = 'proj_semantic_patch_invalid'")
+        is None
+    )

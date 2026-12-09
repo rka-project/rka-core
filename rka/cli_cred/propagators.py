@@ -56,7 +56,13 @@ def _redact(value: str) -> str:
 def claude_desktop_config_path() -> Path:
     """OS-specific Claude Desktop config path."""
     if sys.platform == "darwin":
-        return Path.home() / "Library" / "Application Support" / "Claude" / "claude_desktop_config.json"
+        return (
+            Path.home()
+            / "Library"
+            / "Application Support"
+            / "Claude"
+            / "claude_desktop_config.json"
+        )
     if sys.platform == "win32":
         appdata = os.environ.get("APPDATA", str(Path.home() / "AppData" / "Roaming"))
         return Path(appdata) / "Claude" / "claude_desktop_config.json"
@@ -314,7 +320,7 @@ def propagate_rka_server(
     if not apply:
         result.status = "would_change"
         result.changes = changes
-        result.summary = f"would PUT /api/config/zotero (probes Zotero before persist)"
+        result.summary = "would PUT /api/config/zotero (probes Zotero before persist)"
         return result
 
     try:

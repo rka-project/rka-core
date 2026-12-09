@@ -227,9 +227,7 @@ class ContributionCandidate(BaseModel):
     model_config = ConfigDict(extra="forbid")
     local_key: str = Field(min_length=1, max_length=500)
     exact_wording: str = Field(min_length=1, max_length=40_000)
-    contribution_type: Literal[
-        "empirical", "methodological", "theoretical", "survey", "position"
-    ]
+    contribution_type: Literal["empirical", "methodological", "theoretical", "survey", "position"]
     research_question_refs: list[str] = Field(min_length=1, max_length=200)
     allowed_wording: str = Field(min_length=1, max_length=40_000)
     prohibited_wording: list[str] = Field(min_length=1, max_length=500)
@@ -250,9 +248,7 @@ class ContributionCandidate(BaseModel):
 
 
 class RQContributionPayload(_Payload):
-    research_questions: list[str | ResearchQuestionCandidate] = Field(
-        min_length=1, max_length=200
-    )
+    research_questions: list[str | ResearchQuestionCandidate] = Field(min_length=1, max_length=200)
     contributions: list[str | ContributionCandidate] = Field(min_length=1, max_length=200)
     claim_boundaries: list[str] = Field(default_factory=list, max_length=500)
 
@@ -358,9 +354,7 @@ class EvaluationEvidenceRequirement(BaseModel):
     plan_version: int | None = Field(default=None, ge=1)
     acceptance_criteria: list[str] = Field(default_factory=list, max_length=500)
     failure_criteria: list[str] = Field(default_factory=list, max_length=500)
-    observations: list[EvaluationObservationBinding] = Field(
-        default_factory=list, max_length=1000
-    )
+    observations: list[EvaluationObservationBinding] = Field(default_factory=list, max_length=1000)
     missing_evidence: str | None = Field(default=None, max_length=40_000)
 
     @model_validator(mode="after")
@@ -371,16 +365,12 @@ class EvaluationEvidenceRequirement(BaseModel):
         self.plan_version_id = _strip(self.plan_version_id) if self.plan_version_id else None
         self.acceptance_criteria = _strings(self.acceptance_criteria)
         self.failure_criteria = _strings(self.failure_criteria)
-        self.missing_evidence = (
-            self.missing_evidence.strip() if self.missing_evidence else None
-        )
+        self.missing_evidence = self.missing_evidence.strip() if self.missing_evidence else None
         plan_fields = (self.experiment_id, self.plan_version_id, self.plan_version)
         if any(value is not None for value in plan_fields) and not all(
             value is not None for value in plan_fields
         ):
-            raise ValueError(
-                "experiment_id, plan_version_id, and plan_version are all-or-none"
-            )
+            raise ValueError("experiment_id, plan_version_id, and plan_version are all-or-none")
         if self.observations and self.experiment_id is None:
             raise ValueError("located observations require an exact experiment plan")
         observation_ids = [item.observation_id for item in self.observations]
@@ -765,9 +755,7 @@ class PlanningEvaluationMissionCreate(BaseModel):
 
     @model_validator(mode="after")
     def normalize(self):
-        for field_name in (
-            "artifact_id", "commitment_key", "requirement_key", "phase", "reason"
-        ):
+        for field_name in ("artifact_id", "commitment_key", "requirement_key", "phase", "reason"):
             setattr(self, field_name, _strip(getattr(self, field_name)))
         self.motivated_by_decision = (
             _strip(self.motivated_by_decision) if self.motivated_by_decision else None

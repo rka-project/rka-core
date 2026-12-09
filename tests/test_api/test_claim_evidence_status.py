@@ -69,9 +69,7 @@ async def test_claim_response_and_update_expose_evidence_status(api_client) -> N
     assert response.json()["verified"] is True
     assert response.json()["evidence_status"] == "supported"
 
-    listed = await api_client.get(
-        "/api/claims", params={"evidence_status": "supported"}
-    )
+    listed = await api_client.get("/api/claims", params={"evidence_status": "supported"})
     assert listed.status_code == 200
     assert [claim["id"] for claim in listed.json()] == [created["id"]]
 
@@ -85,7 +83,5 @@ async def test_claim_api_rejects_unknown_evidence_status(api_client) -> None:
     )
     assert update.status_code == 422
 
-    query = await api_client.get(
-        "/api/claims", params={"evidence_status": "verified"}
-    )
+    query = await api_client.get("/api/claims", params={"evidence_status": "verified"})
     assert query.status_code == 422

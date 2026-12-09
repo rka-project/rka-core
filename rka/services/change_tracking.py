@@ -162,9 +162,7 @@ class ChangeTrackingService(BaseService):
             [self.project_id, manuscript_id, manuscript_id],
         )
         if manuscript is None:
-            raise ManuscriptNotFoundError(
-                f"manuscript {manuscript_id!r} not found"
-            )
+            raise ManuscriptNotFoundError(f"manuscript {manuscript_id!r} not found")
         canonical_id = str(manuscript["id"])
 
         page = await self.changes_since(since_cursor, limit=limit)
@@ -175,8 +173,8 @@ class ChangeTrackingService(BaseService):
 
         journal_claims = await self._claims_for_journal_endpoints(endpoint_sets)
         cluster_claims = await self._claims_for_cluster_endpoints(endpoint_sets)
-        decision_claims, decision_units, manuscript_wide_decisions = (
-            await self._decision_impacts(canonical_id, endpoint_sets)
+        decision_claims, decision_units, manuscript_wide_decisions = await self._decision_impacts(
+            canonical_id, endpoint_sets
         )
 
         claim_impacts: dict[str, dict[str, set[Any]]] = {}
@@ -191,9 +189,7 @@ class ChangeTrackingService(BaseService):
             reason = f"{event['source_table']}:{event['operation']}"
             event_changed_sources: set[tuple[str, str]] = set()
             core_claims = {
-                entity_id
-                for entity_type, entity_id in endpoints
-                if entity_type == "claim"
+                entity_id for entity_type, entity_id in endpoints if entity_type == "claim"
             }
             for entity_type, entity_id in endpoints:
                 if entity_type == "journal":
@@ -209,20 +205,15 @@ class ChangeTrackingService(BaseService):
             manuscript_wide = False
 
             for core_claim_id in core_claims:
-                direct_claims = topology["evidence_to_claims"].get(
-                    core_claim_id, set()
-                )
-                direct_units = topology["evidence_to_units"].get(
-                    core_claim_id, set()
-                )
+                direct_claims = topology["evidence_to_claims"].get(core_claim_id, set())
+                direct_units = topology["evidence_to_units"].get(core_claim_id, set())
                 if direct_claims or direct_units:
                     bound_core_claims.add(core_claim_id)
                 affected_claim_ids.update(direct_claims)
                 affected_unit_ids.update(direct_units)
 
             if any(
-                entity_type == "literature"
-                and entity_id in topology["reference_literature_ids"]
+                entity_type == "literature" and entity_id in topology["reference_literature_ids"]
                 for entity_type, entity_id in endpoints
             ):
                 # Current reference membership is a manuscript-wide
@@ -252,27 +243,23 @@ class ChangeTrackingService(BaseService):
                     "manuscript_reference",
                 }:
                     manuscript_wide = True
-                if (
-                    event["entity_type"] == "manuscript_checkpoint"
-                    and not event.get("manuscript_unit_id")
+                if event["entity_type"] == "manuscript_checkpoint" and not event.get(
+                    "manuscript_unit_id"
                 ):
                     manuscript_wide = True
 
             # Reference validation is manuscript-wide.  New attestations carry
             # the canonical aggregate identity; migrated historical rows may
             # still be discoverable only through the exact legacy alias.
-            if (
-                event["source_table"] == "reference_validation_attestations"
-                and (
-                    event.get("manuscript_id") == canonical_id
-                    or (
-                        manuscript.get("legacy_journal_id")
-                        and (
-                            "journal",
-                            str(manuscript["legacy_journal_id"]),
-                        )
-                        in endpoints
+            if event["source_table"] == "reference_validation_attestations" and (
+                event.get("manuscript_id") == canonical_id
+                or (
+                    manuscript.get("legacy_journal_id")
+                    and (
+                        "journal",
+                        str(manuscript["legacy_journal_id"]),
                     )
+                    in endpoints
                 )
             ):
                 manuscript_wide = True
@@ -293,19 +280,12 @@ class ChangeTrackingService(BaseService):
             # directions: evidence changes on a claim identify its units, and
             # a unit edit identifies the manuscript claims it can alter.
             for claim_id in tuple(affected_claim_ids):
-                affected_unit_ids.update(
-                    topology["claim_to_units"].get(claim_id, set())
-                )
+                affected_unit_ids.update(topology["claim_to_units"].get(claim_id, set()))
             for unit_id in tuple(affected_unit_ids):
-                affected_claim_ids.update(
-                    topology["unit_to_claims"].get(unit_id, set())
-                )
+                affected_claim_ids.update(topology["unit_to_claims"].get(unit_id, set()))
 
             if not (
-                affected_claim_ids
-                or affected_unit_ids
-                or manuscript_wide
-                or bound_core_claims
+                affected_claim_ids or affected_unit_ids or manuscript_wide or bound_core_claims
             ):
                 continue
 
@@ -366,16 +346,14 @@ class ChangeTrackingService(BaseService):
             {
                 item["location"]
                 for item in units
-                if isinstance(item.get("location"), str)
-                and item["location"].strip()
+                if isinstance(item.get("location"), str) and item["location"].strip()
             }
         )
         artifact_refs = sorted(
             {
                 item["artifact_ref"]
                 for item in units
-                if isinstance(item.get("artifact_ref"), str)
-                and item["artifact_ref"].strip()
+                if isinstance(item.get("artifact_ref"), str) and item["artifact_ref"].strip()
             }
         )
 
@@ -408,9 +386,7 @@ class ChangeTrackingService(BaseService):
             "artifact_refs": artifact_refs,
         }
 
-    async def _load_manuscript_topology(
-        self, manuscript_id: str
-    ) -> dict[str, Any]:
+    async def _load_manuscript_topology(self, manuscript_id: str) -> dict[str, Any]:
         claim_rows = await self.db.fetchall(
             """SELECT c.id, c.local_key, c.kind, c.state,
                       v.version, v.exact_wording
@@ -479,9 +455,7 @@ class ChangeTrackingService(BaseService):
         evidence_to_claims: dict[str, set[str]] = defaultdict(set)
         evidence_to_units: dict[str, set[str]] = defaultdict(set)
         for row in claim_evidence_rows:
-            evidence_to_claims[row["evidence_claim_id"]].add(
-                row["manuscript_claim_id"]
-            )
+            evidence_to_claims[row["evidence_claim_id"]].add(row["manuscript_claim_id"])
         for row in unit_evidence_rows:
             evidence_to_units[row["evidence_claim_id"]].add(row["unit_id"])
 
@@ -495,27 +469,19 @@ class ChangeTrackingService(BaseService):
                     WHERE project_id = ? AND id IN ({placeholders})""",
                 [self.project_id, *batch],
             )
-            claim_sources.update(
-                {row["id"]: row["source_entry_id"] for row in rows}
-            )
+            claim_sources.update({row["id"]: row["source_entry_id"] for row in rows})
 
         return {
             "claims": {row["id"]: row for row in claim_rows},
             "units": {row["id"]: row for row in unit_rows},
-            "active_claim_ids": {
-                row["id"] for row in claim_rows if row["state"] != "retired"
-            },
-            "active_unit_ids": {
-                row["id"] for row in unit_rows if row["status"] != "removed"
-            },
+            "active_claim_ids": {row["id"] for row in claim_rows if row["state"] != "retired"},
+            "active_unit_ids": {row["id"] for row in unit_rows if row["status"] != "removed"},
             "claim_to_units": claim_to_units,
             "unit_to_claims": unit_to_claims,
             "evidence_to_claims": evidence_to_claims,
             "evidence_to_units": evidence_to_units,
             "claim_sources": claim_sources,
-            "reference_literature_ids": {
-                row["literature_id"] for row in reference_rows
-            },
+            "reference_literature_ids": {row["literature_id"] for row in reference_rows},
         }
 
     @staticmethod
@@ -539,9 +505,7 @@ class ChangeTrackingService(BaseService):
         add("literature", details.get("literature_id"))
         return endpoints
 
-    async def _expand_graph_endpoints(
-        self, endpoint_sets: list[set[tuple[str, str]]]
-    ) -> None:
+    async def _expand_graph_endpoints(self, endpoint_sets: list[set[tuple[str, str]]]) -> None:
         endpoint_to_pages: dict[tuple[str, str], set[int]] = defaultdict(set)
         for index, endpoints in enumerate(endpoint_sets):
             for endpoint in endpoints:

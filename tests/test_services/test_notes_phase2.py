@@ -34,9 +34,7 @@ class TestNoteCreation:
         assert note.id.startswith("jrn_")
 
         # Verify FTS5 entry was created
-        rows = await db.fetchall(
-            "SELECT * FROM fts_journal WHERE id = ?", [note.id]
-        )
+        rows = await db.fetchall("SELECT * FROM fts_journal WHERE id = ?", [note.id])
         assert len(rows) == 1
         assert "Timing side-channel" in rows[0]["content"]
 
@@ -69,9 +67,7 @@ class TestNoteUpdate:
         assert "Updated content" in updated.content
 
         # FTS5 should reflect the update
-        rows = await db.fetchall(
-            "SELECT * FROM fts_journal WHERE fts_journal MATCH ?", ["quantum"]
-        )
+        rows = await db.fetchall("SELECT * FROM fts_journal WHERE fts_journal MATCH ?", ["quantum"])
         assert len(rows) >= 1
         assert rows[0]["id"] == note.id
 

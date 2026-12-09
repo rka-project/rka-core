@@ -13,7 +13,6 @@ a fake model for FastEmbed).
 
 from __future__ import annotations
 
-import json
 import struct
 from pathlib import Path
 
@@ -75,9 +74,7 @@ async def test_audit_symmetry_reshape_then_read_dim_round_trip(db):
     for target_dim in (256, 1024, 4096, 768):
         await reshape_vec_claims(db, dim=target_dim)
         observed = await current_vec_claims_dim(db)
-        assert observed == target_dim, (
-            f"reshape({target_dim}) then read returned {observed}"
-        )
+        assert observed == target_dim, f"reshape({target_dim}) then read returned {observed}"
 
 
 # ---------------------------------------------------------------------------
@@ -91,14 +88,15 @@ async def test_audit_symmetry_backfill_clears_pending_flag(db):
     must show embedding_pending=0. This is the contract the BackfillService
     promises and that the UI's progress-bar polling depends on."""
     from dataclasses import dataclass, field
-    from typing import Any
 
     @dataclass
     class _FakeEmb:
         dim: int = 4
         calls: list = field(default_factory=list)
 
-        async def embed_batch(self, texts: list[str], *, is_query: bool = False) -> list[list[float]]:
+        async def embed_batch(
+            self, texts: list[str], *, is_query: bool = False
+        ) -> list[list[float]]:
             self.calls.append(list(texts))
             return [[0.1] * self.dim for _ in texts]
 
@@ -129,7 +127,9 @@ async def test_audit_symmetry_backfill_clears_pending_flag(db):
     # Read-side: every processed claim now has embedding_pending=0.
     row = await db.fetchone(
         "SELECT COUNT(*) AS n FROM claims WHERE embedding_pending = 1 AND id IN "
-        + "(" + ",".join(["?"] * len(ids)) + ")",
+        + "("
+        + ",".join(["?"] * len(ids))
+        + ")",
         ids,
     )
     assert row["n"] == 0
@@ -153,28 +153,21 @@ async def test_audit_symmetry_openai_compat_round_trip_through_vec_claims(db):
         pytest.skip("sqlite-vec extension not loaded")
 
     def _responder(request: httpx.Request) -> httpx.Response:
-        return httpx.Response(
-            200, json={"data": [{"embedding": [0.25] * 4, "index": 0}]}
-        )
+        return httpx.Response(200, json={"data": [{"embedding": [0.25] * 4, "index": 0}]})
 
     http = httpx.AsyncClient(transport=httpx.MockTransport(_responder), base_url="http://x")
     await reshape_vec_claims(db, dim=4)
 
-    backend = OpenAICompatBackend(
-        base_url="http://x", model="m", dim=4, http_client=http
-    )
+    backend = OpenAICompatBackend(base_url="http://x", model="m", dim=4, http_client=http)
     vec = await backend.embed("symmetry probe")
     assert len(vec) == 4
 
     await db.execute(
-        "INSERT OR REPLACE INTO vec_claims "
-        "(id, project_id, embedding) VALUES (?, ?, ?)",
+        "INSERT OR REPLACE INTO vec_claims (id, project_id, embedding) VALUES (?, ?, ?)",
         ["clm_symm_openai", "proj_default", _pack(vec)],
     )
     await db.commit()
-    row = await db.fetchone(
-        "SELECT id FROM vec_claims WHERE id = 'clm_symm_openai'"
-    )
+    row = await db.fetchone("SELECT id FROM vec_claims WHERE id = 'clm_symm_openai'")
     assert row is not None
 
 
@@ -194,14 +187,11 @@ async def test_audit_symmetry_ollama_round_trip_through_vec_claims(db):
     assert len(vec) == 5
 
     await db.execute(
-        "INSERT OR REPLACE INTO vec_claims "
-        "(id, project_id, embedding) VALUES (?, ?, ?)",
+        "INSERT OR REPLACE INTO vec_claims (id, project_id, embedding) VALUES (?, ?, ?)",
         ["clm_symm_ollama", "proj_default", _pack(vec)],
     )
     await db.commit()
-    row = await db.fetchone(
-        "SELECT id FROM vec_claims WHERE id = 'clm_symm_ollama'"
-    )
+    row = await db.fetchone("SELECT id FROM vec_claims WHERE id = 'clm_symm_ollama'")
     assert row is not None
 
 
@@ -235,14 +225,11 @@ async def test_audit_symmetry_fastembed_round_trip_through_vec_claims(db):
     assert len(vec) == 4
 
     await db.execute(
-        "INSERT OR REPLACE INTO vec_claims "
-        "(id, project_id, embedding) VALUES (?, ?, ?)",
+        "INSERT OR REPLACE INTO vec_claims (id, project_id, embedding) VALUES (?, ?, ?)",
         ["clm_symm_fastembed", "proj_default", _pack(vec)],
     )
     await db.commit()
-    row = await db.fetchone(
-        "SELECT id FROM vec_claims WHERE id = 'clm_symm_fastembed'"
-    )
+    row = await db.fetchone("SELECT id FROM vec_claims WHERE id = 'clm_symm_fastembed'")
     assert row is not None
 
 
@@ -261,9 +248,7 @@ def test_audit_symmetry_capabilities_shape_documented_here():
     # The audit checklist is documented in the file docstring; this test
     # just asserts the pointer file exists.
     capabilities_test = (
-        Path(__file__).resolve().parent.parent
-        / "test_api"
-        / "test_capabilities_route.py"
+        Path(__file__).resolve().parent.parent / "test_api" / "test_capabilities_route.py"
     )
     assert capabilities_test.exists()
     body = capabilities_test.read_text()

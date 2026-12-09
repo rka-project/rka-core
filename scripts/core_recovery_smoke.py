@@ -204,8 +204,7 @@ def _database_snapshot(path: Path) -> dict[str, Any]:
         for table in _list_user_tables(connection):
             quoted = _quote_identifier(table)
             columns = [
-                str(row[1])
-                for row in connection.execute(f"PRAGMA table_info({quoted})").fetchall()
+                str(row[1]) for row in connection.execute(f"PRAGMA table_info({quoted})").fetchall()
             ]
             rows = [dict(row) for row in connection.execute(f"SELECT * FROM {quoted}")]
             ids = sorted(str(row["id"]) for row in rows if "id" in row)
@@ -254,9 +253,7 @@ def _compare_upgrade(before: dict[str, Any], after: dict[str, Any]) -> dict[str,
         and before["foreign_key_digest"] == after["foreign_key_digest"]
     )
     schema_ledger_equal = before["schema_migrations"] == after["schema_migrations"]
-    runtime_ledger_equal = (
-        before["runtime_schema_upgrades"] == after["runtime_schema_upgrades"]
-    )
+    runtime_ledger_equal = before["runtime_schema_upgrades"] == after["runtime_schema_upgrades"]
     removed = sorted(set(before_tables) - set(after_tables))
     return {
         "passed": not changed
@@ -276,8 +273,7 @@ def _compare_upgrade(before: dict[str, Any], after: dict[str, Any]) -> dict[str,
         "schema_migration_ledger_equal": schema_ledger_equal,
         "runtime_upgrade_ledger_equal": runtime_ledger_equal,
         "schema_migrations_added": sorted(
-            set(after["schema_migrations"]["entries"])
-            - set(before["schema_migrations"]["entries"])
+            set(after["schema_migrations"]["entries"]) - set(before["schema_migrations"]["entries"])
         ),
         "runtime_upgrades_added": sorted(
             set(after["runtime_schema_upgrades"]["entries"])
@@ -338,9 +334,7 @@ def _source_manifest_comparison(
             "manifest_digest": manifest_digest,
             "matched": source_digest == manifest_digest,
         }
-    mismatched = [
-        table for table, details in table_results.items() if not details["matched"]
-    ]
+    mismatched = [table for table, details in table_results.items() if not details["matched"]]
     return {
         "passed": not missing_tables and not mismatched,
         "missing_tables": missing_tables,
@@ -583,18 +577,15 @@ async def _validate_pack_round_trip(
             source_database_tables,
             source_tables,
         )
-        project_manifest_matches = (
-            source_project is not None
-            and _rows_digest([dict(source_project)])
-            == _rows_digest([dict(manifest.get("project") or {})])
-        )
+        project_manifest_matches = source_project is not None and _rows_digest(
+            [dict(source_project)]
+        ) == _rows_digest([dict(manifest.get("project") or {})])
         state_manifest_matches = (
-            (source_state is None and manifest.get("project_state") is None)
-            or (
-                source_state is not None
-                and _rows_digest([dict(source_state)])
-                == _rows_digest([dict(manifest.get("project_state") or {})])
-            )
+            source_state is None and manifest.get("project_state") is None
+        ) or (
+            source_state is not None
+            and _rows_digest([dict(source_state)])
+            == _rows_digest([dict(manifest.get("project_state") or {})])
         )
 
         target_project_id = f"recovery_pack_{ordinal:03d}"
@@ -609,8 +600,7 @@ async def _validate_pack_round_trip(
             )
 
         inverse_id_map = {
-            target_id: source_id
-            for source_id, target_id in importer.imported_id_map.items()
+            target_id: source_id for source_id, target_id in importer.imported_id_map.items()
         }
         table_results: dict[str, Any] = {}
         imported_tables: dict[str, list[dict[str, Any]]] = {}
@@ -631,14 +621,9 @@ async def _validate_pack_round_trip(
                 )
                 for row in source_tables.get(table, [])
             ]
-            normalized_actual = [
-                _normalize_target_row(table, dict(row))
-                for row in actual
-            ]
+            normalized_actual = [_normalize_target_row(table, dict(row)) for row in actual]
             source_ids.update(
-                str(row["id"])
-                for row in source_tables.get(table, [])
-                if row.get("id")
+                str(row["id"]) for row in source_tables.get(table, []) if row.get("id")
             )
             expected_digest = _rows_digest(expected_rows)
             actual_digest = _rows_digest(normalized_actual)
@@ -661,11 +646,9 @@ async def _validate_pack_round_trip(
         expected_target_project = dict(manifest["project"])
         expected_target_project["id"] = target_project_id
         expected_target_project["name"] = target_project_name
-        target_project_matches = (
-            target_project is not None
-            and _rows_digest([dict(target_project)])
-            == _rows_digest([expected_target_project])
-        )
+        target_project_matches = target_project is not None and _rows_digest(
+            [dict(target_project)]
+        ) == _rows_digest([expected_target_project])
         target_state = await target_db.fetchone(
             "SELECT * FROM project_states WHERE project_id = ?",
             [target_project_id],
@@ -688,8 +671,7 @@ async def _validate_pack_round_trip(
         target_state_matches = (
             target_state is not None
             and expected_target_state["phases_config"] is not None
-            and _rows_digest([dict(target_state)])
-            == _rows_digest([expected_target_state])
+            and _rows_digest([dict(target_state)]) == _rows_digest([expected_target_state])
         )
         id_map_complete = source_ids.issubset(importer.imported_id_map)
         id_map_values_unique = len(importer.imported_id_map.values()) == len(
@@ -718,12 +700,9 @@ async def _validate_pack_round_trip(
         ]
         source_signature = _integrity_signature(source_issues)
         target_signature = _integrity_signature(target_issues)
-        manifest_counts_match = (
-            set(manifest.get("table_counts", {})) == set(source_tables)
-            and all(
-                manifest.get("table_counts", {}).get(table) == len(rows)
-                for table, rows in source_tables.items()
-            )
+        manifest_counts_match = set(manifest.get("table_counts", {})) == set(source_tables) and all(
+            manifest.get("table_counts", {}).get(table) == len(rows)
+            for table, rows in source_tables.items()
         )
         return {
             "project_fingerprint": hashlib.sha256(project_id.encode()).hexdigest()[:16],

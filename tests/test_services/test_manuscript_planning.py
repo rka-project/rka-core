@@ -317,24 +317,28 @@ def test_rq_contribution_payload_requires_stable_bound_candidates() -> None:
         lifecycle="selected",
         summary="One bounded RQ and contribution.",
         payload={
-            "research_questions": [{
-                "local_key": "rq-composability",
-                "question": "When do timing primitives compose?",
-                "scope": "Two-agent workflows under bounded jitter.",
-                "rationale": "Composition is the central scientific uncertainty.",
-                "evidence_entity_ids": [claim_id],
-                "disposition": "selected",
-            }],
-            "contributions": [{
-                "local_key": "contribution-composition",
-                "exact_wording": "We characterize bounded timing composition.",
-                "contribution_type": "theoretical",
-                "research_question_refs": ["rq-composability", decision_id],
-                "allowed_wording": "Characterizes the tested composition boundary.",
-                "prohibited_wording": ["Universal composition guarantee."],
-                "support_ids": [claim_id],
-                "disposition": "selected",
-            }],
+            "research_questions": [
+                {
+                    "local_key": "rq-composability",
+                    "question": "When do timing primitives compose?",
+                    "scope": "Two-agent workflows under bounded jitter.",
+                    "rationale": "Composition is the central scientific uncertainty.",
+                    "evidence_entity_ids": [claim_id],
+                    "disposition": "selected",
+                }
+            ],
+            "contributions": [
+                {
+                    "local_key": "contribution-composition",
+                    "exact_wording": "We characterize bounded timing composition.",
+                    "contribution_type": "theoretical",
+                    "research_question_refs": ["rq-composability", decision_id],
+                    "allowed_wording": "Characterizes the tested composition boundary.",
+                    "prohibited_wording": ["Universal composition guarantee."],
+                    "support_ids": [claim_id],
+                    "disposition": "selected",
+                }
+            ],
         },
         origin="user",
         readiness_state="ready",
@@ -397,13 +401,15 @@ async def test_argument_workflow_is_deterministic_and_pins_upstream_heads(
                 "insight": "Treat timing as a composable primitive.",
                 "response": "Model and combine bounded timing transformations.",
                 "payoff": "Readers can reason about end-to-end timing defenses.",
-                "upstream_versions": [{
-                    "stage_type": "seed",
-                    "local_key": seed["local_key"],
-                    "artifact_id": seed["id"],
-                    "version_id": seed["version"]["id"],
-                    "version": seed["version"]["version"],
-                }],
+                "upstream_versions": [
+                    {
+                        "stage_type": "seed",
+                        "local_key": seed["local_key"],
+                        "artifact_id": seed["id"],
+                        "version_id": seed["version"]["id"],
+                        "version": seed["version"]["version"],
+                    }
+                ],
             },
             origin="user",
             readiness_state="ready",
@@ -445,9 +451,7 @@ async def test_selected_candidates_promote_through_auditable_guarded_lineage(
     await db_with_project.commit()
 
     manuscripts = NativeManuscriptService(db_with_project, project_id="proj_default")
-    manuscript = await manuscripts.create(
-        ManuscriptCreate(title="Promotion contract"), actor="pi"
-    )
+    manuscript = await manuscripts.create(ManuscriptCreate(title="Promotion contract"), actor="pi")
     planning = ManuscriptPlanningService(db_with_project, project_id="proj_default")
     branch = await planning.create_branch(
         PlanningBranchCreate(
@@ -468,32 +472,34 @@ async def test_selected_candidates_promote_through_auditable_guarded_lineage(
             lifecycle="selected",
             summary="One bounded RQ and one evidence-backed contribution.",
             payload={
-                "research_questions": [{
-                    "local_key": "rq-composition",
-                    "question": "When do bounded timing primitives compose?",
-                    "scope": "Two-stage workflows under bounded jitter.",
-                    "rationale": "Composition is the central uncertainty.",
-                    "evidence_entity_ids": [claim_id],
-                    "disposition": "selected",
-                }],
-                "contributions": [{
-                    "local_key": "contribution-composition",
-                    "exact_wording": "We characterize bounded timing composition.",
-                    "contribution_type": "theoretical",
-                    "research_question_refs": ["rq-composition"],
-                    "allowed_wording": "Characterizes the evaluated composition boundary.",
-                    "prohibited_wording": ["Guarantees universal timing composition."],
-                    "support_ids": [claim_id],
-                    "disposition": "selected",
-                }],
+                "research_questions": [
+                    {
+                        "local_key": "rq-composition",
+                        "question": "When do bounded timing primitives compose?",
+                        "scope": "Two-stage workflows under bounded jitter.",
+                        "rationale": "Composition is the central uncertainty.",
+                        "evidence_entity_ids": [claim_id],
+                        "disposition": "selected",
+                    }
+                ],
+                "contributions": [
+                    {
+                        "local_key": "contribution-composition",
+                        "exact_wording": "We characterize bounded timing composition.",
+                        "contribution_type": "theoretical",
+                        "research_question_refs": ["rq-composition"],
+                        "allowed_wording": "Characterizes the evaluated composition boundary.",
+                        "prohibited_wording": ["Guarantees universal timing composition."],
+                        "support_ids": [claim_id],
+                        "disposition": "selected",
+                    }
+                ],
             },
             origin="user",
             readiness_state="ready",
             created_by="pi",
             reason="Select exact candidates before promotion.",
-            evidence_bindings=[
-                {"entity_type": "claim", "entity_id": claim_id, "role": "support"}
-            ],
+            evidence_bindings=[{"entity_type": "claim", "entity_id": claim_id, "role": "support"}],
         ),
     )
     artifact = branch["effective_artifacts"][0]
@@ -541,9 +547,7 @@ async def test_selected_candidates_promote_through_auditable_guarded_lineage(
     assert prepared["proposal"]["status"] == "proposed"
     assert (await manuscripts.get_context(manuscript.id))["claims"] == []
 
-    await SemanticPatchService(
-        db_with_project, project_id="proj_default"
-    ).apply_proposal(
+    await SemanticPatchService(db_with_project, project_id="proj_default").apply_proposal(
         proposal_id,
         SemanticPatchProposalTransition(
             expected_revision=1,
@@ -553,9 +557,7 @@ async def test_selected_candidates_promote_through_auditable_guarded_lineage(
     )
     context = await manuscripts.get_context(manuscript.id)
     assert context["manuscript"]["revision"] == 2
-    assert context["claims"][0]["exact_wording"] == (
-        "We characterize bounded timing composition."
-    )
+    assert context["claims"][0]["exact_wording"] == ("We characterize bounded timing composition.")
     claim = context["claims"][0]
 
     decision_id = generate_id("decision")

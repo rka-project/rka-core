@@ -6,6 +6,7 @@ import httpx
 import pytest
 
 from rka.mcp import server as mcp_server
+from tests.test_mcp.shared_patch import patch_shared
 
 
 @pytest.mark.asyncio
@@ -47,10 +48,8 @@ async def test_get_claims_prints_explicit_contradiction_state(monkeypatch) -> No
         assert project_id == "prj_test"
         return httpx.AsyncClient(transport=transport, base_url="http://testserver")
 
-    monkeypatch.setattr(mcp_server, "_client", client)
-    result = await mcp_server.rka_get_claims(
-        cluster_id="ecl_test", project_id="prj_test"
-    )
+    patch_shared(monkeypatch, "_client", client)
+    result = await mcp_server.rka_get_claims(cluster_id="ecl_test", project_id="prj_test")
 
     assert "clm_clear" in result and "contradicted=no" in result
     assert "clm_conflict" in result and "contradicted=yes" in result
@@ -75,8 +74,8 @@ async def test_get_claims_does_not_treat_missing_projection_as_clear(monkeypatch
             ],
         )
     )
-    monkeypatch.setattr(
-        mcp_server,
+    patch_shared(
+        monkeypatch,
         "_client",
         lambda _project_id=None: httpx.AsyncClient(
             transport=transport, base_url="http://testserver"

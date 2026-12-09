@@ -21,9 +21,7 @@ async def test_migration_044_installs_immutable_manifests_and_guarded_proposals(
         await db.initialize_phase2_schema()
         tables = {
             row["name"]
-            for row in await db.fetchall(
-                "SELECT name FROM sqlite_master WHERE type = 'table'"
-            )
+            for row in await db.fetchall("SELECT name FROM sqlite_master WHERE type = 'table'")
         }
         assert {
             "semantic_patch_context_manifests",

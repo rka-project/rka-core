@@ -47,9 +47,7 @@ async def api_client(tmp_path: Path):
     await lifespan.__aenter__()
     try:
         transport = httpx.ASGITransport(app=app)
-        async with httpx.AsyncClient(
-            transport=transport, base_url="http://testserver"
-        ) as client:
+        async with httpx.AsyncClient(transport=transport, base_url="http://testserver") as client:
             yield client
     finally:
         await lifespan.__aexit__(None, None, None)
@@ -214,9 +212,9 @@ async def test_supersede_rejects_wrapped_envelope_with_422(
     )
     # Required top-level fields that the wrapper hid behind 'new_decision':
     # at least one of question / decided_by / phase should be flagged.
-    assert any(
-        f in detail_text for f in ("question", "decided_by", "phase")
-    ), f"expected missing-required-field message; got: {detail_text[:600]}"
+    assert any(f in detail_text for f in ("question", "decided_by", "phase")), (
+        f"expected missing-required-field message; got: {detail_text[:600]}"
+    )
 
 
 @pytest.mark.asyncio
@@ -252,9 +250,7 @@ async def test_supersede_accepts_empty_phase_and_inherits(
 
 
 @pytest.mark.asyncio
-async def test_plain_decision_create_still_requires_phase(
-    api_client: httpx.AsyncClient
-):
+async def test_plain_decision_create_still_requires_phase(api_client: httpx.AsyncClient):
     """Regression guard: POST /api/decisions (plain create, NOT supersede)
     still requires phase. DecisionCreate(extra='forbid') with required
     phase: str — should remain 422 on missing phase. Pins the
@@ -331,8 +327,11 @@ async def _seed_decision(api_client: httpx.AsyncClient, q: str, chosen: str) -> 
     r = await api_client.post(
         "/api/decisions",
         json={
-            "question": q, "phase": "design", "decided_by": "brain",
-            "chosen": chosen, "rationale": "r",
+            "question": q,
+            "phase": "design",
+            "decided_by": "brain",
+            "chosen": chosen,
+            "rationale": "r",
             "related_journal": [jrn.json()["id"]],
         },
         headers=HEADERS,

@@ -40,10 +40,13 @@ _PACKAGED_ONLY_PREFIXES = ("writer/",)
 
 
 def _is_artifact(rel: Path) -> bool:
-    return any(
-        part in _SKIP_NAMES or part.startswith("._") or part.endswith(".pyc")
-        for part in rel.parts
-    ) or rel.name == "__init__.py"
+    return (
+        any(
+            part in _SKIP_NAMES or part.startswith("._") or part.endswith(".pyc")
+            for part in rel.parts
+        )
+        or rel.name == "__init__.py"
+    )
 
 
 def _tree(root: Path) -> dict[str, bytes]:
@@ -69,9 +72,7 @@ def test_plugin_skills_match_packaged_skills() -> None:
 
     only_packaged = sorted(set(packaged) - set(plugin))
     only_plugin = sorted(set(plugin) - set(packaged))
-    drifted = sorted(
-        rel for rel in set(packaged) & set(plugin) if packaged[rel] != plugin[rel]
-    )
+    drifted = sorted(rel for rel in set(packaged) & set(plugin) if packaged[rel] != plugin[rel])
     assert not only_packaged and not only_plugin and not drifted, (
         f"skill trees drifted — only in rka/skills: {only_packaged}; "
         f"only in plugin/skills: {only_plugin}; content differs: {drifted}. "
