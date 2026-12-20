@@ -4,7 +4,7 @@ This is the active, outcome-oriented roadmap for the RKA ecosystem. Detailed
 implementation work belongs in repository issues and pull requests; completed
 or superseded programs remain available as history.
 
-The active ecosystem has three repositories:
+Three product tracks define the Core ecosystem.
 
 - **RKA Core** — local-first research knowledge, provenance, retrieval,
   integrity, and stable REST/MCP contracts;
@@ -12,6 +12,11 @@ The active ecosystem has three repositories:
   adapters around released Core artifacts; and
 - **RKA Writer** — a researcher-controlled authoring graph and convergence
   workbench that consumes Core through public, project-scoped interfaces.
+
+The [writing handoff](docs/WRITING_HANDOFF.md) separates research evidence
+from collaboration requests, writing decisions, revision previews and
+independent reviews. Proposal Desk, Fu Research Suite and
+review-academic-writing can participate without becoming Core dependencies.
 
 Agentic orchestration remains shelved under
 [ADR 0013](docs/adr/0013-shelve-agentic-and-focus-core-writer.md). It is not an
@@ -23,12 +28,12 @@ active product, dependency, or roadmap track.
 |---|---|---|
 | Core separation E0-E2 | Complete | Preserve the deployed public contract while completing the Core 3.0 release gate. |
 | E3 Agentic extraction | Superseded | A new PI decision is required before any reactivation. |
-| E4 Writer extraction | Repository and legacy staging baseline complete; product design re-baselined | Complete Writer W0 before implementing a new authoring runtime. |
+| E4 Writer extraction | Repository and legacy staging baseline complete | Keep the research interface in Core and all new manuscript behavior in Writer. |
 | E5 Core 3.0 | Audit remediation and release gate active | Close confirmed security, index-recovery, and record-integrity gaps, then verify cross-platform artifacts and non-destructive legacy export. |
 | Legacy MCP tool surface | Removed for Core 3.1 ([ADR 0019](docs/adr/0019-retire-the-legacy-mcp-tool-surface-in-3.1.md)) | `rka/mcp/server.py` is split by domain (#182) and runs on the mcp 2.x SDK (#242, #268); both ship in Core 3.1.0. |
 | E6 ecosystem integration | Pending | Add reproducible Core-only, Core+App, and Core+Writer compatibility checks after the downstream vertical slices exist. |
 | RKA App Foundation 0 | Implementation candidate under review | Merge and pin the first released Core image by digest. |
-| RKA Writer | W0 design phase | Ratify the Authoring IR and validate one fully traceable paragraph. |
+| RKA Writer | V0 planned under Writer ADR 0009 | Back-test revision checks on private history, then validate in one real use. |
 
 Core audit-remediation E2 includes
 [E2a document parity and conservative legacy adoption](docs/superpowers/specs/2026-09-07-embedding-index-recovery.md).
@@ -63,8 +68,9 @@ flowchart LR
     A1 --> A2["A2<br/>user-owned Space template"]
     A2 --> A3["A3<br/>residual-friction review"]
 
-    Writer --> W0["W0<br/>Authoring IR and convergence protocol"]
-    W0 --> W1["W1<br/>one fully traceable paragraph"]
+    Writer --> V0["V0<br/>check manuscript revisions"]
+    V0 --> W1["W1<br/>one fully traceable paragraph"]
+    W0["W0 paused<br/>synthetic walkthrough and host probes"] -.-> W1
     W1 --> W2["W2<br/>semantic zoom and convergence engine"]
     W2 --> W3["W3<br/>document integration"]
     W3 --> W4["W4<br/>quality and isolated review"]
@@ -133,9 +139,15 @@ Writer progressively compiles reviewed research knowledge and explicit
 researcher decisions into a versioned authoring graph. Public prose is produced
 only as a bounded realization of approved sentence intents.
 
+[Writer ADR 0009](https://github.com/rka-project/rka-writer/pull/9) puts revision
+checks first. V0 needs no UI and makes no model calls. Paper Studio
+is deferred. W1 still requires explicit authorization and a host that meets
+the subscription, billing and isolation requirements.
+
 | Stage | Outcome | Exit gate |
 |---|---|---|
-| **W0 — Authoring IR and Core boundary** | Freeze artifact hierarchy, exact dependency edges, lifecycle/readiness, permissions, semantic patches, source maps, and Core bindings. | RFC and focused ADRs are accepted; schemas and sanitized fixtures represent every invariant. |
+| **V0 — Manuscript revision checks** | A per-paper workspace, a revision record, a deterministic check of a version or diff, and an agent protocol. | Replay private revision history, then test one real use. |
+| **W0 — Paused investigations** | Synthetic author walkthrough and host feasibility probes. | Neither blocks V0. The W1 runtime gates remain in force. |
 | **W1 — One fully traceable paragraph** | Move from one approved paper question through claim, evidence use, narrative move, paragraph contract, sentence intents, term locks, and accepted sentence realizations. | One grounded paragraph is reconstructable; an upstream change marks only affected artifacts stale and never silently rewrites prose. |
 | **W2 — Semantic zoom and convergence** | Add decision queue, branch comparison, locking, impact propagation, session recovery, and oscillation detection. | The researcher can converge from paper to sentence scale without losing accepted decisions. |
 | **W3 — Document integration** | Add Markdown/LaTeX source maps, stable anchors, Git synchronization, PDF compilation, and conflict-safe reconciliation. | Direct edits and upstream changes cannot silently overwrite accepted text. |
@@ -156,5 +168,5 @@ silent upstream-triggered rewrites.
 - Cross-repository compatibility is declared and tested; releases are not
   lockstep.
 
-The current execution plan is
-[`docs/superpowers/plans/2026-09-03-rka-ecosystem-active-roadmap.md`](docs/superpowers/plans/2026-09-03-rka-ecosystem-active-roadmap.md).
+The [September ecosystem plan](docs/superpowers/plans/2026-09-03-rka-ecosystem-active-roadmap.md)
+predates the Writer revision work. Use the Writer track above for its sequence.
