@@ -228,9 +228,10 @@ ecosystem now advances through three coordinated tracks:
 2. **Local-first access** — use RKA App for Foundation 0, agent-guided local
    setup, a fixed-sample read-only public demo, and an optional user-owned
    deployment template.
-3. **RKA Writer re-baseline** — freeze an Authoring IR and convergence protocol,
-   then validate one fully traceable paragraph before broader drafting or UI
-   implementation.
+3. **RKA Writer** — start with deterministic revision checks on existing
+   manuscripts, then validate one traceable paragraph under separate runtime
+   gates. See the [writing handoff](docs/WRITING_HANDOFF.md) for how downstream
+   tools use Core records and which decisions stay with the author.
 
 The earlier Agentic repository/extraction proposal is shelved. Its history is
 preserved, but it is not an active product, dependency, or installation path.
