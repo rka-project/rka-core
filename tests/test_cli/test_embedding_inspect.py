@@ -420,13 +420,22 @@ async def test_old_schema_is_not_migrated(db):
 
 
 @pytest.mark.asyncio
-async def test_deadline_failure_is_not_a_partial_healthy_result(db):
-    from rka.services.embedding_inspection import EmbeddingInspectionError, inspect_embedding_index
+async def test_deadline_failure_is_not_a_partial_healthy_result(db, monkeypatch):
+    from unittest.mock import Mock
+
+    from rka.services import embedding_inspection
 
     await setup_store(db)
-    with pytest.raises(EmbeddingInspectionError, match="budget_exceeded"):
-        await inspect_embedding_index(
-            data_dir=Path(db.db_path).parent, db_path=Path(db.db_path), timeout_seconds=1e-9
+    # Allow the first batch, then expire the inspection budget. Replace only
+    # this module's clock so SQLite and the event loop keep their real clocks.
+    clock = Mock()
+    clock.monotonic.side_effect = [100.0, 101.0, 131.0]
+    monkeypatch.setattr(embedding_inspection, "time", clock)
+    with pytest.raises(
+        embedding_inspection.EmbeddingInspectionError, match="^inspection_budget_exceeded$"
+    ):
+        await embedding_inspection.inspect_embedding_index(
+            data_dir=Path(db.db_path).parent, db_path=Path(db.db_path), timeout_seconds=30
         )
 
 
