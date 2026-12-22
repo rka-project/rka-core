@@ -33,7 +33,7 @@ RUN curl -fsSL -o sqlite-vec.zip \
     && gcc -O3 -fPIC -shared sqlite-vec.c -o vec0.so -lm
 
 # --- Stage 3: Locked dependency installer ---
-FROM ghcr.io/astral-sh/uv:0.13.13@sha256:b22461f453ec935bce4a4c3f81f6a0b108868936a28d19ba268187a561bb27af AS uv-tool
+FROM ghcr.io/astral-sh/uv:0.14.0@sha256:63f073253f2826c7776cfd6072c08003422c4ada0ed87c7edc734ad2358f2c7f AS uv-tool
 
 # --- Stage 4: Locked Python dependency builder ---
 FROM python:3.13-slim@sha256:881d80734ee05dca6f7f42dcb080975652a53c7eda9ba1f03bb8da31aa6a6ec2 AS python-deps
