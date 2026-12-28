@@ -119,7 +119,7 @@ async def rka_get_status(*, project_id: str) -> str:
         # if the route is unavailable or errors, we silently omit the line.
         backlog = None
         try:
-            mr = await c.get("/api/maintenance/summary")
+            mr = await c.get("/api/maintenance/summary", params={"include_handover": True})
             if mr.status_code == 200:
                 backlog = mr.json()
         except Exception:
@@ -129,6 +129,12 @@ async def rka_get_status(*, project_id: str) -> str:
             f"## Project: {status['project_name']}",
             f"Phase: {status.get('current_phase', 'not set')}",
         ]
+        if status.get("updated_at"):
+            lines.append(f"Status updated: {status['updated_at']}")
+        if backlog and backlog.get("handover_review"):
+            from rka.mcp.handlers.freshness import handover_warning
+
+            lines.append(handover_warning(backlog["handover_review"]))
         if status.get("summary"):
             lines.append(f"Summary: {status['summary']}")
         if status.get("blockers"):
@@ -174,6 +180,12 @@ async def rka_get_status(*, project_id: str) -> str:
             emb = {}
         lines.append("\n### Capabilities")
         lines.append(f"  {embedding_summary(emb)}")
+        index = (backlog or {}).get("embedding_index") or {}
+        if index.get("coverage_basis") == "metadata_only":
+            lines.append(
+                f"  Project index metadata: {index['matching_metadata_rows']}/{index['source_rows']} "
+                "source rows match the model and dimension. Vector contents not verified."
+            )
         warning = embedding_warning(emb)
         if warning:
             lines.append(f"  {warning}")
@@ -195,7 +207,7 @@ async def rka_get_status(*, project_id: str) -> str:
 async def rka_update_status(
     current_phase: str | None = None,
     summary: str | None = None,
-    blockers: str | None = None,
+    blockers: str | list[str] | None = None,
     metrics: dict | None = None,
     *,
     content: str | None = None,  # v2.6.1 additive alias for summary
@@ -206,7 +218,7 @@ async def rka_update_status(
     Args:
         current_phase: New phase
         summary: Updated project summary (PRIMARY FIELD).
-        blockers: Current blockers
+        blockers: Replacement blockers. Pass an empty list to clear them.
         metrics: Key metrics dict
         content: v2.6.1 additive alias for `summary` — accepted so
             LLMs that extrapolate the universal "content is the body

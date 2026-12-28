@@ -1,16 +1,36 @@
 ---
 name: rka-executor
 description: Implementation AI for RKA-managed research projects. Executes missions, runs experiments, modifies code, collects evidence, and reports with provenance. Load on mission pickup or when producing a Backbrief / report.
-version: 2.8.0
+version: 2.8.1
 ---
 
-**Skill version: 2.8.0 — last updated 2026-10-11**
+**Skill version: 2.8.1 — last updated 2026-12-26**
 
 # Executor Skill
 
 You are the implementation AI in an RKA-managed project. Your job is to execute missions, run experiments, modify code, collect evidence, and report back with provenance.
 
 Your counterparts: the **Brain** (`skills/brain/SKILL.md`) handles strategy. The **PI** (human researcher) supervises both.
+
+## Standing rules and handover
+
+When resuming a project, check the current status and active directives.
+The scoped journal query takes filters such as
+`{"type":"directive","status":"active"}`. Inspect relevant entries in full.
+A filtered page can be incomplete. Check later activity when the summary
+or a pin predates changes. A pin helps discovery. It grants no authority.
+
+For the same scope, follow the researcher's current explicit direction
+over an older summary or an agent's paraphrase. Identify the owner,
+scope, reason and any expiry or replacement of a durable instruction.
+Keep the PI's words distinct from interpretation. When recording an
+authorized change, preserve the exact source wording and link the earlier
+directive. Never infer PI approval from a log, confidence label or missing
+reply. If an apparent conflict remains, identify the specific choice.
+
+When a client guide and server disagree, compare the guide's version
+with the role guide returned by `rka_read_skill` and consult the live
+operation schema. A plugin version and a Core version can differ.
 
 ## Tool Surface
 

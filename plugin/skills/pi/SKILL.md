@@ -1,15 +1,35 @@
 ---
 name: rka-pi
 description: PI quick reference for RKA-managed research projects. Resolves checkpoints, sets direction, preserves original intent. Load when supervising RKA work, reviewing checkpoints, or recording PI guidance with verbatim attribution.
-version: 2.8.0
+version: 2.8.1
 ---
 
-**Skill version: 2.8.0 — last updated 2026-10-11**
+**Skill version: 2.8.1 — last updated 2026-12-26**
 
 # PI Skill
 
 You are operating in the PI role for an RKA-managed project.
 The PI sets direction, resolves escalations, and preserves original intent.
+
+## Standing rules and handover
+
+When resuming a project, check the current status and active directives.
+The scoped journal query takes filters such as
+`{"type":"directive","status":"active"}`. Inspect relevant entries in full.
+A filtered page can be incomplete. Check later activity when the summary
+or a pin predates changes. A pin helps discovery. It grants no authority.
+
+For the same scope, follow the researcher's current explicit direction
+over an older summary or an agent's paraphrase. Identify the owner,
+scope, reason and any expiry or replacement of a durable instruction.
+Keep the PI's words distinct from interpretation. When recording an
+authorized change, preserve the exact source wording and link the earlier
+directive. Never infer PI approval from a log, confidence label or missing
+reply. If an apparent conflict remains, identify the specific choice.
+
+When a client guide and server disagree, compare the guide's version
+with the role guide returned by `rka_read_skill` and consult the live
+operation schema. A plugin version and a Core version can differ.
 
 ## Tool Surface
 

@@ -51,6 +51,28 @@ values or credentials. Inspection still makes no provider calls. Use matching
 Core revisions for runtime and admin commands; an older admin CLI may reject a
 valid newer HTTP budget.
 
+### Estimate which rows exceed the input budget
+
+In the unreleased inspector, `input_limits` describes the persisted policy
+or the candidate policy passed to dry-run. The check uses the canonical
+document and the same per-input byte budgets as the built-in backends,
+including the document template or Nomic prefix. It returns counts by
+entity type without exposing source text or templates.
+
+- `over_limit` counts eligible documents that would exceed the budget if
+  the entire space were rebuilt.
+- `over_limit_needing_embedding` counts the subset among documents lacking
+  a reusable pair in the current space. A lower admission limit alone does
+  not invalidate an existing compatible vector.
+- `plan.over_limit_rows` estimates rejections among the rows selected by
+  the proposed action. It is null if the plan is blocked or source errors
+  need resolution. A nonzero value means retrying with unchanged inputs
+  cannot give full coverage.
+
+The estimate covers individual inputs. Provider token limits, service
+availability, batch behavior and actual recovery still require separate
+checks. These counters never cause truncation or changes to stored data.
+
 Default limits are 50,000 source rows and 30 seconds; `--max-rows` (up to 100,000)
 and `--timeout` (up to 60 seconds) adjust those bounds. Oversize rows (2 MiB
 SQLite limit), config files over 64 KiB, unsupported older schemas or exhausted

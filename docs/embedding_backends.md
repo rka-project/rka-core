@@ -151,6 +151,9 @@ inherited, and the child exits when its parent dies.
 
 - `embedding_input_limit`: a row is too large or a call exceeds its budget.
   Backfill leaves that row pending, reports failure and continues with valid rows.
+  A durable backfill whose only failures are deterministic per-document
+  preflight rejections now ends on that attempt. Mixed failures retain the
+  normal retry policy. See the [offline preflight](embedding-inspection.md#estimate-which-rows-exceed-the-input-budget).
   Existing durable entity jobs retain their normal finite retry/failed-state
   behavior. Long content remains stored and available to lexical retrieval;
   unchanged oversized input will not become embeddable merely by retrying it.
@@ -328,6 +331,14 @@ normal startup, without retrying inference. An explicit retry returns the index
 to `reindexing`; only a complete, consistent backfill can return it to `ready`.
 
 ### Seeing and closing coverage gaps
+
+The MCP health operation distinguishes REST liveness from retrieval. An
+intentionally disabled backend can have healthy lexical search. A failed,
+partial, unavailable or reindexing generation reports degraded health.
+Inspect the embedding details to see whether hybrid search is available.
+Project summaries with `include_handover=true` use metadata-only counts for
+the recorded generation. A matching row count cannot establish that the
+physical vectors exist or still correspond to the source text.
 
 `pending_maintenance` (MCP) and `GET /api/maintenance` carry an
 `embedding_index` block for the project: the index status, whether a backfill

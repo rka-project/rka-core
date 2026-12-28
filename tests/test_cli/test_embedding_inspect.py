@@ -420,6 +420,52 @@ async def test_old_schema_is_not_migrated(db):
 
 
 @pytest.mark.asyncio
+async def test_keyset_inspection_over_multiple_source_pages(db):
+    from rka.services import embedding_inspection
+
+    await setup_store(db)
+    async with db.transaction():
+        for i in range(33):
+            await db.execute(
+                "INSERT INTO journal (id, type, content, source, project_id) VALUES (?, 'note', ?, 'executor', 'proj_default')",
+                [f"jrn_page_{i:03d}", f"Fictional evidence {i}"],
+            )
+    report = await embedding_inspection.inspect_embedding_index(
+        data_dir=Path(db.db_path).parent, db_path=Path(db.db_path)
+    )
+    counts = report["entities"]["journal"]
+    assert counts["source_rows"] == 34
+    assert counts["reusable"] == 1
+    assert counts["needs_embedding"] == counts["vector_missing"] == 33
+    assert report["totals"]["source_rows"] == 40
+
+
+@pytest.mark.asyncio
+async def test_inspect_overrun_in_final_structural_checks_fails_closed(db, monkeypatch):
+    from unittest.mock import Mock
+    from rka.services import embedding_inspection
+
+    await setup_store(db)
+    counts = embedding_inspection._structural_counts
+    clock = Mock()
+    clock.monotonic.return_value = 100.0
+    monkeypatch.setattr(embedding_inspection, "time", clock)
+
+    async def expire(*args, **kwargs):
+        report = await counts(*args, **kwargs)
+        clock.monotonic.return_value = 131.0
+        return report
+
+    monkeypatch.setattr(embedding_inspection, "_structural_counts", expire)
+    with pytest.raises(
+        embedding_inspection.EmbeddingInspectionError, match="inspection_budget_exceeded"
+    ):
+        await embedding_inspection.inspect_embedding_index(
+            data_dir=Path(db.db_path).parent, db_path=Path(db.db_path), timeout_seconds=30
+        )
+
+
+@pytest.mark.asyncio
 async def test_deadline_failure_is_not_a_partial_healthy_result(db, monkeypatch):
     from unittest.mock import Mock
 
@@ -501,3 +547,65 @@ async def test_source_view_is_not_evaluated(db):
     assert result.exit_code == 2
     assert json.loads(result.output)["error"] == "source_schema_unsupported"
     assert "private-path" not in result.output
+
+
+@pytest.mark.parametrize(
+    "backend,options,limit,over",
+    [
+        ("fastembed", {"model_name": "nomic-ai/nomic-embed-text-v1.5"}, 2048, True),
+        ("fastembed", {"model_name": "synthetic"}, 2048, False),
+        ("ollama", {"model": "synthetic", "dim": 768}, 16384, False),
+        (
+            "openai_compat",
+            {
+                "model": "synthetic",
+                "dim": 768,
+                "base_url": "http://never.invalid",
+                "document_template": "private-template {text}",
+                "resource_limits": {"max_input_bytes": 2048},
+            },
+            2048,
+            True,
+        ),
+    ],
+)
+@pytest.mark.asyncio
+async def test_dry_run_preflights_candidate_document_format_without_inference(
+    db, backend, options, limit, over
+):
+    await setup_store(db)
+    data_dir = Path(db.db_path).parent
+    saved = (data_dir / "embedding_config.json").read_bytes()
+    # With UTF-8 this is exactly 2,048 bytes before adding any prefix.
+    await db.execute("UPDATE journal SET content=?, summary=NULL", ["é" * 1024])
+    target = data_dir / "candidate.json"
+    target.write_text(EmbeddingConfig(backend=backend, config=options).model_dump_json())
+    res = await invoke(db, "dry-run", "--target-config", str(target))
+    assert res.exit_code == 0, res.output
+    policy = json.loads(res.output)["input_limits"]
+    assert policy["policy"] == "candidate"
+    assert policy["max_input_bytes"] == limit
+    assert policy["over_limit"] == policy["over_limit_needing_embedding"] == int(over)
+    assert policy["by_entity"]["journal"]["needs_embedding"] == int(over)
+    assert json.loads(res.output)["plan"]["over_limit_rows"] == int(over)
+    assert "private-template" not in res.output and "never.invalid" not in res.output
+    assert (data_dir / "embedding_config.json").read_bytes() == saved
+    assert (await db.fetchone("SELECT CONTENT FROM journal"))["content"] == "é" * 1024
+
+
+@pytest.mark.asyncio
+async def test_input_budget_for_repair_excludes_reusable_pairs_even_if_the_new_limit_is_lower(db):
+    current = await setup_store(db)
+    cfg = current.model_copy(
+        update={"config": {**current.config, "resource_limits": {"max_input_bytes": 1}}}
+    )
+    EmbeddingConfigService(Path(db.db_path).parent).save_config(cfg, "system")
+    same = json.loads((await invoke(db, "dry-run")).output)
+    assert same["plan"]["action"] == "none"
+    assert same["input_limits"]["over_limit"] > 0 and same["plan"]["over_limit_rows"] == 0
+    await db.execute("UPDATE journal SET content='new alternative'")
+    report = json.loads((await invoke(db, "dry-run")).output)
+    assert report["plan"]["action"] == "repair_rows"
+    assert report["plan"]["over_limit_rows"] == 1
+    assert report["input_limits"]["policy"] == "persisted"
+    assert report["assessment"]["status"] == "needs_attention"

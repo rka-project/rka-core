@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Literal
+
 from fastapi import APIRouter, Depends, HTTPException, Query
 
 from rka.models.checkpoint import Checkpoint, CheckpointCreate, CheckpointResolve
@@ -26,10 +28,10 @@ async def create_checkpoint(
 
 @router.get("/checkpoints", response_model=list[Checkpoint])
 async def list_checkpoints(
-    status: str | None = None,
+    status: Literal["open", "resolved", "dismissed", "all"] | None = None,
     mission_id: str | None = None,
-    limit: int = Query(50, le=200),
-    offset: int = 0,
+    limit: int = Query(50, ge=1, le=200),
+    offset: int = Query(0, ge=0),
     svc: CheckpointService = Depends(get_scoped_checkpoint_service),
 ):
     return await svc.list(status=status, mission_id=mission_id, limit=limit, offset=offset)

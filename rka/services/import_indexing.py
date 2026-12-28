@@ -80,6 +80,11 @@ class ImportIndexing:
                 and state.generation == semantic["generation"]
             ),
             "embedding_job_id": embedding_id,
+            "error_code": "embedding_job_missing"
+            if missing
+            else semantic.get("error_code")
+            if semantic
+            else None,
             "generation": semantic["generation"] if semantic else None,
             "index_state": state.status if state else "unavailable",
             "processed": semantic["processed"] if semantic else progress.get("processed", 0),

@@ -19,7 +19,8 @@ from rka.models.journal import (
     JournalWriteReceipt,
     validate_capture,
 )
-from rka.services.base import BaseService, _now
+from rka.services.base import BaseService, EntityLinkValidationError, _now
+from rka.services.lifecycle import invalidate_entry_dependents
 from rka.services.jobs import JobQueue
 
 logger = logging.getLogger(__name__)
@@ -38,7 +39,7 @@ class JournalAttributionConflict(JournalAttributionError):
 
 
 class JournalWriteConflict(ValueError):
-    """A creation request ID was already committed with different intent."""
+    """A request ID or an already replaced predecessor conflicts with this write."""
 
 
 class NoteService(BaseService):
@@ -114,6 +115,18 @@ class NoteService(BaseService):
                             "request_id already used with different creation data"
                         )
                     return previous.entry
+            if data.supersedes is not None:
+                if data.status != "active" or data.confidence in {"retracted", "superseded"}:
+                    raise JournalWriteConflict("only an active entry can replace a journal entry")
+                predecessor = await self.db.fetchone(
+                    "SELECT status, confidence, superseded_by, pinned FROM journal "
+                    "WHERE id = ? AND project_id = ?",
+                    [data.supersedes, self.project_id],
+                )
+                if predecessor is None:
+                    raise EntityLinkValidationError("predecessor not found in this project")
+                if predecessor["superseded_by"]:
+                    raise JournalWriteConflict("journal entry already has a replacement")
             await self.db.execute(
                 """INSERT INTO journal
                    (id, type, content, summary, source, phase, verbatim_input, capture_mode,
@@ -148,11 +161,29 @@ class NoteService(BaseService):
                 # only `confidence` meant the flag never hid anything. 26
                 # superseded entries were live, 0 of them filterable.
                 # `decisions.py` has always set status here.
+                now = _now()
                 await self.db.execute(
                     "UPDATE journal SET superseded_by = ?, confidence = 'superseded', "
-                    "status = 'superseded', updated_at = ? "
+                    "status = 'superseded', pinned = 0, updated_at = ? "
                     "WHERE id = ? AND project_id = ?",
-                    [entry_id, _now(), data.supersedes, self.project_id],
+                    [entry_id, now, data.supersedes, self.project_id],
+                )
+                await invalidate_entry_dependents(self.db, self.project_id, {data.supersedes}, now)
+                await self.audit(
+                    "update",
+                    "journal",
+                    data.supersedes,
+                    actor_val,
+                    {
+                        "action": "supersede_note",
+                        "before": dict(predecessor),
+                        "after": {
+                            "status": "superseded",
+                            "confidence": "superseded",
+                            "pinned": 0,
+                            "superseded_by": entry_id,
+                        },
+                    },
                 )
 
             # Save user-provided tags immediately; auto-tags are deferred.
@@ -346,8 +377,12 @@ class NoteService(BaseService):
         if since:
             conditions.append("created_at >= ?")
             params.append(since)
-        if hide_superseded:
+        history = {"retracted", "superseded"}
+        if hide_superseded and status not in history and confidence not in history:
             conditions.append("status != 'superseded'")
+            conditions.append(
+                "status != 'retracted' AND confidence NOT IN ('superseded', 'retracted') AND superseded_by IS NULL"
+            )
         for tag in tags or []:
             conditions.append(
                 "EXISTS (SELECT 1 FROM tags t WHERE t.entity_type = 'journal'"
@@ -482,8 +517,6 @@ class NoteService(BaseService):
                 field in before and before[field] != after[field]
                 for field in ("content", "status", "confidence", "superseded_by")
             ):
-                from rka.services.lifecycle import invalidate_entry_dependents
-
                 await invalidate_entry_dependents(
                     self.db, self.project_id, {entry_id}, updates["updated_at"]
                 )

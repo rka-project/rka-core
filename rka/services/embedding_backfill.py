@@ -74,10 +74,14 @@ class JobStatus:
     error: str | None = None
     # monotonic timestamp at registration; used to compute elapsed_seconds
     _started_perf: float = 0.0
+    # Internal retry signal. Only set if every observed failure was a
+    # deterministic per-document admission rejection, never a backend error.
+    _only_input_limits: bool = False
 
     def snapshot(self) -> dict[str, Any]:
         out = asdict(self)
         out.pop("_started_perf", None)
+        out.pop("_only_input_limits", None)
         if self._started_perf > 0:
             out["elapsed_seconds"] = round(time.monotonic() - self._started_perf, 3)
         return out
@@ -393,8 +397,9 @@ ProgressCallback = Callable[[JobStatus], Awaitable[None] | None]
 class _BackfillBatchError(Exception):
     """Per-type embed_batch failure; carries the formatted detail."""
 
-    def __init__(self, detail: str) -> None:
+    def __init__(self, detail: str, *, only_input_limits: bool = False) -> None:
         self.detail = detail
+        self.only_input_limits = only_input_limits
         super().__init__(detail)
 
 
@@ -402,9 +407,12 @@ class _BackfillBatchError(Exception):
 class _RowErrors:
     count: int = 0
     samples: list[str] = field(default_factory=list)
+    input_limits: int = 0
 
-    def record(self, entity_id: str, exc: Exception) -> None:
+    def record(self, entity_id: str, exc: Exception, *, preflight: bool = False) -> None:
         self.count += 1
+        if preflight and isinstance(exc, EmbeddingInputLimit):
+            self.input_limits += 1
         if len(self.samples) < 3:
             # Resource errors contain only limit names/counts. Arbitrary backend
             # or compose exceptions may contain input text or credentials.
@@ -486,6 +494,7 @@ class BackfillService:
         five entity types so the upper-bound batch is somewhat larger.
         """
         status.state = "running"
+        status._only_input_limits = False
 
         if not bool(getattr(self._db, "vec_available", False)):
             status.state = "failed"
@@ -530,6 +539,7 @@ class BackfillService:
 
         # Step 2: iterate entity types, isolating per-type batch failures.
         type_errors: list[str] = []
+        only_input_limits = True
         for et in types:
             if per_type_totals[et] == 0:
                 continue
@@ -537,12 +547,14 @@ class BackfillService:
             try:
                 await self._backfill_one_type(cfg, status, progress_callback)
             except _BackfillBatchError as exc:
+                only_input_limits &= exc.only_input_limits
                 type_errors.append(f"{et}: {exc.detail}")
                 logger.warning("backfill %s batch failed: %s", et, exc.detail)
 
         # Step 3: terminal state.
         if type_errors:
             status.state = "failed"
+            status._only_input_limits = only_input_limits
             if len(type_errors) == 1:
                 # v2.4 single-type error format: "batch embed failed (...)".
                 status.error = f"batch embed failed: {type_errors[0]}"
@@ -653,7 +665,7 @@ class BackfillService:
                         try:
                             validate(text)
                         except EmbeddingInputLimit as exc:
-                            row_errors.record(r.get(cfg.id_column), exc)
+                            row_errors.record(r.get(cfg.id_column), exc, preflight=True)
                             continue
                     work.append((r, text))
 
@@ -671,9 +683,7 @@ class BackfillService:
                 await assert_job_write(self._db)
                 vectors = await self._embeddings.embed_batch([t for _, t in work], is_query=False)
             except Exception as exc:  # noqa: BLE001
-                raise _BackfillBatchError(
-                    f"(cursor at {last_id}): {type(exc).__name__}: {exc!s}"
-                ) from exc
+                raise _BackfillBatchError(f"(cursor at {last_id}): {type(exc).__name__}") from None
             if len(vectors) != len(work):
                 raise _BackfillBatchError(
                     f"(cursor at {last_id}): backend returned "
@@ -792,7 +802,10 @@ class BackfillService:
             await _emit_progress(progress_callback, status)
 
         if row_errors.count:
-            raise _BackfillBatchError(f"vector writes failed: {row_errors.summary()}")
+            raise _BackfillBatchError(
+                f"vector writes failed: {row_errors.summary()}",
+                only_input_limits=row_errors.input_limits == row_errors.count,
+            )
 
 
 async def _emit_progress(cb: ProgressCallback | None, status: JobStatus) -> None:

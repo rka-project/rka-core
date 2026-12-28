@@ -92,7 +92,7 @@ class CheckpointService(BaseService):
 
         conditions.append("project_id = ?")
 
-        if status:
+        if status not in (None, "all"):
             conditions.append("status = ?")
             params.append(status)
         if mission_id:
@@ -103,7 +103,7 @@ class CheckpointService(BaseService):
         params.extend([limit, offset])
 
         rows = await self.db.fetchall(
-            f"SELECT * FROM checkpoints WHERE {where} ORDER BY created_at DESC LIMIT ? OFFSET ?",
+            f"SELECT * FROM checkpoints WHERE {where} ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?",
             params,
         )
         return [self._row_to_model(row) for row in rows]

@@ -394,7 +394,7 @@ class QueryReportArgs(ProjectScopedArgs):
 class QueryCheckpointsArgs(ProjectScopedArgs):
     """[ANY] List checkpoints (default: open).
 
-    Filter: ``{'status': 'open' | 'resolved' | 'all'}``.
+    Filter: ``{'status': 'open' | 'resolved' | 'dismissed' | 'all'}``.
     """
 
     operation: Literal["checkpoints"] = "checkpoints"
@@ -498,7 +498,8 @@ class QueryResearchMapArgs(ProjectScopedArgs):
 class QueryReviewQueueArgs(ProjectScopedArgs, PaginatedFiltersMixin):
     """[BRAIN] Pending review items (claims, clusters needing synthesis, etc.).
 
-    Filter keys: ``status`` (``pending`` | ``reviewed`` | ``all``), ``target_type``.
+    Filter keys: status (pending, acknowledged, resolved, dismissed,
+    reviewed for all non-pending items, or all), target_type and flag.
     """
 
     operation: Literal["review_queue"] = "review_queue"
@@ -1429,7 +1430,7 @@ class QueryCapabilitiesArgs(UnscopedArgs):
 
 
 class QueryHealthArgs(UnscopedArgs):
-    """[ANY] API health probe (UNSCOPED)."""
+    """[ANY] API liveness and retrieval availability (UNSCOPED)."""
 
     operation: Literal["health"] = "health"
 
@@ -4589,7 +4590,7 @@ class UpdateStatusArgs(ProjectScopedArgs):
     ] = None
     blockers: Annotated[
         Optional[list[str]],
-        Field(default=None, description="Replacement blockers list."),
+        Field(default=None, description="Replacement blockers list. Use [] to clear."),
     ] = None
     metrics: Annotated[
         Optional[dict[str, Any]],

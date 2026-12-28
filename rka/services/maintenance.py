@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from rka.services.currentness import pending_review_sql
+from rka.services.currentness import handover_activity, pending_review_sql
 
 import logging
 from typing import Any
@@ -29,7 +29,7 @@ class MaintenanceService(BaseService):
     def __init__(self, db: Database, project_id: str = "proj_default"):
         super().__init__(db, project_id=project_id)
 
-    async def get_backlog_summary(self) -> dict[str, Any]:
+    async def get_backlog_summary(self, *, include_handover: bool = False) -> dict[str, Any]:
         """Lightweight COUNT-only summary of the maintenance backlog.
 
         Returns {total_items, top_categories: [{name, count}, ...]} sorted by
@@ -39,12 +39,17 @@ class MaintenanceService(BaseService):
         """
         async with self.db.transaction(write=False):
             counts = await self._get_backlog_counts()
+            details = {}
+            if include_handover:
+                details["handover_review"] = await handover_activity(self.db, self.project_id)
+                details["embedding_index"] = await self._embedding_coverage(self.project_id)
         top = sorted(
             [{"name": k, "count": v} for k, v in counts.items() if v > 0],
             key=lambda d: d["count"],
             reverse=True,
         )[:3]
         return {
+            **details,
             "total_items": sum(counts.values()),
             "top_categories": top,
             "scope": "project",
@@ -295,17 +300,19 @@ class MaintenanceService(BaseService):
                 "hint": "No embedding index generation is recorded; search is lexical.",
             }
         missing: dict[str, int] = {}
+        records = 0
         for entity_type, cfg in _ENTITY_BACKFILL_CONFIGS.items():
             row = await self.db.fetchone(
-                f"""SELECT COUNT(*) AS n FROM {cfg.source_table} s
-                    WHERE s.project_id = ? AND NOT EXISTS (
+                f"""SELECT COUNT(*) AS records, COUNT(*) FILTER (WHERE NOT EXISTS (
                         SELECT 1 FROM embedding_metadata m
                         WHERE m.entity_type = ? AND m.entity_id = s.{cfg.id_column}
                           AND m.project_id = s.project_id
-                          AND m.model_name = ? AND m.dimensions = ?)""",
-                [pid, entity_type, state.model_name, state.dimensions],
+                          AND m.model_name = ? AND m.dimensions = ?)) AS n
+                    FROM {cfg.source_table} s WHERE s.project_id = ?""",
+                [entity_type, state.model_name, state.dimensions, pid],
             )
             missing[entity_type] = row["n"]
+            records += row["records"]
         total = sum(missing.values())
         if state.status in {"failed", "partial"}:
             hint = (
@@ -333,6 +340,9 @@ class MaintenanceService(BaseService):
             "scope": "project",
             "records_without_current_vector": missing,
             "missing_total": total,
+            "source_rows": records,
+            "matching_metadata_rows": records - total,
+            "coverage_basis": "metadata_only",
             "hint": hint,
         }
 

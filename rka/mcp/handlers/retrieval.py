@@ -45,7 +45,7 @@ def _currency_marker(hit: dict) -> str:
     if superseded_by:
         return f"  ⚠ SUPERSEDED → {superseded_by}"
     status = (hit.get("status") or "").strip().lower()
-    if status in {"superseded", "retracted", "abandoned"}:
+    if status in {"draft", "superseded", "retracted", "abandoned"}:
         return f"  ⚠ {status.upper()}"
     if hit.get("stale"):
         return "  ⚠ STALE"
@@ -303,7 +303,11 @@ async def rka_get_journal(
         tags: Only entries carrying every listed tag
     """
     async with _client(project_id) as c:
-        params = {"limit": limit, "hide_superseded": True}
+        history = {"superseded", "retracted"}
+        params = {
+            "limit": limit,
+            "hide_superseded": status not in history and confidence not in history,
+        }
         if type:
             params["type"] = type
         if phase:
@@ -326,6 +330,9 @@ async def rka_get_journal(
         lines = []
         for e in entries:
             pi_marker = " [PI]" if e.get("source") == "pi" else ""
+            state = e.get("status")
+            if state and state != "active":
+                pi_marker += f" [{state}]"
             lines.append(
                 f"{e['id']} [{e['type']}]{pi_marker} ({e['confidence']}) {e['content'][:500]}"
             )

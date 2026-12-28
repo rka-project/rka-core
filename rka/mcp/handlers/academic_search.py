@@ -7,6 +7,7 @@ dispatch; moved verbatim out of ``rka/mcp/server.py`` (#182).
 
 from __future__ import annotations
 
+import asyncio
 import httpx
 import re
 
@@ -192,10 +193,26 @@ async def rka_search_semantic_scholar(
 
     try:
         async with hx.AsyncClient(timeout=15.0, headers=headers) as client:
-            r = await client.get(
-                "https://api.semanticscholar.org/graph/v1/paper/search",
-                params=params,
-            )
+            url = "https://api.semanticscholar.org/graph/v1/paper/search"
+            r = await client.get(url, params=params)
+            if r.status_code == 429:
+                # Retry only the idempotent lookup. Respect long, dated or
+                # unfamiliar Retry-After hints by deferring to the caller.
+                delay = r.headers.get("retry-after", "1").strip()
+                if delay in {"0", "1", "2", "3"}:
+                    await asyncio.sleep(max(1, int(delay)))
+                    r = await client.get(url, params=params)
+                if r.status_code == 429:
+                    msg = "Semantic Scholar rate limit (429). Wait before searching again."
+                    if not s2_key:
+                        msg += " For more frequent searches, see the mcp-credentials guide for SEMANTIC_SCHOLAR_API_KEY."
+                    return error_result(
+                        {
+                            "error": "literature_search_failed",
+                            "source": "semantic_scholar",
+                            "message": msg,
+                        }
+                    )
             _raise_with_detail(r)
             data = r.json()
     except Exception as exc:
@@ -309,7 +326,7 @@ async def rka_search_arxiv(
 
     try:
         async with hx.AsyncClient(timeout=15.0) as client:
-            r = await client.get("http://export.arxiv.org/api/query", params=params)
+            r = await client.get("https://export.arxiv.org/api/query", params=params)
             _raise_with_detail(r)
             xml_text = r.text
     except Exception as exc:

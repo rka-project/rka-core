@@ -1117,6 +1117,8 @@ class KnowledgePackService(BaseService):
         project_id: str | None = None,
         project_name: str | None = None,
         defer_indexing: bool = False,
+        *,
+        include_id_map: bool = False,
     ) -> KnowledgePackImportResult:
         with zipfile.ZipFile(fileobj) as archive:
             manifest = self._load_manifest(archive)
@@ -1167,8 +1169,10 @@ class KnowledgePackService(BaseService):
                 source_tables,
                 project_id=str(source_project["id"]),
             )
+            id_map = self._build_id_map(source_tables)
             tables = self._remap_tables(
                 source_tables,
+                id_map=id_map,
                 source_project_id=source_project["id"],
                 target_project_id=target_project_id,
             )
@@ -1225,6 +1229,7 @@ class KnowledgePackService(BaseService):
                     await self._insert_row("project_states", state_row)
 
                     imported_counts: dict[str, int] = {}
+                    imported_ids: set[str] = set()
                     artifact_files_restored = 0
 
                     for table in _INSERT_ORDER:
@@ -1247,6 +1252,8 @@ class KnowledgePackService(BaseService):
 
                         for row in rows:
                             await self._insert_row(table, row)
+                            if include_id_map and table in _ID_ENTITY_TYPES and row.get("id"):
+                                imported_ids.add(str(row["id"]))
                             if table == "claim_scope_versions":
                                 await self.db.execute(
                                     """UPDATE claims SET scope_revision = ?
@@ -1330,6 +1337,11 @@ class KnowledgePackService(BaseService):
             artifact_files_restored=artifact_files_restored,
             integrity_issues=preflight_issues + integrity_issues,
             indexing=indexing,
+            # A legacy pack may have redundant memberships removed before
+            # insertion. Never offer a mapping to a row we did not restore.
+            id_map={old: new for old, new in id_map.items() if new in imported_ids}
+            if include_id_map
+            else None,
         )
 
     async def import_status(self, job_id=None):
@@ -1977,10 +1989,10 @@ class KnowledgePackService(BaseService):
         self,
         tables: dict[str, list[dict[str, Any]]],
         *,
+        id_map: dict[str, str],
         source_project_id: str,
         target_project_id: str,
     ) -> dict[str, list[dict[str, Any]]]:
-        id_map = self._build_id_map(tables)
         remapped: dict[str, list[dict[str, Any]]] = {}
         for table in tables:
             remapped[table] = [

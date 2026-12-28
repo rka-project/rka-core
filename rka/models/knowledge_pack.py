@@ -17,3 +17,4 @@ class KnowledgePackImportResult(BaseModel):
     artifact_files_restored: int = 0
     integrity_issues: list[dict] = Field(default_factory=list)
     indexing: dict[str, Any] | None = None
+    id_map: dict[str, str] | None = None

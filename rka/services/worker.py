@@ -341,7 +341,7 @@ class EnrichmentWorker:
 
     async def run_once(self) -> bool:
         """Process one job if available."""
-        from rka.services.embedding_jobs import BACKFILL_JOB_TYPES
+        from rka.services.embedding_jobs import BACKFILL_JOB_TYPES, BackfillInputRejected
 
         job = await self.queue.claim_next(self.worker_id)
         if job is None:
@@ -384,7 +384,7 @@ class EnrichmentWorker:
                     durable_error,
                     retry=not (
                         job["job_type"] in BACKFILL_JOB_TYPES
-                        and isinstance(exc, EmbeddingGenerationMismatch)
+                        and isinstance(exc, (EmbeddingGenerationMismatch, BackfillInputRejected))
                     ),
                 )
             except JobLeaseLost:

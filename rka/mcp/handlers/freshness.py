@@ -14,6 +14,22 @@ from rka.mcp.core import (
 )
 
 
+def handover_warning(info: dict) -> str:
+    """Describe a timestamp difference without asserting that a rule is obsolete."""
+    targets = []
+    if info.get("status_updated_at"):
+        targets.append("project status")
+    pins = info.get("earlier_pinned_ids") or []
+    if pins:
+        suffix = " …" if len(pins) > 5 or info.get("more_pins") else ""
+        targets.append("pinned notes " + ", ".join(pins[:5]) + suffix)
+    return (
+        f"Review {' and '.join(targets)} against newer activity "
+        f"{info['latest_activity_id']} ({info['latest_activity_at']}). "
+        "The dates alone do not establish a conflict."
+    )
+
+
 # ============================================================
 # Knowledge freshness tools
 # ============================================================
@@ -163,10 +179,13 @@ async def rka_check_freshness(
         data = r.json()
 
     total = data.get("total_items", 0)
-    if total == 0:
-        return "Knowledge base is fresh — no staleness issues detected."
-
-    lines = [f"## Knowledge Freshness: {total} items need review\n"]
+    lines = [
+        f"## Knowledge Freshness: {total} items need review\n"
+        if total
+        else "No claim or cluster freshness flags in this scan."
+    ]
+    if data.get("handover_review"):
+        lines.append(handover_warning(data["handover_review"]))
     for key, cat in data.get("categories", {}).items():
         if cat["count"] == 0:
             continue

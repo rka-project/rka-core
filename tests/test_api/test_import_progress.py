@@ -85,6 +85,25 @@ async def _import(client: httpx.AsyncClient) -> httpx.Response:
 
 
 class TestTheImportReturnsEarly:
+    async def test_external_references_can_follow_the_actual_import(self, client):
+        response = await client.post(
+            "/api/projects/import",
+            files={"file": ("study.zip", _pack(), "application/zip")},
+            data={"project_id": "prj_new", "project_name": "New", "include_id_map": "true"},
+        )
+        assert response.status_code == 202, response.text
+        body = response.json()
+        mapped = body["id_map"]
+        assert len(mapped) == 3 and len(set(mapped.values())) == 3
+        for i in range(3):
+            old = f"jrn_01IMPORTPROGRESS{i:09d}"
+            assert mapped[old] != old
+            path = "/api/notes/" + mapped[old]
+            note = await client.get(path, headers={"X-RKA-Project": "prj_new"})
+            assert note.json()["content"] == f"imported entry {i}"
+            assert (await client.get(path, headers=HEADERS)).status_code == 404
+        assert "id_map" not in (await client.get(body["indexing"]["status_url"])).json()
+
     @pytest.mark.asyncio
     async def test_it_answers_202_not_200(self, client):
         response = await _import(client)
@@ -113,6 +132,7 @@ class TestTheImportReturnsEarly:
     @pytest.mark.asyncio
     async def test_the_result_still_carries_the_import_summary(self, client):
         body = (await _import(client)).json()
+        assert "id_map" not in body
         assert body["project_name"] == "import progress"
         assert body["imported_counts"]["journal"] == 3
 

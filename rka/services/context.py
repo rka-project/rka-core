@@ -34,6 +34,7 @@ from datetime import datetime, timezone
 from rka.infra.database import Database
 from rka.infra.llm import LLMClient
 from rka.models.context import ContextPackage
+from rka.services.currentness import currentness
 from rka.services.search import SearchService
 
 logger = logging.getLogger(__name__)
@@ -537,6 +538,10 @@ class ContextEngine:
                 [hit.entity_id, project_id],
             )
             if row:
+                if hit.entity_type == "journal" and (
+                    row.get("status") != "active" or not currentness(row)["is_current"]
+                ):
+                    continue
                 row["entity_type"] = hit.entity_type
                 results.append(row)
         return results
@@ -594,7 +599,8 @@ class ContextEngine:
         rows = await self.db.fetchall(
             f"""SELECT *, 'journal' AS entity_type, {_IMPORTANCE_CASE} AS imp_rank
                 FROM journal j
-                WHERE project_id = ? AND confidence != 'superseded' {phase_filter}
+                WHERE project_id = ? AND status = 'active'
+                  AND confidence NOT IN ('retracted', 'superseded') AND superseded_by IS NULL {phase_filter}
                 ORDER BY imp_rank DESC, created_at DESC LIMIT ?""",
             params,
         )
@@ -610,7 +616,8 @@ class ContextEngine:
         pinned_rows = await self.db.fetchall(
             f"""SELECT *, 'journal' AS entity_type, {_IMPORTANCE_CASE} AS imp_rank
                 FROM journal j
-                WHERE project_id = ? AND confidence != 'superseded'
+                WHERE project_id = ? AND status = 'active'
+                  AND confidence NOT IN ('retracted', 'superseded') AND superseded_by IS NULL
                   AND (pinned = 1 OR (source = 'pi' AND type = 'directive'))
                 ORDER BY imp_rank DESC, created_at DESC LIMIT 30""",
             [project_id],
@@ -679,10 +686,16 @@ class ContextEngine:
 
         if etype == "journal":
             pi_tag = " [PI]" if entry.get("source") == "pi" else ""
+            # Explicit historical anchors remain available, with a visible status.
+            historical = ""
+            if entry.get("status") == "draft":
+                historical = "[DRAFT] "
+            elif not currentness(entry)["is_current"]:
+                historical = "[HISTORICAL] "
             verbatim = entry.get("verbatim_input")
             verbatim_line = f'\n  PI said: "{verbatim[:200]}"' if verbatim else ""
             return (
-                f"[{entry.get('type', 'note')}|{entry.get('confidence', '?')}|"
+                f"{historical}[{entry.get('type', 'note')}|{entry.get('confidence', '?')}|"
                 f"{entry.get('importance', 'normal')}]{pi_tag} {eid}: "
                 f"{(entry.get('content') or '')[:max_len]}{verbatim_line}"
             )

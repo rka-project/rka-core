@@ -56,6 +56,21 @@ sets the revision-first direction. This page describes the boundary for clients 
 
 ## Keep a handoff current
 
+Check the source journal with `GET /api/notes/{id}` as well as the claim.
+A scope can remain reviewed after its source is superseded. The claim can
+then report a ready scope and a stale evidence basis at the same time.
+Preserve both observations and revisit the affected use. Check the
+[handover summary](CURRENTNESS.md#handover-and-automatic-context) for later
+activity before treating a status or pinned note as guidance.
+
+When importing a knowledge pack to a new project, `include_id_map=true`
+on the multipart import request returns an optional `id_map` in the initial
+202 response. It covers restored entity IDs. Save it privately if external
+references need reconciliation. Import polling omits the mapping. Resolve
+each replacement ID and verify the new project, source, content and scope
+before proposing a new reference in Writer. Existing authorizations remain
+bound to their original versions.
+
 Follow a superseded decision's `superseded_by` chain to an active decision.
 A missing link, cycle or other terminal status leaves the proposed use open.
 Do not treat a pinned summary as a current standing rule.

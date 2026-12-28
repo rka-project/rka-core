@@ -20,6 +20,22 @@ class BackfillScopeBusy(RuntimeError):
     pass
 
 
+class BackfillInputRejected(RuntimeError):
+    """All errors were per-document input rejections under the current budget."""
+
+
+def _error_code(error):
+    if not error:
+        return None
+    if error.startswith("embedding_"):
+        return error.split(":", 1)[0]
+    # Pre-upgrade jobs stored per-row codes inside a bounded summary. Use
+    # that hint for display only, never to infer retry policy.
+    if error.startswith("batch embed failed") and ": embedding_input_limit:" in error:
+        return "embedding_input_limit"
+    return None
+
+
 def validate_types(entity_types=None):
     if entity_types is None:
         return _DEFAULT_ENTITY_TYPES
@@ -197,9 +213,7 @@ class EmbeddingJobs:
             "max_attempts": job["max_attempts"],
             "run_after": job["run_after"],
             "lease_until": job["lease_until"],
-            "error_code": error.split(":", 1)[0]
-            if error and error.startswith("embedding_")
-            else None,
+            "error_code": _error_code(error),
         }
 
     async def cancel(self, job_id):
@@ -266,6 +280,8 @@ class EmbeddingJobs:
             entity_types=validate_types(payload["entity_types"]),
         )
         if status.state != "complete":
+            if status._only_input_limits:
+                raise BackfillInputRejected(f"embedding_input_limit: {status.error}")
             raise RuntimeError(status.error or "embedding_backfill_failed")
         return {"processed": status.processed, "total": status.total}
 

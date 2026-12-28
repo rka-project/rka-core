@@ -42,7 +42,7 @@ async def apply_decision_impact(db, project_id, old_id, new_id, actor, now, *, r
     affected = await find_affected_entries(db, project_id, old_id)
     service = BaseService(db, project_id=project_id)
     explicit = await db.fetchall(
-        """SELECT j.id, j.status FROM directive_dependencies d JOIN journal j
+        """SELECT j.id, j.status, j.pinned FROM directive_dependencies d JOIN journal j
         ON j.id = d.directive_id AND j.project_id = d.project_id
         WHERE d.project_id = ? AND d.decision_id = ? AND j.type = 'directive'""",
         [project_id, old_id],
@@ -51,7 +51,7 @@ async def apply_decision_impact(db, project_id, old_id, new_id, actor, now, *, r
         if row["status"] != "active":
             continue
         await db.execute(
-            "UPDATE journal SET status = 'superseded', updated_at = ? WHERE id = ? AND project_id = ?",
+            "UPDATE journal SET status = 'superseded', pinned = 0, updated_at = ? WHERE id = ? AND project_id = ?",
             [now, row["id"], project_id],
         )
         await service.audit(
@@ -61,8 +61,8 @@ async def apply_decision_impact(db, project_id, old_id, new_id, actor, now, *, r
             actor,
             {
                 "action": "dependency_superseded",
-                "before": {"status": row["status"]},
-                "after": {"status": "superseded"},
+                "before": {"status": row["status"], "pinned": row["pinned"]},
+                "after": {"status": "superseded", "pinned": 0},
                 "old_decision_id": old_id,
                 "new_decision_id": new_id,
             },

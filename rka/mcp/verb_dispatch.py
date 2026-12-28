@@ -1104,7 +1104,9 @@ async def dispatch_query(
     if scope == "review_queue":
         return await legacy(
             status=f.get("status", "pending"),
-            limit=limit or f.get("limit", 20),
+            limit=limit if limit is not None else f.get("limit", 20),
+            target_type=f.get("target_type"),
+            flag=f.get("flag"),
             project_id=project_id,
         )
 
@@ -1886,9 +1888,34 @@ async def dispatch_session(
 
         try:
             async with _client() as c:
-                r = await c.get("/api/projects")
+                r = await c.get("/api/health")
                 ok = r.is_success
                 code = r.status_code
+                result = {"status": "healthy" if ok else "degraded", "rest_status_code": code}
+                if ok:
+                    # REST liveness is independent of optional semantic retrieval.
+                    # A configured but broken index should not look like an
+                    # intentionally lexical-only installation.
+                    try:
+                        from rka.models.capabilities import EmbeddingCapability
+
+                        cap = await c.get("/api/capabilities", timeout=2.0)
+                        cap.raise_for_status()
+                        embedding = EmbeddingCapability.model_validate(cap.json()["embedding"])
+                        result["embedding"] = embedding.model_dump()
+                        if embedding.index_status in {
+                            "failed",
+                            "partial",
+                            "reindexing",
+                            "unavailable",
+                        } or (embedding.index_status == "ready" and not embedding.available):
+                            result["status"] = "degraded"
+                    except (httpx.HTTPError, KeyError, TypeError, ValueError):
+                        result.update(
+                            status="degraded",
+                            embedding=None,
+                            warning="Capability check unavailable",
+                        )
         except Exception as exc:
             # `str(httpx.ReadTimeout())` is the empty string, so the operation
             # whose entire job is reporting reachability answered
@@ -1904,13 +1931,7 @@ async def dispatch_session(
                 },
                 indent=2,
             )
-        return json.dumps(
-            {
-                "status": "healthy" if ok else "degraded",
-                "rest_status_code": code,
-            },
-            indent=2,
-        )
+        return json.dumps(result, indent=2)
 
     return _err(
         "invalid_action",

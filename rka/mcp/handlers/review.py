@@ -30,6 +30,8 @@ async def rka_get_review_queue(
     limit: int = 20,
     *,
     project_id: str,
+    target_type: str | None = None,
+    flag: str | None = None,
 ) -> str:
     """Get items in the Brain review queue.
 
@@ -38,18 +40,25 @@ async def rka_get_review_queue(
     re-distillation reviews, cross-topic links, and stale themes.
 
     Args:
-        status: Filter by status (pending, acknowledged, resolved, dismissed)
+        status: pending, acknowledged, resolved, dismissed, reviewed (non-pending), or all
+        target_type: Stored item type
+        flag: Review reason
         limit: Max results
     """
     async with _client(project_id) as c:
-        r = await c.get("/api/review-queue", params={"status": status, "limit": limit})
+        params = {"status": status, "limit": limit, "target_type": target_type, "flag": flag}
+        r = await c.get(
+            "/api/review-queue", params={k: v for k, v in params.items() if v is not None}
+        )
         _raise_with_detail(r)
     items = r.json()
     if not items:
-        return f"No {status} review items."
-    lines = [f"Review queue ({len(items)} {status} items):"]
+        return "No review items." if status == "all" else f"No {status} review items."
+    lines = [f"Review queue ({len(items)} items, filter={status}):"]
     for item in items:
-        lines.append(f"  [{item['id']}] {item['flag']} — {item['item_type']}:{item['item_id']}")
+        lines.append(
+            f"  [{item['id']}] status={item['status']} {item['flag']} — {item['item_type']}:{item['item_id']}"
+        )
         if item.get("context"):
             ctx = (
                 item["context"] if isinstance(item["context"], str) else json.dumps(item["context"])
