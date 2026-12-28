@@ -285,6 +285,11 @@ class ProjectService(BaseService):
             else:
                 updates[field] = value
 
+        # An empty replacement list normalizes to SQL NULL. Only an omitted
+        # field means “keep the old blockers”. Preserve other partial updates.
+        if "blockers" in data.model_fields_set:
+            updates["blockers"] = data.blockers
+
         if not updates:
             return current
 

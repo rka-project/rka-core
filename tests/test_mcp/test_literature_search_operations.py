@@ -203,6 +203,11 @@ def network(monkeypatch):
         if state["fail"] and host in {"api.semanticscholar.org", "export.arxiv.org"}:
             raise httpx.ConnectError("synthetic outage", request=request)
         if host == "api.semanticscholar.org":
+            if state.get("rate_limit"):
+                state["rate_limit"] -= 1
+                return httpx.Response(
+                    429, headers=state.get("headers", {}), text="private upstream detail"
+                )
             return httpx.Response(200, json=S2_PAPERS)
         if host == "export.arxiv.org":
             return httpx.Response(200, text=ARXIV_FEED)
@@ -246,6 +251,51 @@ def text_of(result: types.CallToolResult) -> str:
 
 def literature_posts(requests):
     return [r for r in requests if r.url.path == "/api/literature"]
+
+
+@pytest.mark.parametrize(
+    "rejections, retry_after, expected_wait, failed",
+    [
+        (1, None, 1, False),
+        (2, "2", 2, True),
+        (1, "90", None, True),
+        (1, "unrecognized", None, True),
+    ],
+)
+async def test_semantic_scholar_rate_limit_retries_only_the_read(
+    network, monkeypatch, rejections, retry_after, expected_wait, failed
+):
+    from types import SimpleNamespace
+    from unittest.mock import AsyncMock
+    from rka.mcp.handlers import academic_search
+
+    wait = AsyncMock()
+    monkeypatch.setattr(academic_search, "asyncio", SimpleNamespace(sleep=wait))
+    monkeypatch.delenv("SEMANTIC_SCHOLAR_API_KEY", raising=False)
+    requests, state = network
+    state["rate_limit"] = rejections
+    if retry_after:
+        state["headers"] = {"Retry-After": retry_after}
+    result = await call(
+        operation="search_semantic_scholar",
+        project_id="prj_x",
+        query="needle",
+        add_to_library=True,
+        import_top_n=1,
+    )
+    assert result.is_error == failed, text_of(result)
+    if expected_wait:
+        wait.assert_awaited_once_with(expected_wait)
+    else:
+        wait.assert_not_awaited()
+    assert len([r for r in requests if r.url.host == "api.semanticscholar.org"]) == (
+        2 if expected_wait else 1
+    )
+    assert len(literature_posts(requests)) == (0 if failed else 1)
+    if failed:
+        assert "429" in text_of(result)
+        assert "mcp-credentials" in text_of(result)
+        assert "private upstream detail" not in text_of(result)
 
 
 async def test_semantic_scholar_lists_without_writing(network):
@@ -298,6 +348,7 @@ async def test_arxiv_passes_sort_and_year_and_imports(network):
     )
     assert not result.is_error, text_of(result)
     (search,) = [r for r in requests if r.url.host == "export.arxiv.org"]
+    assert search.url.scheme == "https"
     params = search.url.params
     assert params["sortBy"] == "submittedDate"
     assert params["max_results"] == "3"

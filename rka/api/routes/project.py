@@ -240,12 +240,14 @@ async def import_project_pack(
     file: UploadFile = File(...),
     project_id: str | None = Form(default=None),
     project_name: str | None = Form(default=None),
+    include_id_map: bool = Form(default=False),
     svc: KnowledgePackService = Depends(get_knowledge_pack_service),
 ):
     """Atomically import graph, lexical indexes and durable indexing receipt.
 
     A separate worker builds vectors. Polling distinguishes lexical completion
-    from semantic readiness; a 202 never depends on process-local background work.
+    from semantic readiness. Set include_id_map for the old and new entity IDs
+    in this import response. The mapping is private and is not retained by polling.
     """
     if not file.filename:
         raise HTTPException(status_code=400, detail="Knowledge pack file is required")
@@ -255,10 +257,11 @@ async def import_project_pack(
             project_id=project_id,
             project_name=project_name,
             defer_indexing=True,
+            include_id_map=include_id_map,
         )
         return JSONResponse(
             status_code=202,
-            content=result.model_dump(),
+            content=result.model_dump(exclude=set() if include_id_map else {"id_map"}),
         )
     except (BackfillScopeBusy, EmbeddingGenerationMismatch) as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc

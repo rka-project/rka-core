@@ -274,6 +274,10 @@
             "format": "binary",
             "type": "string"
           },
+          "include_id_map": {
+            "default": false,
+            "type": "boolean"
+          },
           "project_id": {
             "anyOf": [
               {
@@ -9682,6 +9686,12 @@
             "schema": {
               "anyOf": [
                 {
+                  "enum": [
+                    "open",
+                    "resolved",
+                    "dismissed",
+                    "all"
+                  ],
                   "type": "string"
                 },
                 {
@@ -9712,6 +9722,7 @@
             "schema": {
               "default": 50,
               "maximum": 200,
+              "minimum": 1,
               "type": "integer"
             }
           },
@@ -9721,6 +9732,7 @@
             "required": false,
             "schema": {
               "default": 0,
+              "minimum": 0,
               "type": "integer"
             }
           },
@@ -15505,6 +15517,15 @@
         "parameters": [
           {
             "in": "query",
+            "name": "include_handover",
+            "required": false,
+            "schema": {
+              "default": false,
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
             "name": "project_id",
             "required": false,
             "schema": {
@@ -17607,8 +17628,25 @@
             "name": "status",
             "required": false,
             "schema": {
-              "default": "pending",
-              "type": "string"
+              "anyOf": [
+                {
+                  "enum": [
+                    "pending",
+                    "acknowledged",
+                    "resolved",
+                    "dismissed"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "enum": [
+                    "reviewed",
+                    "all"
+                  ],
+                  "type": "string"
+                }
+              ],
+              "default": "pending"
             }
           },
           {
@@ -17618,6 +17656,32 @@
             "schema": {
               "anyOf": [
                 {
+                  "enum": [
+                    "low_confidence_cluster",
+                    "potential_contradiction",
+                    "complex_synthesis_needed",
+                    "re_distill_review",
+                    "cross_topic_link",
+                    "stale_theme",
+                    "stale_dependency",
+                    "unsupported_link"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          {
+            "in": "query",
+            "name": "target_type",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "minLength": 1,
                   "type": "string"
                 },
                 {
@@ -17633,6 +17697,7 @@
             "schema": {
               "default": 20,
               "maximum": 100,
+              "minimum": 1,
               "type": "integer"
             }
           },
@@ -17642,6 +17707,7 @@
             "required": false,
             "schema": {
               "default": 0,
+              "minimum": 0,
               "type": "integer"
             }
           },

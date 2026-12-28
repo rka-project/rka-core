@@ -14,6 +14,7 @@ import time
 from pathlib import Path
 
 from rka.infra.embedding_documents import DOCUMENT_SPECS, compose_document, embedding_content_hash
+from rka.infra.embedding_resources import EmbeddingInputLimit, embedding_resource_limits
 from rka.infra.readonly_sqlite import readonly_sqlite
 from rka.services.embedding_config import DEFAULT_CONFIG, EmbeddingConfig
 from rka.services.embedding_index import embedding_space_signature, legacy_index_adoption_safe
@@ -55,8 +56,6 @@ def _read_config(path: Path):
             if not isinstance(sub.get("base_url"), str) or not sub["base_url"]:
                 raise EmbeddingInspectionError("endpoint_missing")
             model = (explicit or "").strip() or model
-        from rka.infra.embedding_resources import embedding_resource_limits
-
         try:
             embedding_resource_limits(config.backend, sub.get("resource_limits"))
         except (ValueError, TypeError):
@@ -110,6 +109,22 @@ def _counts():
         ),
         0,
     )
+
+
+def _document_policy(raw):
+    """Prepare the target's inputs without constructing a provider or returning secrets."""
+    cfg = EmbeddingConfig.model_validate(json.loads(raw))
+    sub = cfg.config
+    limits = embedding_resource_limits(cfg.backend, sub.get("resource_limits"))
+    if cfg.backend == "fastembed":
+        from rka.infra.embedding_backends.fastembed import _needs_nomic_prefix, prepared_input
+
+        prefix = _needs_nomic_prefix(sub.get("model_name", DEFAULT_CONFIG.config["model_name"]))
+        return limits, lambda text: prepared_input(text, uses_prefix=prefix, is_query=False)
+    if cfg.backend == "openai_compat":
+        template = sub.get("document_template", "{text}")
+        return limits, lambda text: template.replace("{text}", text)
+    return limits, lambda text: text
 
 
 async def _schema(db):
@@ -226,7 +241,7 @@ async def _structural_counts(db, *, vectors_known):
     }
 
 
-async def _inspect_snapshot(db, identity, *, max_rows, deadline):
+async def _inspect_snapshot(db, identity, *, max_rows, deadline, document_policy=None):
     schema = await _schema(db)
     physical = await _physical_tables(db, schema)
     vectors_known = db.vec_available and all(p["schema_supported"] for p in physical.values())
@@ -261,20 +276,42 @@ async def _inspect_snapshot(db, identity, *, max_rows, deadline):
         generation is None and identity["legacy_adoption_safe"]
     )
     totals, entities = _counts(), {}
+    admission = {}
     for entity, spec in DOCUMENT_SPECS.items():
         counts = _counts()
+        rejected = {"all_eligible": 0, "needs_embedding": 0}
         last_id = None
+        # Project and type stay part of the existence check in shared tables.
+        bindings = [entity]
+        vector = "NULL"
+        if vectors_known:
+            kind = ""
+            if spec.vec_table == "vec_artifacts":
+                kind = " AND v.entity_type=?"
+                bindings.insert(0, entity)
+            vector = (
+                f"EXISTS (SELECT 1 FROM {spec.vec_table} v "
+                f"WHERE v.id=s.id AND v.project_id=s.project_id{kind})"
+            )
         while True:
             if time.monotonic() > deadline:
                 raise EmbeddingInspectionError("inspection_budget_exceeded")
+            # Keep one bounded keyset page in memory. The optional OR predicate
+            # used to restart the ID scan for each page.
+            params = bindings.copy()
+            cursor = ""
+            if last_id is not None:
+                cursor = "WHERE s.id > ?"
+                params.append(last_id)
             rows = await db.fetchall(
                 f"""SELECT s.id, s.project_id, {", ".join("s." + f for f in spec.fields)},
+                           {vector} AS vector_present,
                            m.entity_id AS meta_id, m.content_hash AS stored_hash,
                            m.model_name AS stored_model, m.dimensions AS stored_dim
                     FROM {spec.source_table} s LEFT JOIN embedding_metadata m
                       ON m.entity_type=? AND m.entity_id=s.id AND m.project_id=s.project_id
-                    WHERE (? IS NULL OR s.id > ?) ORDER BY s.id LIMIT 8""",
-                [entity, last_id, last_id],
+                    {cursor} ORDER BY s.id LIMIT 8""",
+                params,
             )
             if not rows:
                 break
@@ -314,28 +351,32 @@ async def _inspect_snapshot(db, identity, *, max_rows, deadline):
                     matching_hash = True
                 else:
                     counts["hash_mismatch"] += 1
-                vector = None
-                if vectors_known:
-                    extra = " AND entity_type=?" if spec.vec_table == "vec_artifacts" else ""
-                    vector = await db.fetchone(
-                        f"SELECT 1 AS present FROM {spec.vec_table} WHERE id=? AND project_id=?{extra}",
-                        [row["id"], row["project_id"], *([entity] if extra else [])],
-                    )
-                    if not vector:
-                        counts["vector_missing"] += 1
-                if (
-                    vector
+                if vectors_known and not row["vector_present"]:
+                    counts["vector_missing"] += 1
+                reusable = (
+                    row["vector_present"]
                     and matching_hash
                     and row["id"]
                     and row["project_id"]
                     and identity_proven
                     and physical[spec.vec_table]["dimensions"] == identity["dimensions"]
-                ):
+                )
+                if reusable:
                     counts["reusable"] += 1
                 else:
                     counts["needs_embedding"] += 1
+                if document_policy:
+                    limits, prepare = document_policy
+                    try:
+                        limits.plan([text], prepare)
+                    except EmbeddingInputLimit:
+                        rejected["all_eligible"] += 1
+                        if not reusable:
+                            rejected["needs_embedding"] += 1
             last_id = rows[-1]["id"]
         entities[entity] = counts
+        if document_policy:
+            admission[entity] = rejected
         for key, value in counts.items():
             totals[key] += value
     structural = await _structural_counts(db, vectors_known=vectors_known)
@@ -358,6 +399,20 @@ async def _inspect_snapshot(db, identity, *, max_rows, deadline):
     healthy = coherent and not problems and matching_generation and generation["status"] == "ready"
     return {
         "version": 1,
+        **(
+            {
+                "input_limits": {
+                    "max_input_bytes": document_policy[0].max_input_bytes,
+                    "over_limit": sum(r["all_eligible"] for r in admission.values()),
+                    "over_limit_needing_embedding": sum(
+                        r["needs_embedding"] for r in admission.values()
+                    ),
+                    "by_entity": admission,
+                }
+            }
+            if document_policy
+            else {}
+        ),
         "scope": "global",
         "read_only": True,
         "identity": identity,
@@ -439,15 +494,37 @@ async def inspect_embedding_index(
     deadline = time.monotonic() + timeout_seconds
     try:
         async with readonly_sqlite(source, timeout_seconds=timeout_seconds) as db:
-            report = await _inspect_snapshot(db, identity, max_rows=max_rows, deadline=deadline)
+            report = await _inspect_snapshot(
+                db,
+                identity,
+                max_rows=max_rows,
+                deadline=deadline,
+                document_policy=_document_policy(target_raw),
+            )
             if _read_config(config_path)[0] != raw or (
                 target_config and _read_config(target_config)[0] != target_raw
             ):
                 raise EmbeddingInspectionError("config_changed_during_inspection")
+            if time.monotonic() > deadline:
+                raise EmbeddingInspectionError("inspection_budget_exceeded")
         # Record only a digest, never API keys, endpoint URLs or templates.
         report["config_digest"] = hashlib.sha256(raw).hexdigest()
+        admission = report["input_limits"]
+        admission["policy"] = "candidate" if target_config else "persisted"
         if dry_run:
             report["plan"] = plan_embedding_recovery(report, target)
+            plan = report["plan"]
+            preserve = plan["action"] in {
+                "none",
+                "repair_rows",
+                "adopt_legacy",
+                "resume_generation",
+            }
+            plan["over_limit_rows"] = (
+                None
+                if plan["action"] in {"blocked", "resolve_source_errors"}
+                else admission["over_limit_needing_embedding" if preserve else "over_limit"]
+            )
         return report
     except EmbeddingInspectionError:
         raise

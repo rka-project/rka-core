@@ -703,11 +703,11 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
         "summary": "List checkpoints (default: open).",
         "signature": (
             "rka_query(operation='checkpoints', *, project_id, "
-            "filters={'status': 'open'|'resolved'|'all'})"
+            "filters={'status': 'open'|'resolved'|'dismissed'|'all'})"
         ),
         "required_fields": ["project_id"],
         "optional_fields": ["filters"],
-        "enums": {"status": ["open", "resolved", "all"]},
+        "enums": {"status": ["open", "resolved", "dismissed", "all"]},
         "examples": [
             {
                 "description": "List open checkpoints.",
@@ -879,11 +879,13 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
         "summary": "Pending review items (claims, clusters needing synthesis, etc.).",
         "signature": (
             "rka_query(operation='review_queue', *, project_id, limit=20, "
-            "filters={'status': 'pending'|'reviewed'|'all', 'target_type'})"
+            "filters={'status', 'target_type', 'flag'})"
         ),
         "required_fields": ["project_id"],
         "optional_fields": ["limit", "filters"],
-        "enums": {"status": ["pending", "reviewed", "all"]},
+        "enums": {
+            "status": ["pending", "acknowledged", "resolved", "dismissed", "reviewed", "all"]
+        },
         "examples": [
             {
                 "description": "Pending review items.",
@@ -895,7 +897,7 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
             },
         ],
         "related_operations": ["review_claims", "review_cluster"],
-        "notes": None,
+        "notes": "reviewed includes acknowledged, resolved and dismissed items. target_type matches item_type.",
     },
     "clusters": {
         "operation": "clusters",
@@ -2259,7 +2261,7 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
         "tool": "rka_query",
         "category": "session",
         "role_tag": "ANY",
-        "summary": "API health probe (UNSCOPED).",
+        "summary": "API liveness and retrieval availability (UNSCOPED).",
         "signature": "rka_query(operation='health')",
         "required_fields": [],
         "optional_fields": [],
@@ -2270,8 +2272,8 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
                 "call": {"operation": "health"},
             },
         ],
-        "related_operations": ["status"],
-        "notes": "UNSCOPED.",
+        "related_operations": ["status", "capabilities"],
+        "notes": "UNSCOPED. Check embedding.index_status if retrieval is degraded.",
     },
     # =====================================================================
     # rka_execute — write/lifecycle operations
@@ -3778,7 +3780,7 @@ OPERATIONS_SCHEMA: dict[str, dict[str, Any]] = {
             },
         ],
         "related_operations": ["status"],
-        "notes": None,
+        "notes": "Use blockers=[] to clear the list. Omit blockers to leave it unchanged.",
     },
     "bulk_update": {
         "operation": "bulk_update",

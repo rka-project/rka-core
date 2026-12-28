@@ -5,6 +5,29 @@ All notable changes to RKA are documented here. Format loosely follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **Revision handoffs.** Journal replacement clears the old pin, rejects a
+  concurrent second replacement and flags dependent claims and clusters.
+  Automatic context skips drafts and historical journals. Explicit anchors
+  keep their lifecycle labels. Project status distinguishes an omitted
+  blockers field from an empty replacement list. Checkpoint and review lists
+  honor the documented filters and reject invalid status and paging values.
+- **Retrieval diagnostics.** MCP health reads REST liveness and embedding
+  capabilities separately. Project summaries can report metadata coverage
+  and an advisory handover review. Backfill jobs rejected solely by local
+  per-document input limits stop retrying unchanged data. The offline
+  inspector checks prepared byte counts and uses bounded keyset pages.
+  The arXiv search adapter uses HTTPS. Semantic Scholar retries one short
+  rate limit on a search and reports persistent throttling without replaying
+  imports. Role guides describe how to verify active directives on handover.
+
+### Added
+
+- Project import accepts the optional multipart field `include_id_map`.
+  When requested, the initial response maps original IDs to restored rows.
+  Save the mapping privately for reconciling external references.
+
 ### Changed
 
 - **The Core test gate runs in parallel (#272).** The `dev` extra adds

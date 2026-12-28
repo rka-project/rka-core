@@ -44,6 +44,14 @@ def _needs_nomic_prefix(model_name: str) -> bool:
     return any(model_name.startswith(p) for p in _NOMIC_PREFIX_MODELS)
 
 
+def prepared_input(text: str, *, uses_prefix: bool, is_query: bool) -> str:
+    """Shared by runtime admission and offline budget inspection."""
+    if not uses_prefix:
+        return text
+    marker = "search_query: " if is_query else "search_document: "
+    return f"{marker}{text}"
+
+
 class FastEmbedBackend:
     """Spawn-isolated ONNX inference via the `fastembed` package."""
 
@@ -108,10 +116,7 @@ class FastEmbedBackend:
         return self._model
 
     def _prefix(self, text: str, *, is_query: bool) -> str:
-        if not self._uses_prefix:
-            return text
-        marker = "search_query: " if is_query else "search_document: "
-        return f"{marker}{text}"
+        return prepared_input(text, uses_prefix=self._uses_prefix, is_query=is_query)
 
     def _sync_embed(self, texts: list[str], *, is_query: bool) -> list[list[float]]:
         batches = self.resource_limits.plan(texts, lambda t: self._prefix(t, is_query=is_query))

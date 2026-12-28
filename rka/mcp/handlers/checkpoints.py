@@ -100,17 +100,20 @@ async def rka_get_checkpoints(status: str = "open", *, project_id: str) -> str:
     """Get checkpoints. Defaults to open checkpoints.
 
     Args:
-        status: open | resolved | dismissed
+        status: open | resolved | dismissed | all
     """
     async with _client(project_id) as c:
-        r = await c.get("/api/checkpoints", params={"status": status})
+        # Omission also requests all rows on older Core versions.
+        r = await c.get("/api/checkpoints", params={} if status == "all" else {"status": status})
         _raise_with_detail(r)
         chks = r.json()
         if not chks:
-            return f"No {status} checkpoints."
+            return "No checkpoints." if status == "all" else f"No {status} checkpoints."
         lines = []
         for chk in chks:
-            flag = "🔴 BLOCKING" if chk.get("blocking") else "🟡"
+            state = chk["status"]
+            flag = "🔴 BLOCKING" if state == "open" and chk.get("blocking") else "•"
+            flag += f" status={state}"
             desc = chk.get("description", "")
             # Format gate checkpoints with structured metadata
             if chk.get("type") == "gate":
@@ -127,9 +130,9 @@ async def rka_get_checkpoints(status: str = "open", *, project_id: str) -> str:
                         except (json.JSONDecodeError, TypeError):
                             gate_status = "resolved"
                     lines.append(
-                        f"{flag} {chk['id']} [Gate: {gate_label}] status={gate_status} ({n_deliverables} deliverables, {n_criteria} criteria)"
+                        f"{flag} {chk['id']} [Gate: {gate_label}] verdict={gate_status} ({n_deliverables} deliverables, {n_criteria} criteria)"
                     )
-                except (json.JSONDecodeError, TypeError):
+                except (json.JSONDecodeError, TypeError, AttributeError):
                     lines.append(f"{flag} {chk['id']} [gate]: {desc[:300]}")
             else:
                 lines.append(f"{flag} {chk['id']} [{chk['type']}]: {desc[:300]}")

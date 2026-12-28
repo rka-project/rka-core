@@ -41,7 +41,7 @@ class ProjectStateUpdate(BaseModel):
     blockers: str | list[str] | None = None
     metrics: dict[str, Any] | None = None
 
-    @field_validator("blockers", mode="before")
+    @field_validator("blockers")
     @classmethod
     def _blockers_to_text(cls, v: Any) -> Any:
         """Accept a list, store the free text the column is declared as.
@@ -59,7 +59,7 @@ class ProjectStateUpdate(BaseModel):
         already number their own lines must not get numbered twice.
         """
         if isinstance(v, list):
-            joined = "\n".join(str(item).strip() for item in v if str(item).strip())
+            joined = "\n".join(item.strip() for item in v if item.strip())
             return joined or None
         return v
 

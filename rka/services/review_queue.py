@@ -62,9 +62,19 @@ class ReviewQueueService(BaseService):
         flag: str | None = None,
         limit: int = 20,
         offset: int = 0,
+        *,
+        target_type: str | None = None,
     ) -> list[ReviewItem]:
-        conditions = ["project_id = ?", "status = ?"]
-        params: list = [self.project_id, status]
+        conditions = ["project_id = ?"]
+        params: list = [self.project_id]
+        if status == "reviewed":
+            conditions.append("status IN ('acknowledged', 'resolved', 'dismissed')")
+        elif status != "all":
+            conditions.append("status = ?")
+            params.append(status)
+        if target_type is not None:
+            conditions.append("item_type = ?")
+            params.append(target_type)
 
         if flag:
             conditions.append("flag = ?")
@@ -74,7 +84,7 @@ class ReviewQueueService(BaseService):
         params.extend([limit, offset])
 
         rows = await self.db.fetchall(
-            f"SELECT * FROM review_queue WHERE {where} ORDER BY priority ASC, created_at ASC LIMIT ? OFFSET ?",
+            f"SELECT * FROM review_queue WHERE {where} ORDER BY priority, created_at, id LIMIT ? OFFSET ?",
             params,
         )
         return [self._row_to_model(r) for r in rows]
@@ -151,6 +161,7 @@ class ReviewQueueService(BaseService):
 
         return {
             "total_pending": stats.get("pending", 0),
+            "total_acknowledged": stats.get("acknowledged", 0),
             "total_resolved": stats.get("resolved", 0),
             "total_dismissed": stats.get("dismissed", 0),
             "by_flag": by_flag,

@@ -7,7 +7,12 @@ import json
 from rka.infra.ids import generate_id
 from rka.services.base import BaseService, _now, _precise_now
 from rka.services.jobs import JobQueue
-from rka.services.currentness import RESOLUTION_FIELDS, currentness, pending_review_sql
+from rka.services.currentness import (
+    RESOLUTION_FIELDS,
+    currentness,
+    handover_activity,
+    pending_review_sql,
+)
 
 # entity_type -> the embed job the rest of the service layer enqueues for it.
 _EMBED_JOB = {
@@ -1282,7 +1287,11 @@ class ResearcherToolsService(BaseService):
         }
 
         total = sum(c["count"] for c in categories.values())
-        return {"total_items": total, "categories": categories}
+        return {
+            "total_items": total,
+            "categories": categories,
+            "handover_review": await handover_activity(self.db, pid),
+        }
 
     # ------------------------------------------------------------------
     # 9. Detect Contradictions (vector similarity)

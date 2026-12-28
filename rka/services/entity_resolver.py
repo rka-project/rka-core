@@ -63,6 +63,7 @@ _RESERVED_PACKET_FIELDS = {
 _INACTIVE_STATUSES = {
     "abandoned",
     "cancelled",
+    "draft",
     "excluded",
     "merged",
     "rejected",

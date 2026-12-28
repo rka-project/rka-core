@@ -69,18 +69,15 @@ async def test_native_poison_job_stays_failed_with_partial_index_across_restarts
             "SELECT id,status,attempts FROM jobs WHERE job_type='embedding_backfill'"
         )
         assert job["status"] == "pending" and job["attempts"] == 0
-        # Change only the synthetic queue's attempt cap/backoff, not production
-        # policy; this unit regression must not sleep for retry scheduling.
-        await db.execute("UPDATE jobs SET max_attempts=2 WHERE id=?", [job["id"]])
-        await db.commit()
         worker = EnrichmentWorker(db=db, embeddings=app.state.embeddings)
         assert await worker.run_once()
-        assert (await JobQueue(db).get(job["id"]))["status"] == "pending"
-        await db.execute("UPDATE jobs SET run_after='2000-01-01T00:00:00Z' WHERE id=?", [job["id"]])
-        await db.commit()
-        assert await worker.run_once()
+        # A per-document admission failure is deterministic. It should not
+        # consume a retry slot or hide the verified subset during backoff.
+        assert not await worker.run_once()
         terminal = await JobQueue(db).get(job["id"])
-        assert terminal["status"] == "failed" and terminal["attempts"] == 2
+        assert terminal["max_attempts"] > 1
+        assert terminal["status"] == "failed" and terminal["attempts"] == 1
+        assert terminal["result"] == {"processed": 1, "total": 2}
         assert "embedding_input_limit" in terminal["last_error"]
         assert len(calls) == 1
         metadata = await db.fetchall("SELECT * FROM embedding_metadata ORDER BY entity_id")
@@ -94,7 +91,7 @@ async def test_native_poison_job_stays_failed_with_partial_index_across_restarts
             assert await db.fetchall(
                 "SELECT id,status,attempts FROM jobs WHERE job_type='embedding_backfill'"
             ) == [
-                {"id": job["id"], "status": "failed", "attempts": 2},
+                {"id": job["id"], "status": "failed", "attempts": 1},
             ]
             assert (await db.fetchone("SELECT status FROM embedding_index_state"))[
                 "status"

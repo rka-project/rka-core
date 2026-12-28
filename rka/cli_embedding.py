@@ -68,6 +68,16 @@ def _run(
         )
         if dry_run:
             click.echo(f"Advisory action: {report['plan']['action']}")
+        limits = report["input_limits"]
+        click.echo(
+            f"Over the {limits['policy']} input budget ({limits['max_input_bytes']} bytes): "
+            f"{limits['over_limit']} eligible rows."
+        )
+        if dry_run and report["plan"]["over_limit_rows"]:
+            click.echo(
+                f"Warning: {report['plan']['over_limit_rows']} planned rows exceed the input budget. "
+                "A retry with the same inputs cannot complete."
+            )
         click.echo("Read-only inspection; no provider probe, configuration change or work queued.")
         click.echo(
             "Maintenance ownership not acquired; use the explicit offline recovery commands to execute."

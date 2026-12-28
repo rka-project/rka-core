@@ -2,9 +2,17 @@
 
 from __future__ import annotations
 
+from typing import Literal
+
 from fastapi import APIRouter, Depends, HTTPException, Query
 
-from rka.models.review_queue import ReviewItem, ReviewItemCreate, ReviewItemResolve
+from rka.models.review_queue import (
+    ReviewFlag,
+    ReviewItem,
+    ReviewItemCreate,
+    ReviewItemResolve,
+    ReviewStatus,
+)
 from rka.services.review_queue import ReviewQueueService
 from rka.api.deps import get_scoped_review_queue_service
 
@@ -13,13 +21,16 @@ router = APIRouter()
 
 @router.get("/review-queue", response_model=list[ReviewItem])
 async def list_review_items(
-    status: str = "pending",
-    flag: str | None = None,
-    limit: int = Query(20, le=100),
-    offset: int = 0,
+    status: ReviewStatus | Literal["reviewed", "all"] = "pending",
+    flag: ReviewFlag | None = None,
+    target_type: str | None = Query(None, min_length=1),
+    limit: int = Query(20, ge=1, le=100),
+    offset: int = Query(0, ge=0),
     svc: ReviewQueueService = Depends(get_scoped_review_queue_service),
 ):
-    return await svc.get_pending(status=status, flag=flag, limit=limit, offset=offset)
+    return await svc.get_pending(
+        status=status, flag=flag, target_type=target_type, limit=limit, offset=offset
+    )
 
 
 @router.get("/review-queue/stats")

@@ -460,3 +460,61 @@ async def test_partial_index_still_falls_back_when_query_provider_is_unavailable
         assert await service.index_search_status() == "partial"
     finally:
         await client.aclose()
+
+
+async def test_rejected_rows_stop_once_without_failing_the_whole_verified_subset(db):
+    service, calls, client = await _partial_fixture(db)
+    try:
+        jobs = EmbeddingJobs(db)
+        job = await jobs.request(service)
+        worker = EnrichmentWorker(db=db, embeddings=service)
+        assert await worker.run_once()
+        progress = await jobs.status(job["id"])
+        assert progress["max_attempts"] > 1
+        assert progress["attempts"] == 1 and progress["state"] == "failed"
+        assert progress["error_code"] == "embedding_input_limit"
+        assert progress["processed"] == 1 and progress["total"] == 2
+        assert await service.index_search_status() == "partial"
+        assert not await worker.run_once()
+        assert calls == ["Synthetic searchable research record"]
+        assert (await db.fetchone("SELECT content FROM journal WHERE id='jrn_long'"))[
+            "content"
+        ] == LONG_TEXT
+    finally:
+        await client.aclose()
+
+
+async def test_mixed_backend_and_input_errors_stay_retryable_without_backend_text(db, monkeypatch):
+    service, _, client = await _partial_fixture(db)
+    try:
+
+        async def fail(*args, **kwargs):
+            raise TimeoutError("private provider payload")
+
+        monkeypatch.setattr(service, "embed_batch", fail)
+        jobs = EmbeddingJobs(db)
+        job = await jobs.request(service)
+        assert await EnrichmentWorker(db=db, embeddings=service).run_once()
+        status = await jobs.status(job["id"])
+        assert status["state"] == "pending" and status["attempts"] == 1
+        assert "TimeoutError" in status["error"]
+        assert "private provider payload" not in status["error"]
+        assert (await get_embedding_index_state(db)).status == "reindexing"
+    finally:
+        await client.aclose()
+
+
+async def test_old_nested_errors_show_input_failure_without_rewriting_the_receipt(db):
+    service, _, client = await _partial_fixture(db)
+    try:
+        jobs = EmbeddingJobs(db)
+        job = await jobs.request(service)
+        text = "batch embed failed across multiple types: journal: vector writes failed: 2 row(s) failed; old: embedding_input_limit: input exceeds max_input_bytes=16384"
+        await db.execute(
+            "UPDATE jobs SET status='failed',last_error=? WHERE id=?", [text, job["id"]]
+        )
+        await db.commit()
+        status = await jobs.status(job["id"])
+        assert status["error_code"] == "embedding_input_limit" and status["error"] == text
+    finally:
+        await client.aclose()
